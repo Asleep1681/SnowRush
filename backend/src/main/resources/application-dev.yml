@@ -1,0 +1,14 @@
+# 本地开发 profile：HTTP + 明文 WS，便于无证书调试
+server:
+  port: 8080
+  ssl:
+    enabled: false
+
+snowrush:
+  gateway:
+    port: 9443
+    ssl-enabled: false
+
+logging:
+  level:
+    com.snowrush: DEBUG

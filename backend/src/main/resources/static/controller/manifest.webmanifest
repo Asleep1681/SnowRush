@@ -1,0 +1,20 @@
+{
+  "name": "雪境冲线 · 体感手柄",
+  "short_name": "雪境手柄",
+  "description": "《雪境冲线》手机浏览器体感手柄：倾斜转向、前倾加速、后仰刹车、虚拟摇杆兜底。",
+  "lang": "zh-CN",
+  "start_url": "/controller/",
+  "scope": "/controller/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#081324",
+  "theme_color": "#081324",
+  "icons": [
+    {
+      "src": "/controller/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

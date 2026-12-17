@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雪境冲线 · 手机手柄 → 电脑 实时数据演示</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: #081324; color: #e8f2ff; min-height: 100vh; padding: 18px 22px 26px;
+      font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    a { color: #7ee0ff; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
+    .head-main { flex: 1 1 auto; min-width: 0; }
+    h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: .5px; }
+    .sub { color: #93a9c4; font-size: 13px; line-height: 1.6; }
+    .sub strong { color: #cfe6ff; font-weight: 600; }
+    .links { color: #93a9c4; font-size: 12.5px; line-height: 1.6; margin-top: 2px; }
+    @media (max-width: 760px) { .top { flex-wrap: wrap; } }
+    .conn {
+      display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+      background: #0e2038; border: 1px solid rgba(150,200,255,.16); font-size: 14px; white-space: nowrap;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #66798f; }
+    body[data-online="1"] .dot { background: #3ddc97; box-shadow: 0 0 0 4px rgba(61,220,151,.18); }
+    body[data-online="1"][data-link="0"] .dot { background: #ffb547; box-shadow: 0 0 0 4px rgba(255,181,71,.18); }
+    body[data-online="0"] .dot { background: #ff5d6c; box-shadow: 0 0 0 4px rgba(255,93,108,.2); }
+
+    .strip { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .pill { background: #0e2038; border: 1px solid rgba(150,200,255,.16); border-radius: 12px; padding: 9px 12px; }
+    .pill .k { font-size: 11.5px; color: #93a9c4; }
+    .pill .v { font-size: 20px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; color: #cfe6ff; }
+    .pill .v small { font-size: 12px; color: #93a9c4; font-weight: 500; margin-left: 2px; }
+    .pill.live .v { color: #7ee0ff; }
+    .pill.pause-pill.on { border-color: rgba(255,181,71,.6); background: rgba(255,181,71,.12); }
+    .pill.pause-pill.on .v { color: #ffb547; }
+
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .panel {
+      background: #0e2038; border: 1px solid rgba(150,200,255,.16); border-radius: 14px; padding: 14px 16px 15px;
+      transition: border-color .12s, background .12s, opacity .2s;
+    }
+    .panel.span3 { grid-column: 1 / -1; }
+    .panel.span2 { grid-column: span 2; }
+    .panel h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #cfe6ff; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .panel h2 .hint { font-size: 12px; font-weight: 400; color: #7b91ab; }
+    .panel h2 .en { font-size: 11.5px; font-weight: 500; color: #7ee0ff; background: rgba(70,182,255,.14); padding: 1px 7px; border-radius: 999px; }
+    body[data-stale="1"] #panelSteer .steer-row,
+    body[data-stale="1"] #panelSteer .bar,
+    body[data-stale="1"] #panelTuck .big-num,
+    body[data-stale="1"] #panelTuck .state,
+    body[data-stale="1"] #panelTuck .bar,
+    body[data-stale="1"] #panelBrake .big-num,
+    body[data-stale="1"] #panelBrake .state,
+    body[data-stale="1"] #panelBrake .bar,
+    body[data-stale="1"] #panelJump .big-num,
+    body[data-stale="1"] #panelJump .jump-row { opacity: .42; }
+
+    /* 方向 */
+    .steer-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 2px 0 4px; }
+    .steer-dir { font-size: 26px; font-weight: 700; letter-spacing: 1px; color: #7ee0ff; min-width: 92px; }
+    .steer-dir.left { color: #7ee0ff; }
+    .steer-dir.right { color: #7ee0ff; }
+    .steer-dir.straight { color: #93a9c4; }
+    .steer-num { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; color: #e8f2ff; }
+    .steer-num small { font-size: 13px; color: #93a9c4; font-weight: 500; margin-left: 6px; }
+    .bar { position: relative; height: 24px; border-radius: 999px; background: #0b1a2f; border: 1px solid rgba(150,200,255,.16); overflow: hidden; }
+    .bar .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(200,225,255,.35); }
+    .bar .fill { position: absolute; top: 0; bottom: 0; width: 0; left: 50%; border-radius: 999px; }
+    #dSteerFill { background: linear-gradient(90deg, rgba(126,224,255,.35), #7ee0ff); }
+    #dTuckFill { left: 0; background: linear-gradient(90deg, rgba(61,220,151,.35), #3ddc97); }
+    .marker { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(126,224,255,.35); }
+    .ticks { display: flex; justify-content: space-between; color: #7b91ab; font-size: 11.5px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+    /* 加速 / 刹车 / 跳跃 */
+    .big-num { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 2px 0 8px; }
+    .big-num small { font-size: 13px; font-weight: 500; color: #93a9c4; margin-left: 6px; }
+    .state { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(150,200,255,.12); color: #93a9c4; margin-bottom: 8px; }
+    #panelTuck .big-num { color: #3ddc97; }
+    #panelTuck .state.on { background: rgba(61,220,151,.18); color: #3ddc97; }
+
+    #panelBrake .big-num { color: #ff8a95; }
+    #panelBrake.on { border-color: rgba(255,93,108,.75); background: rgba(255,93,108,.13); box-shadow: 0 0 0 1px rgba(255,93,108,.35), 0 0 24px rgba(255,93,108,.18); }
+    #panelBrake .state.on { background: rgba(255,93,108,.22); color: #ff8a95; }
+    #dBrakeFill { left: 0; background: linear-gradient(90deg, rgba(255,93,108,.35), #ff5d6c); }
+
+    #panelJump .big-num { color: #ffd166; }
+    #panelJump.on { border-color: rgba(255,209,102,.8); background: rgba(255,209,102,.12); box-shadow: 0 0 0 1px rgba(255,209,102,.35), 0 0 24px rgba(255,209,102,.2); }
+    #panelJump .state.on { background: rgba(255,209,102,.22); color: #ffd166; }
+    .jump-row { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+    .lamp { width: 46px; height: 46px; border-radius: 50%; background: #13263f; border: 2px solid rgba(255,209,102,.35); flex: none; transition: background .08s, box-shadow .08s; }
+    #panelJump.on .lamp { background: #ffd166; box-shadow: 0 0 0 6px rgba(255,209,102,.22), 0 0 26px rgba(255,209,102,.55); }
+    .jump-meta { font-size: 12.5px; color: #93a9c4; line-height: 1.5; }
+
+    /* 曲线 */
+    #chart { display: block; width: 100%; height: 244px; }
+    .empty-note { color: #7b91ab; font-size: 12.5px; margin-top: 4px; }
+
+    /* 事件日志 */
+    #dLog { list-style: none; margin: 0; padding: 0; max-height: 268px; overflow: auto; font-size: 12.5px; line-height: 1.55; }
+    #dLog li { padding: 5px 0 5px 10px; border-left: 2px solid rgba(126,224,255,.45); margin-bottom: 4px; color: #cfe6ff; word-break: break-all; }
+    #dLog li time { color: #7b91ab; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; margin-right: 6px; }
+    #dLog li.ev-brake { border-left-color: #ff5d6c; }
+    #dLog li.ev-jump { border-left-color: #ffd166; }
+    #dLog li.ev-steer { border-left-color: #7ee0ff; }
+    #dLog li.ev-conn { border-left-color: #3ddc97; }
+    #dLog li.placeholder { border-left-color: transparent; color: #7b91ab; padding-left: 0; }
+
+    pre { margin: 0; background: #0b1a2f; border: 1px solid rgba(150,200,255,.14); border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.5; color: #c9d9ec; overflow: auto; max-height: 150px; font-family: ui-monospace, Consolas, Menlo, monospace; }
+
+    @media (max-width: 900px) {
+      .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid { grid-template-columns: 1fr; }
+      .panel.span2, .panel.span3 { grid-column: auto; }
+    }
+  </style>
+</head>
+<body data-online="0" data-link="0" data-stale="1">
+  <header class="top">
+    <div class="head-main">
+      <h1>雪境冲线 · 手机手柄 → 电脑 实时数据演示</h1>
+      <div class="sub">手机打开手柄页并配对后，在手机上<strong>倾斜（方向）</strong>、<strong>按住刹车 / 跳跃</strong>、<strong>暂停 / 重开</strong>，这里实时显示电脑（mock 网关）收到的数据，每 100ms 刷新一次。</div>
+      <div class="links">手柄页：<a href="/controller/?ws=same" target="_blank" rel="noopener">/controller/?ws=same</a> · 原始监控：<a href="/monitor" target="_blank" rel="noopener">/monitor</a> · 数据接口：<a href="/api/demo" target="_blank" rel="noopener">/api/demo</a></div>
+    </div>
+    <div class="conn"><span class="dot"></span><span id="connText">正在连接演示接口…</span></div>
+  </header>
+
+  <section class="strip">
+    <div class="pill"><div class="k">在线连接 / 累计</div><div class="v"><span id="dOpen">0</span><small>/ <span id="dPaired">0</span> 次配对</small></div></div>
+    <div class="pill live"><div class="k">已收到输入总数</div><div class="v" id="dInputs">0</div></div>
+    <div class="pill live"><div class="k">输入频率（近 2 秒）</div><div class="v"><span id="dRate">0</span><small>Hz</small></div></div>
+    <div class="pill"><div class="k">最后序号 seq</div><div class="v" id="dSeq">—</div></div>
+    <div class="pill"><div class="k">距上次输入</div><div class="v"><span id="dAge">—</span><small>ms</small></div></div>
+    <div class="pill"><div class="k">重开事件（restart）</div><div class="v" id="dRestarts">0</div></div>
+    <div class="pill pause-pill" id="dPausePill"><div class="k">游戏状态</div><div class="v" id="dPauseState">未暂停</div></div>
+  </section>
+
+  <main class="grid">
+    <section class="panel span3" id="panelSteer">
+      <h2>方向 <span class="en">steer</span><span class="hint">倾斜方向 → 转向：负值向左转，正值向右转（-1.00 ~ +1.00）</span></h2>
+      <div class="steer-row">
+        <div class="steer-dir straight" id="dSteerDir">等待数据</div>
+        <div class="steer-num"><span id="dSteerVal">0.00</span><small>steer</small></div>
+      </div>
+      <div class="bar">
+        <div class="mid"></div>
+        <div class="fill" id="dSteerFill"></div>
+        <div class="marker" id="dSteerMarker"></div>
+      </div>
+      <div class="ticks"><span>-1.00 左转</span><span>0 直行</span><span>右转 +1.00</span></div>
+    </section>
+
+    <section class="panel" id="panelTuck">
+      <h2>加速 <span class="en">tuck</span><span class="hint">前倾加速</span></h2>
+      <div class="big-num"><span id="dTuckVal">0.00</span><small id="dTuckPct">0%</small></div>
+      <span class="state" id="dTuckState">未加速</span>
+      <div class="bar"><div class="fill" id="dTuckFill"></div></div>
+    </section>
+
+    <section class="panel" id="panelBrake">
+      <h2>刹车 <span class="en">brake</span><span class="hint">按住刹车按钮 / 后仰</span></h2>
+      <div class="big-num"><span id="dBrakeVal">0.00</span><small id="dBrakePct">0%</small></div>
+      <span class="state" id="dBrakeState">未刹车</span>
+      <div class="bar"><div class="fill" id="dBrakeFill"></div></div>
+    </section>
+
+    <section class="panel" id="panelJump">
+      <h2>跳跃 <span class="en">jump</span><span class="hint">按住跳跃按钮</span></h2>
+      <div class="big-num" id="dJumpState">未跳跃</div>
+      <div class="jump-row">
+        <div class="lamp"></div>
+        <div class="jump-meta">灯亮 = 电脑收到 <code>jump: true</code><br>近 15 秒起跳 <strong id="dJumpCount">0</strong> 次</div>
+      </div>
+    </section>
+
+    <section class="panel span2">
+      <h2>最近 10 秒输入曲线 <span class="hint">方向 / 加速 / 刹车 / 跳跃（服务端 30Hz 采样，随倾斜与按钮变化）</span></h2>
+      <canvas id="chart" aria-label="最近 10 秒输入曲线"></canvas>
+      <div class="empty-note" id="chartNote">等待手机发送输入…</div>
+    </section>
+
+    <section class="panel">
+      <h2>变化事件记录 <span class="hint">由新到达的输入逐条判定</span></h2>
+      <ul id="dLog"><li class="placeholder">等待操作：试试点按「跳跃」「刹车」或倾斜手机…</li></ul>
+    </section>
+
+    <section class="panel span3">
+      <h2>最后一条输入（电脑实际收到的 JSON）<span class="hint">来自 /api/demo 的 lastInput</span></h2>
+      <pre id="dRaw">—</pre>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var POLL_MS = 100;
+      var WINDOW_MS = 10000; // 曲线窗口 10 秒
+      var BRAKE_ON = 0.05;   // 与页面/游戏约定一致的“刹车亮起”阈值
+      var DIR_EPS = 0.08;    // 方向判定的死区（与体感/摇杆死区接近）
+      var COLORS = { steer: '#7ee0ff', tuck: '#3ddc97', brake: '#ff5d6c', jump: '#ffd166', grid: 'rgba(150,200,255,.14)', lane: 'rgba(150,200,255,.05)', text: '#93a9c4' };
+
+      var el = {};
+      ['connText', 'dOpen', 'dPaired', 'dInputs', 'dRate', 'dSeq', 'dAge', 'dRestarts', 'dPausePill', 'dPauseState',
+        'panelSteer', 'dSteerDir', 'dSteerVal', 'dSteerFill', 'dSteerMarker',
+        'panelTuck', 'dTuckVal', 'dTuckPct', 'dTuckState', 'dTuckFill',
+        'panelBrake', 'dBrakeVal', 'dBrakePct', 'dBrakeState', 'dBrakeFill',
+        'panelJump', 'dJumpState', 'dJumpCount', 'chart', 'chartNote', 'dLog', 'dRaw'
+      ].forEach(function (id) { el[id] = document.getElementById(id); });
+
+      var state = {
+        online: false,
+        link: false,
+        firstPollDone: false,
+        lastProcessedAt: null,   // 已处理过的样本时间戳（毫秒）
+        prev: null,              // { jump, brakeOn, pause, dir }
+        prevOpen: null,
+        lastRestartAt: null,
+        logEntries: [],
+        lastData: null
+      };
+
+      function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+      function pad3(n) { return n < 10 ? '00' + n : (n < 100 ? '0' + n : '' + n); }
+      function timeText(ms) {
+        var d = new Date(ms);
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + '.' + pad3(d.getMilliseconds());
+      }
+      function fixed(n, digits) { return (typeof n === 'number' && isFinite(n)) ? n.toFixed(digits) : '—'; }
+      function signed(n) { return (n > 0 ? '+' : '') + n.toFixed(2); }
+      function dirOf(steer) { return steer > DIR_EPS ? 'right' : (steer < -DIR_EPS ? 'left' : 'straight'); }
+      function dirLabel(dir) { return dir === 'right' ? '右转' : (dir === 'left' ? '左转' : '直行'); }
+
+      function addLog(text, kind, at) {
+        state.logEntries.unshift({ text: text, kind: kind || '', at: at || Date.now() });
+        if (state.logEntries.length > 20) state.logEntries.length = 20;
+        renderLog();
+      }
+
+      function renderLog() {
+        if (!state.logEntries.length) {
+          el.dLog.innerHTML = '<li class="placeholder">等待操作：试试点按「跳跃」「刹车」或倾斜手机…</li>';
+          return;
+        }
+        var html = '';
+        for (var i = 0; i < state.logEntries.length; i++) {
+          var e = state.logEntries[i];
+          html += '<li class="' + (e.kind ? 'ev-' + e.kind : '') + '"><time>' + timeText(e.at) + '</time>' + e.text + '</li>';
+        }
+        el.dLog.innerHTML = html;
+      }
+
+      // 逐条消费新样本：只有“新到的输入”才会产生事件记录（不会因为轮询重复记录）
+      function processSamples(samples) {
+        if (!samples || !samples.length) return;
+        if (state.lastProcessedAt == null) {
+          var s0 = samples[samples.length - 1];
+          state.lastProcessedAt = s0.at;
+          state.prev = { jump: !!s0.jump, brakeOn: s0.brake > BRAKE_ON, pause: !!s0.pause, dir: dirOf(s0.steer) };
+          return;
+        }
+        for (var i = 0; i < samples.length; i++) {
+          var s = samples[i];
+          if (s.at <= state.lastProcessedAt) continue;
+          state.lastProcessedAt = s.at;
+          var p = state.prev;
+          var brakeOn = s.brake > BRAKE_ON;
+          var dir = dirOf(s.steer);
+          if (p.jump !== !!s.jump) {
+            addLog(s.jump ? '跳跃：按下（jump = true）' : '跳跃：松开（jump = false）', 'jump', s.at);
+          }
+          if (p.brakeOn !== brakeOn) {
+            addLog(brakeOn ? '刹车：踩下（brake = ' + fixed(s.brake, 2) + '）' : '刹车：松开（brake = 0）', 'brake', s.at);
+          }
+          if (p.pause !== !!s.pause) {
+            addLog(s.pause ? '暂停：已暂停（pause = true）' : '暂停：继续（pause = false）', '', s.at);
+          }
+          if (p.dir !== dir) {
+            addLog('方向：' + dirLabel(p.dir) + ' → ' + dirLabel(dir) + '（steer = ' + signed(s.steer) + '）', 'steer', s.at);
+          }
+          state.prev = { jump: !!s.jump, brakeOn: brakeOn, pause: !!s.pause, dir: dir };
+        }
+      }
+
+      function processRestarts(events) {
+        if (!events || !events.length) return;
+        if (state.lastRestartAt == null) {
+          var latest = 0;
+          for (var k = 0; k < events.length; k++) if (events[k].at > latest) latest = events[k].at;
+          state.lastRestartAt = latest;
+        }
+        for (var i = 0; i < events.length; i++) {
+          var ev = events[i];
+          if (ev.at <= state.lastRestartAt) continue;
+          state.lastRestartAt = ev.at;
+          addLog('重开：电脑收到 event: ' + ev.event + '（seq = ' + ev.seq + '）', 'conn', ev.at);
+        }
+      }
+
+      function processConnection(data) {
+        var open = data.openConnections || 0;
+        if (state.prevOpen == null) { state.prevOpen = open; return; }
+        if (state.prevOpen === 0 && open > 0) addLog('手柄已连接并配对成功（在线连接 ' + open + '）', 'conn', data.now);
+        if (state.prevOpen > 0 && open === 0) addLog('手柄已断开（在线连接 0）', '', data.now);
+        state.prevOpen = open;
+      }
+
+      function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+
+      function renderValues(data) {
+        var last = data.lastInput;
+        var age = data.lastInputAt != null ? Math.max(0, data.now - data.lastInputAt) : null;
+        var stale = !last || age == null || age > 700;
+        document.body.dataset.online = state.online ? '1' : '0';
+        document.body.dataset.link = state.link ? '1' : '0';
+        document.body.dataset.stale = stale ? '1' : '0';
+
+        setText(el.dOpen, String(data.openConnections || 0));
+        setText(el.dPaired, String(data.pairedSessions || 0));
+        setText(el.dInputs, String(data.inputs || 0));
+        setText(el.dRate, fixed(data.inputRateHz || 0, 1));
+        setText(el.dSeq, data.lastSeq == null ? '—' : String(data.lastSeq));
+        setText(el.dAge, age == null ? '—' : String(Math.round(age)));
+        setText(el.dRestarts, String(data.restarts || 0));
+
+        if (!state.online) {
+          setText(el.connText, '演示接口离线：mock 网关已关闭？');
+        } else if (!state.link) {
+          setText(el.connText, '已连上电脑，等待手机手柄连接…');
+        } else if (stale) {
+          setText(el.connText, '手柄已连接 · 等待操作（暂无新输入）');
+        } else {
+          setText(el.connText, '手柄已连接 · 数据实时到达电脑');
+        }
+
+        if (!last) {
+          setText(el.dRaw, '（尚未收到任何输入：请用手机打开手柄页并配对）');
+          el.dSteerDir.className = 'steer-dir straight';
+          setText(el.dSteerDir, '等待数据');
+          return;
+        }
+
+        // 方向 steer
+        var steer = typeof last.steer === 'number' ? last.steer : 0;
+        var dir = dirOf(steer);
+        el.dSteerDir.className = 'steer-dir ' + dir;
+        setText(el.dSteerDir, dir === 'right' ? '右转 →' : (dir === 'left' ? '← 左转' : '直行'));
+        setText(el.dSteerVal, signed(steer));
+        var mag = Math.min(1, Math.abs(steer));
+        if (steer >= 0) { el.dSteerFill.style.left = '50%'; el.dSteerFill.style.width = (mag * 50) + '%'; }
+        else { el.dSteerFill.style.left = (50 - mag * 50) + '%'; el.dSteerFill.style.width = (mag * 50) + '%'; }
+        el.dSteerMarker.style.left = (50 + steer * 50) + '%';
+
+        // 加速 tuck
+        var tuck = typeof last.tuck === 'number' ? last.tuck : 0;
+        setText(el.dTuckVal, fixed(tuck, 2));
+        setText(el.dTuckPct, Math.round(tuck * 100) + '%');
+        el.dTuckFill.style.width = (Math.max(0, Math.min(1, tuck)) * 100) + '%';
+        var tuckOn = tuck > BRAKE_ON;
+        el.panelTuck.querySelector('.state').classList.toggle('on', tuckOn && !stale);
+        setText(el.dTuckState, tuckOn ? '加速中' : '未加速');
+
+        // 刹车 brake
+        var brake = typeof last.brake === 'number' ? last.brake : 0;
+        var brakeOn = brake > BRAKE_ON;
+        setText(el.dBrakeVal, fixed(brake, 2));
+        setText(el.dBrakePct, Math.round(brake * 100) + '%');
+        el.dBrakeFill.style.width = (Math.max(0, Math.min(1, brake)) * 100) + '%';
+        el.panelBrake.classList.toggle('on', brakeOn && !stale);
+        el.dBrakeState.classList.toggle('on', brakeOn && !stale);
+        setText(el.dBrakeState, brakeOn ? '刹车中' : '未刹车');
+
+        // 跳跃 jump
+        var jump = last.jump === true;
+        el.panelJump.classList.toggle('on', jump && !stale);
+        el.dJumpState.classList.toggle('on', jump && !stale);
+        setText(el.dJumpState, jump ? '跳跃中' : '未跳跃');
+
+        // 暂停 pause
+        var pause = last.pause === true;
+        el.dPausePill.classList.toggle('on', pause);
+        setText(el.dPauseState, pause ? '已暂停' : '未暂停');
+
+        // 最近 15 秒起跳次数（由样本序列统计）
+        var jumps = 0;
+        var prevJump = false;
+        var samples = data.samples || [];
+        var newest = samples.length ? samples[samples.length - 1].at : 0;
+        for (var i = 0; i < samples.length; i++) {
+          if (newest - samples[i].at > 15000) continue;
+          if (samples[i].jump && !prevJump) jumps += 1;
+          prevJump = !!samples[i].jump;
+        }
+        setText(el.dJumpCount, String(jumps));
+
+        // 原始 JSON
+        var raw = {
+          type: 'input',
+          seq: last.seq,
+          steer: last.steer,
+          tuck: last.tuck,
+          brake: last.brake,
+          jump: last.jump,
+          pause: last.pause
+        };
+        setText(el.dRaw, JSON.stringify(raw, null, 2) + '\n// 服务端接收时间: ' + new Date(last.at).toLocaleTimeString('zh-CN', { hour12: false }) + '.' + pad3(new Date(last.at).getMilliseconds()));
+      }
+
+      function drawChart(samples) {
+        var canvas = el.chart;
+        var dpr = window.devicePixelRatio || 1;
+        var cssW = canvas.clientWidth || 820;
+        var cssH = 244;
+        var pxW = Math.round(cssW * dpr);
+        var pxH = Math.round(cssH * dpr);
+        if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+        var ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        var padL = 66;
+        var padR = 12;
+        var padT = 8;
+        var plotW = Math.max(40, cssW - padL - padR);
+        var lanes = {
+          steer: { y: padT, h: 62 },
+          tuck: { y: padT + 76, h: 44 },
+          brake: { y: padT + 134, h: 44 },
+          jump: { y: padT + 192, h: 16 }
+        };
+
+        // 车道背景与标签
+        function laneBg(lane, name, en) {
+          ctx.fillStyle = COLORS.lane;
+          ctx.fillRect(padL, lane.y, plotW, lane.h);
+          ctx.strokeStyle = COLORS.grid;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(padL + 0.5, lane.y + 0.5, plotW - 1, lane.h - 1);
+          ctx.fillStyle = COLORS.text;
+          ctx.font = '12px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(name + ' ' + en, padL - 8, lane.y + lane.h / 2);
+        }
+        laneBg(lanes.steer, '方向', 'steer');
+        laneBg(lanes.tuck, '加速', 'tuck');
+        laneBg(lanes.brake, '刹车', 'brake');
+        laneBg(lanes.jump, '跳跃', 'jump');
+
+        // 时间网格（每 2 秒）
+        var endAt = samples.length ? samples[samples.length - 1].at : Date.now();
+        var startAt = endAt - WINDOW_MS;
+        ctx.font = '11px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = COLORS.text;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (var g = 0; g <= 5; g++) {
+          var gx = padL + (plotW * g) / 5;
+          ctx.strokeStyle = COLORS.grid;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(gx) + 0.5, padT);
+          ctx.lineTo(Math.round(gx) + 0.5, lanes.jump.y + lanes.jump.h);
+          ctx.stroke();
+          var label = g === 5 ? '现在' : (g === 0 ? '-10 秒' : '-' + (10 - g * 2) + ' 秒');
+          ctx.fillText(label, gx, lanes.jump.y + lanes.jump.h + 4);
+        }
+
+        // 方向中线 / 加速·刹车基线
+        ctx.strokeStyle = 'rgba(200,225,255,.28)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, lanes.steer.y + lanes.steer.h / 2);
+        ctx.lineTo(padL + plotW, lanes.steer.y + lanes.steer.h / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(150,200,255,.2)';
+        ctx.beginPath();
+        ctx.moveTo(padL, lanes.tuck.y + lanes.tuck.h - 1);
+        ctx.lineTo(padL + plotW, lanes.tuck.y + lanes.tuck.h - 1);
+        ctx.moveTo(padL, lanes.brake.y + lanes.brake.h - 1);
+        ctx.lineTo(padL + plotW, lanes.brake.y + lanes.brake.h - 1);
+        ctx.stroke();
+
+        if (!samples || !samples.length) {
+          ctx.fillStyle = COLORS.text;
+          ctx.font = '14px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('等待手机手柄发送输入…（30Hz 样本到达后自动绘制曲线）', padL + plotW / 2, padT + 120);
+          return;
+        }
+
+        function xOf(at) {
+          var t = (at - startAt) / WINDOW_MS;
+          if (t < 0) t = 0;
+          if (t > 1) t = 1;
+          return padL + t * plotW;
+        }
+
+        function drawLine(lane, key, min, max, color) {
+          ctx.beginPath();
+          var started = false;
+          for (var i = 0; i < samples.length; i++) {
+            var s = samples[i];
+            if (s.at < startAt) continue;
+            var v = s[key];
+            if (v < min) v = min;
+            if (v > max) v = max;
+            var x = xOf(s.at);
+            var y = lane.y + lane.h - 2 - ((v - min) / (max - min)) * (lane.h - 4);
+            if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          }
+          if (!started) return;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          // 末端圆点
+          var lastS = samples[samples.length - 1];
+          var lv = Math.max(min, Math.min(max, lastS[key]));
+          var lx = xOf(lastS.at);
+          var ly = lane.y + lane.h - 2 - ((lv - min) / (max - min)) * (lane.h - 4);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 跳跃：true 区间填色
+        ctx.fillStyle = COLORS.jump;
+        for (var i = 1; i < samples.length; i++) {
+          var s = samples[i];
+          if (s.at < startAt) continue;
+          if (s.jump) {
+            var x1 = xOf(samples[i - 1].at);
+            var x2 = xOf(s.at);
+            ctx.fillRect(x1, lanes.jump.y + 1, Math.max(1.5, x2 - x1 + 0.5), lanes.jump.h - 2);
+          }
+        }
+
+        drawLine(lanes.steer, 'steer', -1, 1, COLORS.steer);
+        drawLine(lanes.tuck, 'tuck', 0, 1, COLORS.tuck);
+        drawLine(lanes.brake, 'brake', 0, 1, COLORS.brake);
+      }
+
+      function render(data) {
+        state.lastData = data;
+        renderValues(data);
+        processSamples(data.samples);
+        processRestarts(data.events);
+        processConnection(data);
+        drawChart(data.samples);
+        var n = (data.samples || []).length;
+        setText(el.chartNote, n ? ('当前窗口内样本 ' + n + ' 条（服务端保留最近 15 秒，最多 600 条；曲线显示最近 10 秒）') : '等待手机发送输入…');
+        window.__demoReady = true;
+      }
+
+      function setOnline(ok) {
+        state.online = ok;
+        state.link = ok && state.lastData ? (state.lastData.openConnections > 0) : false;
+        document.body.dataset.online = ok ? '1' : '0';
+        document.body.dataset.link = state.link ? '1' : '0';
+        if (!ok) {
+          setText(el.connText, '演示接口离线：mock 网关已关闭？');
+          el.dAge.textContent = '—';
+        }
+      }
+
+      var inFlight = false;
+      function poll() {
+        if (inFlight) return;
+        inFlight = true;
+        fetch('/api/demo', { cache: 'no-store' }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (data) {
+          state.online = true;
+          state.link = (data.openConnections || 0) > 0;
+          render(data);
+        }).catch(function () {
+          setOnline(false);
+        }).then(function () { inFlight = false; });
+      }
+
+      poll();
+      setInterval(poll, POLL_MS);
+      window.addEventListener('resize', function () {
+        if (state.lastData) drawChart(state.lastData.samples);
+      });
+      window.__demo = {
+        getState: function () { return { online: state.online, link: state.link, entries: state.logEntries.slice(), lastData: state.lastData }; }
+      };
+    })();
+  </script>
+</body>
+</html>

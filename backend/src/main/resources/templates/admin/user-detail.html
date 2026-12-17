@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8">
+<title>用户详情</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-dark bg-primary mb-4">
+  <div class="container-fluid">
+    <span class="navbar-brand">雪境冲线 · 管理端</span>
+    <div>
+      <a class="btn btn-outline-light btn-sm" href="/admin/users">用户</a>
+      <a class="btn btn-outline-light btn-sm" href="/admin/records">对局记录</a>
+      <a class="btn btn-outline-light btn-sm" href="/admin/announcements">公告</a>
+      <a class="btn btn-outline-light btn-sm" href="/admin/logout">退出</a>
+    </div>
+  </div>
+</nav>
+<div class="container">
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h5 th:text="${user.username}"></h5>
+      <p class="mb-1">昵称：<span th:text="${user.nickname}"></span>　积分：<span th:text="${user.points}"></span></p>
+      <p class="mb-3">状态：
+        <span th:if="${user.banned}" class="badge bg-danger">封禁</span>
+        <span th:unless="${user.banned}" class="badge bg-success">正常</span>
+        　注册：<span th:text="${#temporals.format(user.createdAt, 'yyyy-MM-dd HH:mm')}"></span></p>
+
+      <form method="post" th:action="@{/admin/users/{id}/points(id=${user.id})}" class="d-flex gap-2 mb-2">
+        <input class="form-control w-50" name="delta" placeholder="积分增减值（可负）">
+        <button class="btn btn-primary">调整积分</button>
+      </form>
+      <form method="post" th:action="@{/admin/users/{id}/ban(id=${user.id})}">
+        <button class="btn btn-warning" th:unless="${user.banned}">封禁</button>
+        <button class="btn btn-success" th:if="${user.banned}">解封</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h6>该用户最近对局（按用户筛选）</h6>
+      <table class="table table-sm">
+        <thead><tr><th>模式</th><th>分数</th><th>用时(ms)</th><th>距离(m)</th><th>金币</th><th>时间</th></tr></thead>
+        <tbody>
+          <tr th:if="${#lists.isEmpty(userRecords)}"><td colspan="6" class="text-muted">暂无记录</td></tr>
+          <tr th:each="r : ${userRecords}">
+            <td th:text="${r.mode}"></td>
+            <td th:text="${r.score}"></td>
+            <td th:text="${r.timeMs}"></td>
+            <td th:text="${r.distanceM}"></td>
+            <td th:text="${r.coins}"></td>
+            <td th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
+          </tr>
+        </tbody>
+      </table>
+      <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/records(userId=${user.id})}">查看全部记录</a>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

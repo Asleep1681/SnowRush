@@ -1,0 +1,22 @@
+# 依赖与构建产物
+node_modules/
+client/dist/
+backend/target/
+backend/data/
+
+# 环境变量与密钥（禁止提交真实密钥）
+.env
+*.pem
+!controller/certs/*.pem
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# WorkBuddy 内部
+.workbuddy/

@@ -1,0 +1,42 @@
+# 无 MySQL 环境的嵌入式 profile：H2 文件模式（数据持久化，重启不丢）
+# 用法：mvn spring-boot:run -Dspring-boot.run.profiles=h2
+# 或：java -jar target/snowrush-backend-0.1.0.jar --spring.profiles.active=h2
+#
+# 与生产（MySQL）的差异：
+# - 数据落 H2 文件 backend/data/snowrush.mv.db（演示数据可随时删除重来）
+# - 建表/初始化数据脚本与 MySQL 完全一致（schema.sql 已验证 H2 MySQL 兼容模式）
+server:
+  port: ${SERVER_PORT:8443}
+  ssl:
+    enabled: ${SSL_ENABLED:true}
+
+spring:
+  datasource:
+    # H2 2.x 要求显式相对路径（./ 前缀），数据落 backend/data/snowrush.mv.db
+    url: ${DB_URL:jdbc:h2:file:./data/snowrush;MODE=MySQL;DB_CLOSE_DELAY=-1}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+    driver-class-name: ${DB_DRIVER:org.h2.Driver}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
+      continue-on-error: false
+
+snowrush:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-key-please-override-in-production-32bytes}
+    ttl-minutes: 120
+  pair:
+    code-ttl-seconds: 600
+    heartbeat-timeout-seconds: 20
+  gateway:
+    port: ${GATEWAY_PORT:9443}
+    ssl-enabled: ${GATEWAY_SSL_ENABLED:true}
+    key-store: ${GATEWAY_KEYSTORE:classpath:keystore.p12}
+    key-store-password: ${GATEWAY_SSL_PASSWORD:changeit}
+    public-host: ${GATEWAY_PUBLIC_HOST:}

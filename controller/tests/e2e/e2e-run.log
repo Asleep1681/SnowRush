@@ -1,0 +1,160 @@
+
+── S1 页面加载 / 自动配对 / 30Hz 发送 ──
+PASS  S1.1 配对成功并显示已连接  — state=paired, status=已连接
+PASS  S1.2 配对码与默认参数解析正确  — code=1234, mode=joystick, screen.orientation.angle=90
+PASS  S1.3 自动开始后无遮罩残留  — {"start":false,"code":false,"rejected":false,"confirm":false}
+PASS  S1.4 WS 地址按 ?ws=same 构造（同源同端口 /ws）  — ws://localhost:49345/ws?role=controller&code=1234
+PASS  S1.4a 禁止滚动/缩放/选择的约束就位（viewport + CSS）  — {"meta":"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover","overflow":"hidden","touchAction":"none","userSelect":"none","tapHighlight":"rgba(0, 0, 0, 0)"}
+PASS  S1.4b 配对后立即探测心跳并显示延迟（ms）  — rtt=4ms, 显示=4ms, quality=good
+PASS  S1.5 发送频率约 30Hz（页面统计）  — 60 条 / 2.02s = 29.8Hz
+PASS  S1.6 服务端统计输入条数一致、seq 无缺口/回退  — server inputs=63, lastSeq=63, page seq=63, gaps=0, regress=0
+PASS  S1.7 服务端测得频率约 30Hz  — inputRateHz=30, avgIntervalMs=33.24
+PASS  S1.8 仅建立一条连接、一次配对  — connections=1, pairedSessions=1
+
+── S2 跳跃按钮（真实触摸按住/松开、立即发送） ──
+PASS  S2.1 右键按住 → jump=true，且立即发送（不等待 33ms 节拍）  — 耗时 7ms，seq 77→78
+PASS  S2.2 松开右键 → jump=false  — jump=false
+
+── S3 刹车按钮（摇杆模式下位于右下、按住 brake=1） ──
+PASS  S3.1 摇杆模式下刹车按钮位于屏幕右半侧（与跳跃按钮并排）  — brake.left=545, jump.left=693
+PASS  S3.2 按住左大按钮 → brake=1，转向不受影响  — brake=1, steer=0
+PASS  S3.3 按下态样式生效（.pressed）  — 
+PASS  S3.4 松开 → brake=0  — brake=0
+
+── S4 虚拟摇杆：转向 / 上推加速 / 下拉刹车 / 多点触控（同时按住跳跃） ──
+PASS  S4.1 摇杆右推 → steer≈+1（右转）  — steer=1, x=1.00
+PASS  S4.2 摇杆帽随触摸位移  — translate3d(46.8px, 0px, 0px)
+PASS  S4.3 多点触控：摇杆转向与跳跃按钮同时生效  — jump=true, steer=1, buttons={"brake":false,"jump":true}
+PASS  S4.4 全部松开 → 回中（steer=0, jump=false）  — steer=0, jump=false
+PASS  S4.5 摇杆上推 → tuck≈1（前倾加速）  — tuck=1, y=-1.00
+PASS  S4.6 摇杆下拉 → brake≈1（后仰刹车）  — brake=1, tuck=0
+PASS  S4.7 摇杆死区内 → 输出归零  — steer=0, tuck=0, brake=0
+PASS  S4.8 一系列拖拽/多指操作后页面未滚动、未缩放  — {"y":0,"top":0,"scale":1,"w":844,"h":390}
+
+── S5 暂停按钮 ──
+PASS  S5.1 点击暂停 → pause=true 立即上报、按钮变「继续」  — pause=true, label=继续
+PASS  S5.2 暂停提示写入底栏  — 已暂停 · 点击「继续」恢复
+PASS  S5.3 再次点击 → pause=false、按钮恢复「暂停」  — pause=false, label=暂停
+
+── S6 重开（需二次确认） ──
+PASS  S6.1 点击重开 → 弹出确认框，未发送事件  — confirm=true, server restarts=0
+PASS  S6.2 取消 → 关闭确认框且不发送 restart  — confirm=false, restarts=0
+PASS  S6.3 确认 → 服务端收到 event:restart（恰好 1 次）  — restarts=1, lastEvent={"event":"restart","at":1797479802669}
+
+── S7 桌面调试面板（滑块 + 键盘） ──
+PASS  S7.1 ?debug=1 时调试面板可见  — 
+PASS  S7.2 拖动 steer 滑块 → 自动接管输入，steer=0.6  — active=true, steer=0.6
+PASS  S7.3 接管提示写入底栏  — 
+PASS  S7.4 键盘 ← → steer 叠加为 -0.4  — steer=-0.4
+PASS  S7.5 松开 ← → 回到 0.6  — steer=0.6
+PASS  S7.6 空格按住 → jump=true  — jump=true
+PASS  S7.7 松开空格 → jump=false  — jump=false
+PASS  S7.8 键盘 P → 切换暂停  — paused=true
+PASS  S7.9 取消接管 → 恢复摇杆输入（静止为 0）  — active=false, steer=0
+
+── S8 体感链路（polyfill 构造函数 + 合成 deviceorientation 事件；屏幕方向 90°） ──
+PASS  S8.1 注入 DeviceOrientationEvent 测试替身  — 
+PASS  S8.2 enableTilt() 进入等待数据状态  — status=waiting
+PASS  S8.3 首个有效样本 → 自动校准、状态 active、切换为体感模式  — status=active, mode=tilt, tilt={"steer":0,"tuck":0,"brake":0,"deltaX":0,"deltaY":0,"angle":90}
+PASS  S8.4 体感模式下刹车按钮回到左下、摇杆隐藏  — brake.left=18, joystick display=none
+PASS  S8.5 中立位输出为 0  — {"type":"input","seq":205,"steer":0,"tuck":0,"brake":0,"jump":false,"pause":false}
+PASS  S8.6 右倾 30° → steer≈+1（右转）  — steer=1
+PASS  S8.7 左倾 30° → steer≈-1（左转）  — steer=-1
+PASS  S8.8 前倾 30° → tuck≈1、brake=0  — tuck=1, brake=0, steer=0
+PASS  S8.9 后仰 30° → brake≈1、tuck=0  — brake=1, tuck=0
+PASS  S8.10 2° 微倾在死区内 → 输出 0  — {"type":"input","seq":227,"steer":0,"tuck":0,"brake":0,"jump":false,"pause":false}
+PASS  S8.11 前倾 15° → 输出处于线性区（理论≈0.64）  — tuck=0.6386，理论≈0.639
+PASS  S8.12 点击「校准」→ 当前姿态设为中立位，输出归零  — tuck=0
+PASS  S8.13 相对新中立位再前倾 → tuck 重新增大（>0.5）  — tuck=0.9887
+PASS  S8.14 体感转向 + 跳跃按钮叠加生效  — steer=0.7772, jump=true
+PASS  S8.15 屏幕方向 90→270：screen.orientation.angle 更新且体感保持可用  — angle=270, status=active
+PASS  S8.16 270° 横屏：β=-30 → steer≈+1（方向随屏幕旋转正确换算）  — steer=1, tuck=0, brake=0
+PASS  S8.17 270° 横屏：β=+30 → steer≈-1  — steer=-1
+
+── S9 断线自动重连（服务端强制断开） ──
+PASS  S9.1 断开后立即显示重连中状态与横幅  — status=重连 1s, banner=连接已断开，正在重连…（第 1 次，约 1 秒后重试）
+PASS  S9.2 退避延迟为 1000ms（首次）  — {"delayMs":1000,"attempt":1,"accelerated":false,"code":1012}
+PASS  S9.3 约 1 秒后自动重连成功并完成配对  — connections 1→2, pairedSessions 1→2, 重连后 1019ms 内恢复配对（closeCode=1012）
+PASS  S9.4 重连使用同一配对码  — ws://localhost:49345/ws?role=controller&code=1234
+PASS  S9.5 重连后输入继续发送，seq 延续且服务端无缺口/回退  — seq 348→361, gaps=0, regress=0
+PASS  S9.6 重连后仍为体感模式且状态正常  — mode=tilt, tilt=active
+
+── S10 切后台 → 回前台恢复（真实切换标签页） ──
+PASS  S10.1 切换到其他标签页后页面进入 hidden（真实后台）  — visibilityState=hidden
+PASS  S10.2 后台期间连接保持（未误判离线/未重复连接）  — state=paired, connections=2
+PASS  S10.3 回到前台后页面可见且连接保持  — visibilityState=visible, connState=paired
+PASS  S10.4 回前台后输入恢复正常（seq 继续增长约 18 条/0.6s）  — seq 361 → 451 → 470
+PASS  S10.5 回前台未产生重复连接  — connections=2
+
+── S11 缺少配对码 → 手动输入 → 首次提示 → 启用体感不可用自动降级摇杆 ──
+PASS  S11.1 缺少 code → 显示配对码输入遮罩  — {"start":false,"code":true,"rejected":false,"confirm":false}
+PASS  S11.2 提示文案明确说明缺少配对码  — 未找到配对码。请扫描电脑端二维码打开本页（链接中应带 code 参数），或手动输入 4 位配对码。
+PASS  S11.3 未连接时顶部状态为未连接  — state=idle, status=未连接
+PASS  S11.4 输入 2 位 → 提示「配对码应为 4 位数字」  — error=配对码应为 4 位数字
+PASS  S11.5 输入有效配对码 → 进入首次操作提示  — overlays={"start":true,"code":false,"rejected":false,"confirm":false}, code=1234
+PASS  S11.6 配对码显示在顶部状态栏  — 
+PASS  S11.7 体感不可用（无传感器数据超时）时自动降级为虚拟摇杆并提示  — mode=joystick, tilt=unavailable, toast=未检测到传感器数据（设备无陀螺仪或浏览器限制），已切换为虚拟摇杆模式, 降级耗时≈1885ms
+PASS  S11.8 降级后摇杆可见、遮罩关闭、连接成功  — joystick display=block, state=paired
+PASS  S11.9 首次提示关闭后立即可发送输入  — seq=60
+PASS  S11.10 Wake Lock 状态如实显示（无头环境可能不支持）  — wakeText=开
+
+── S12 无效配对码：明确提示、不自动重连、可更换配对码恢复 ──
+PASS  S12.1 无效码 → rejected 状态与失败遮罩  — state=rejected, status=配对失败
+PASS  S12.2 失败原因来自服务端 message  — 配对码无效或已过期
+PASS  S12.3 服务端拒绝计数 +1 且无成功配对  — rejected=1, open=0
+PASS  S12.4 rejected 为终态：1.7 秒内不自动重连  — connections=4
+PASS  S12.5 点击「更换配对码」→ 输入遮罩弹出  — {"start":false,"code":true,"rejected":false,"confirm":false}
+PASS  S12.6 更换为有效码后重新配对成功，无遮罩  — state=paired, overlays={"start":false,"code":false,"rejected":false,"confirm":false}
+
+── S13 过期配对码：明确提示 ──
+PASS  S13.1 过期码 → 显示过期提示  — 配对码已过期，请在电脑端重新生成
+
+── S14 竖屏旋转提示 / 横屏恢复 ──
+PASS  S14.1 竖屏 → 旋转提示遮罩显示  — display=flex
+PASS  S14.2 横屏 → 旋转提示消失  — display=none
+
+── S15 iOS 风格权限拒绝（requestPermission 返回 denied）→ 降级虚拟摇杆 ──
+PASS  S15.1 注入 iOS 风格 requestPermission 测试替身（返回 denied）  — 
+PASS  S15.2 无 autostart 时显示首次操作提示  — {"start":true,"code":false,"rejected":false,"confirm":false}
+PASS  S15.3 点击「启用体感并开始」→ 请求体感权限并识别为 denied  — requestPermission 调用 1 次, tilt=denied
+PASS  S15.4 权限被拒绝 → 自动降级虚拟摇杆并给出提示（warn 提示不被「配对成功」瞬间覆盖）  — mode=joystick, toast.kind=warn, toast=体感权限被拒绝，已切换为虚拟摇杆模式
+PASS  S15.5 降级后仍正常配对并开始发送输入  — state=paired, seq=9
+
+── S16 电脑端演示看板 /demo：手机输入（跳跃/刹车/摇杆/体感/重开）在电脑浏览器实时显示 ──
+PASS  S16.1 电脑端 /demo 看板加载，识别到在线手柄与已收到的输入  — online=1, link=1, inputs=551, conn=手柄已连接 · 数据实时到达电脑
+PASS  S16.2 跳跃+右推到达电脑看板：跳跃灯亮、方向显示「右转 →」且 steer≈+1  — jump=跳跃中(true), steer=+1.00 右转 →, marker=100%
+PASS  S16.3 看板原始 JSON 与数值一致（jump=true、steer≈+1、tuck=0、brake=0、非陈旧）  — {   "type": "input",   "seq": 38,   "steer": 1,   "tuck": 0,   "brake": 0,   "jump": true,   "pause": false } // 服务端接收时间: 11:57:02.026
+PASS  S16.4 变化事件被记录：跳跃按下、方向切到右转、近 15 秒起跳计数 ≥1  — log=["11:57:01.600跳跃：按下（jump = true）","11:57:01.524方向：直行 → 右转（steer = +1.00）"], jumpCount=1
+PASS  S16.5 按住刹车到达电脑看板：刹车亮起「刹车中」、brake=1.00、填充 100%，跳跃已松开  — brake=1.00 刹车中(true), fill=100%, jump=未跳跃
+PASS  S16.6 事件记录包含「跳跃：松开」「刹车：踩下」，频率显示约 30Hz  — rate=31Hz, age=17ms, log=["11:57:02.366刹车：踩下（brake = 1.00）","11:57:02.233跳跃：松开（jump = false）","11:57:02.216方向：右转 → 直行（steer = 0.00）","11:57:01.600跳跃：按下（jump = true）"]
+PASS  S16.7 体感右倾 30°：手机页 steer≈+1，看板同步显示「右转 →」与正值、标记移到最右  — mode=tilt, phoneSteer=1, 看板 steer=+1.00 右转 →, marker=100%
+PASS  S16.8 体感左倾 30°：看板同步显示「← 左转」、负值 steer、标记移到最左，事件记录含左转  — phoneSteer=-1, 看板 steer=-1.00 ← 左转, marker=0%, log=["11:57:03.765方向：右转 → 左转（steer = -1.00）","11:57:03.300方向：直行 → 右转（steer = +1.00）","11:57:02.982刹车：松开（brake = 0）"]
+PASS  S16.9 点「重开」并确认：电脑看板收到 event: restart（计数 +1 且写入事件记录）  — restarts=2, log=["11:57:04.551重开：电脑收到 event: restart（seq = 44）","11:57:03.765方向：右转 → 左转（steer = -1.00）","11:57:03.300方向：直行 → 右转（steer = +1.00）"]
+
+── S17 无手机桌面端：键盘控制（W 前进 / A 左转 / S 刹车 / D 右转 / 空格 跳跃） ──
+PASS  S17.1 桌面浏览器（无触摸）自动识别为键盘模式：开始页改为键盘说明，隐藏体感入口  — touchPoints=0, input=keyboard, btn=用键盘开始（W / A / S / D + 空格）, guideTouch=none, guideKb=block, tilt=none/none/none
+PASS  S17.2 点击「用键盘开始」→ 配对并进入 keyboard 模式：隐藏摇杆/点击大按钮，显示键盘面板  — mode=keyboard, conn=paired, joy=none, brake=none, jump=none, keypad=flex, hint=键盘：W 前进 · A 左转 · S 刹车 · D 右转 · 空格 跳跃
+PASS  S17.3 按住 W → 前进 tuck=1，键帽亮起并立即发送（不等 30Hz 节拍）  — tuck=1, steer=0, 耗时 3ms, seq 6→7, 键帽=true
+PASS  S17.4 按住 A（同时按住 W）→ 左转 steer=-1、tuck=1，A/W 键帽同时亮  — steer=-1, tuck=1, keys={"up":true,"left":true,"down":false,"right":false,"jump":false}, 亮=true
+PASS  S17.5 松开 A → 方向回正 steer=0（W 仍按住 tuck=1），A 键帽熄灭  — steer=0, tuck=1, keys={"up":true,"left":false,"down":false,"right":false,"jump":false}
+PASS  S17.6 松开 W → 前进停止 tuck=0，方向与刹车保持 0  — tuck=0, steer=0, brake=0
+PASS  S17.7 按住 D → 右转 steer=+1，D 键帽亮起  — steer=1, keys={"up":false,"left":false,"down":false,"right":true,"jump":false}, 键帽=true
+PASS  S17.8 按住 S → 刹车 brake=1（无前进、无转向），S 键帽亮起  — brake=1, tuck=0, steer=0, 键帽=true
+PASS  S17.9 按住空格 → 跳跃 jump=true，键帽亮起并立即发送  — jump=true, 耗时 2ms, 键帽=true
+PASS  S17.10 松开空格 → jump=false，方向/前进/刹车均归零、全部键帽熄灭  — input={"type":"input","seq":22,"steer":0,"tuck":0,"brake":0,"jump":false,"pause":false}, keys={"up":false,"left":false,"down":false,"right":false,"jump":false}
+PASS  S17.11 按 P → 暂停（pause=true 并立即发送，底栏提示已暂停）  — paused=true, pause=true, hint=已暂停 · 按 P 或点击「继续」恢复
+PASS  S17.12 再按 P → 继续（pause=false），底栏恢复键盘操作提示  — paused=false, pause=false
+PASS  S17.13 按 R → 打开重开确认框（不直接重开）  — overlays={"start":false,"code":false,"rejected":false,"confirm":true}
+PASS  S17.14 按 Esc → 取消重开确认框  — overlays={"start":false,"code":false,"rejected":false,"confirm":false}
+PASS  S17.15 按 R 后按 Enter 确认 → 服务端收到 event: restart（恰好 +1）  — restarts=2→3, lastEvent={"event":"restart","at":1797479826753}
+PASS  S17.16 窗口失焦（切换窗口/Alt+Tab）自动释放按住的按键：W 松开为 tuck=0，避免卡键  — keys={"up":false,"left":false,"down":false,"right":false,"jump":false}, input={"type":"input","seq":58,"steer":0,"tuck":0,"brake":0,"jump":false,"pause":false}
+PASS  S17.17 ?input=touch 可强制回到触摸/虚拟摇杆模式（原手机手柄样式不变）  — input=touch, mode=joystick, joy=block, keypad=none, tilt=block
+
+── 汇总 ──
+
+共 117 项检查，通过 117，失败 0
+服务端最终统计： {"connections":10,"pairedSessions":8,"rejected":2,"inputs":731,"inputRateHz":31,"avgIntervalMs":33.74,"seqGaps":0,"seqRegress":0,"restarts":3,"pings":10,"droppedByServer":0}
+
+浏览器控制台：无 JS 异常 / 无 error 日志
+浏览器干预提示（1 条，非错误）：
+  Blocked call to navigator.vibrate because user hasn't tapped on the frame or any embedded frame yet: https://www.chromestatus.com/feature/5644273861001216.

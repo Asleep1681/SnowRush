@@ -1,0 +1,41 @@
+[   2s] seq=64 rate=31.9Hz rtt=3ms inputs=64 gaps=0 regress=0 pings=1 conn=1 state=paired heap=1.12MB
+[  32s] seq=964 rate=30Hz rtt=2ms inputs=964 gaps=0 regress=0 pings=7 conn=1 state=paired heap=0.81MB
+[  62s] seq=1864 rate=30Hz rtt=1ms inputs=1865 gaps=0 regress=0 pings=13 conn=1 state=paired heap=1.26MB
+[  92s] seq=2765 rate=30Hz rtt=1ms inputs=2765 gaps=0 regress=0 pings=19 conn=1 state=paired heap=1.7MB
+[ 120s] seq=3604 rate=30Hz rtt=1ms inputs=3604 gaps=0 regress=0 pings=25 conn=1 state=paired heap=1.58MB
+
+稳定性测试汇总：
+{
+  "durationSec": 120,
+  "sampleCount": 5,
+  "startSeq": 64,
+  "endSeq": 3604,
+  "pageTotalInputs": 3540,
+  "avgRateHz": 29.5,
+  "minIntervalRateHz": 30,
+  "maxIntervalRateHz": 30,
+  "avgIntervalRateHz": 30,
+  "serverInputs": 3604,
+  "serverConnections": 1,
+  "serverPairedSessions": 1,
+  "serverRejected": 0,
+  "serverPings": 25,
+  "seqGaps": 0,
+  "seqMissing": 0,
+  "seqRegress": 0,
+  "errored": 0,
+  "allSamplesPaired": true,
+  "rtt": {
+    "min": 1,
+    "max": 3,
+    "avg": 1.6,
+    "count": 5
+  },
+  "heapUsedMB": {
+    "first": 1.12,
+    "last": 1.58,
+    "min": 0.81,
+    "max": 1.7
+  },
+  "consoleIssues": 0
+}

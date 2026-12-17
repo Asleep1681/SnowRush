@@ -1,0 +1,572 @@
+/*!
+ * 雪境冲线 · 手机体感手柄 —— 核心逻辑
+ * 无 DOM 依赖的纯函数 + 小型状态对象，浏览器（window.ControllerCore）与 Node（require）均可使用。
+ * 包含：传感器姿态换算（重力向量投影）、校准/死区/范围映射、摇杆映射、输入合成、
+ *       协议编解码、重连退避、延迟统计、参数解析。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module && module.exports) module.exports = factory();
+  else root.ControllerCore = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const VERSION = '1.0.0';
+  const PROTOCOL_VERSION = 1;
+
+  /** 时间约定（毫秒）。与 docs/controller-protocol.md 保持一致。 */
+  const TIMING = Object.freeze({
+    inputHz: 30,
+    heartbeatMs: 5000,
+    offlineMs: 20000,
+    pairTimeoutMs: 5000,
+    reconnectBaseMs: 1000,
+    reconnectMaxMs: 5000,
+    watchdogMs: 1000
+  });
+
+  const LIMITS = Object.freeze({
+    maxMessageBytes: 4096
+  });
+
+  /** 体感映射默认参数，单位为重力加速度 g（1g ≈ 9.8 m/s²）。 */
+  const TILT_DEFAULTS = Object.freeze({
+    deadzoneSteer: 0.07,
+    rangeSteer: 0.42,
+    deadzonePitch: 0.08,
+    rangeTuck: 0.36,
+    rangeBrake: 0.40,
+    smoothing: 0.30
+  });
+
+  const JOY_DEFAULTS = Object.freeze({
+    deadzone: 0.12
+  });
+
+  const TWO_PI = Math.PI * 2;
+  const DEG = Math.PI / 180;
+  const ZERO_CONTROL = Object.freeze({ steer: 0, tuck: 0, brake: 0 });
+
+  /* ------------------------------------------------------------------ *
+   * 基础数学
+   * ------------------------------------------------------------------ */
+
+  function clamp(v, min, max) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return min;
+    return n < min ? min : n > max ? max : n;
+  }
+
+  /** 四舍五入到指定小数位，并消除 -0。NaN/Infinity 归零。 */
+  function round(v, digits) {
+    const d = digits == null ? 4 : digits;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    const m = Math.pow(10, d);
+    const r = Math.round((n + Number.EPSILON) * m) / m;
+    return Object.is(r, -0) ? 0 : r;
+  }
+
+  function isFiniteNumber(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  /**
+   * 软死区 + 量程归一化：
+   * |v| <= dz → 0；|v| >= range → ±1；中间线性过渡（保证死区边缘连续、无跳变）。
+   */
+  function softDeadzone(v, dz, range) {
+    if (!Number.isFinite(v)) return 0;
+    const mag = Math.abs(v);
+    if (mag <= dz) return 0;
+    const span = Math.max(range - dz, 1e-6);
+    const out = Math.min(1, (mag - dz) / span);
+    return out * (v < 0 ? -1 : 1);
+  }
+
+  /**
+   * 归一化屏幕方向角：取最接近的 90° 整数倍并映射到 [0, 90, 180, 270]。
+   * 输入可来自 screen.orientation.angle（0/90/180/270）或 window.orientation（0/90/-90/180）。
+   */
+  function normalizeAngle(deg) {
+    const n = Number(deg);
+    if (!Number.isFinite(n)) return 0;
+    const snapped = Math.round(n / 90) * 90;
+    return ((snapped % 360) + 360) % 360;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 体感：重力向量与屏幕坐标投影
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 把 DeviceOrientationEvent 的 beta / gamma（度）换算为重力方向在设备自然坐标系
+   * （x 右、y 上、z 垂直屏幕向外，单位 g）的投影。
+   * 推导：R = Rz(alpha)·Rx(beta)·Ry(gamma)，g_dev = R^T·(0,0,-g)
+   *   gx =  sin(gamma)·cos(beta)
+   *   gy = -sin(beta)
+   *   gz = -cos(gamma)·cos(beta)
+   */
+  function gravityComponents(betaDeg, gammaDeg) {
+    const b = Number(betaDeg) * DEG;
+    const c = Number(gammaDeg) * DEG;
+    const gx = Math.sin(c) * Math.cos(b);
+    const gy = -Math.sin(b);
+    const gz = -Math.cos(c) * Math.cos(b);
+    return { gx: gx, gy: gy, gz: gz };
+  }
+
+  /**
+   * 屏幕坐标轴在设备自然坐标系中的方向（angle 为设备相对自然方向的逆时针旋转角）：
+   *   屏幕右方向 r = ( cos a, -sin a )
+   *   屏幕上方向 u = ( sin a,  cos a )
+   * 屏幕坐标中的重力分量：
+   *   sx = gx·cos a - gy·sin a
+   *   sy = gx·sin a + gy·cos a
+   * 物理意义：sx > 0 表示重力偏向屏幕右侧（设备右侧压低）；sy > 0 表示重力偏向屏幕上方向（远侧压低 = 前倾）。
+   */
+  function screenProjection(gx, gy, angleDeg) {
+    const a = normalizeAngle(angleDeg) * DEG;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    return { sx: gx * c - gy * s, sy: gx * s + gy * c };
+  }
+
+  /** 读取当前屏幕方向角（度）。优先 screen.orientation.angle，回退 window.orientation。 */
+  function readOrientationAngle(win) {
+    const w = win || (typeof window !== 'undefined' ? window : null);
+    if (!w) return 0;
+    try {
+      if (w.screen && w.screen.orientation && Number.isFinite(w.screen.orientation.angle)) {
+        return w.screen.orientation.angle;
+      }
+    } catch (e) { /* 某些旧浏览器访问会抛错，忽略并回退 */ }
+    try {
+      if (typeof w.orientation === 'number' && Number.isFinite(w.orientation)) {
+        return w.orientation;
+      }
+    } catch (e) { /* ignore */ }
+    return 0;
+  }
+
+  /**
+   * 创建体感映射器（有状态）。
+   *  - 低通滤波：对设备坐标系中的重力分量做指数平滑，抑制传感器噪声；
+   *  - 校准：记录中立姿态的重力向量 n0（设备坐标系），之后按当前屏幕方向把
+   *    (g - n0) 投影到屏幕右/上方向得到转向与俯仰量；
+   *  - 死区 + 量程映射到 steer ∈ [-1,1]、tuck ∈ [0,1]、brake ∈ [0,1]。
+   *
+   * 输出符号约定（与屏幕方向无关）：
+   *   steer > 0：设备右侧压低（右转）；steer < 0：左侧压低（左转）
+   *   tuck  > 0：设备远侧（屏幕上方）压低（前倾）
+   *   brake > 0：设备近侧压低（后仰）
+   */
+  function createTiltMapper(opts) {
+    const cfg = Object.assign({}, TILT_DEFAULTS, opts || {});
+    let hasFilter = false;
+    let fx = 0;
+    let fy = 0;
+    let calibrated = false;
+    let n0x = 0;
+    let n0y = 0;
+    let pendingCalibrate = true;
+    let calAngle = null;
+    let samples = 0;
+    let lastAngle = 0;
+
+    function feed(sample) {
+      if (!sample) return null;
+      const beta = sample.beta;
+      const gamma = sample.gamma;
+      // 仅接受数值类型：不同浏览器在传感器不可用时可能给出 null / undefined / NaN
+      if (typeof beta !== 'number' || typeof gamma !== 'number') return null;
+      if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return null;
+
+      const g = gravityComponents(beta, gamma);
+      if (!hasFilter) {
+        fx = g.gx;
+        fy = g.gy;
+        hasFilter = true;
+      } else {
+        const a = cfg.smoothing;
+        fx += (g.gx - fx) * a;
+        fy += (g.gy - fy) * a;
+      }
+      const angle = normalizeAngle(sample.angle);
+      samples += 1;
+      lastAngle = angle;
+
+      if (pendingCalibrate || !calibrated) {
+        n0x = fx;
+        n0y = fy;
+        calibrated = true;
+        calAngle = angle;
+        pendingCalibrate = false;
+      }
+
+      const cur = screenProjection(fx, fy, angle);
+      const ref = screenProjection(n0x, n0y, angle);
+      const dx = cur.sx - ref.sx; // 屏幕右方向上的倾斜增量（g）
+      const dy = cur.sy - ref.sy; // 屏幕上方向上的倾斜增量（g）
+
+      const steer = clamp(softDeadzone(dx, cfg.deadzoneSteer, cfg.rangeSteer), -1, 1);
+      const tuckRaw = softDeadzone(dy, cfg.deadzonePitch, cfg.rangeTuck);
+      const brakeRaw = softDeadzone(-dy, cfg.deadzonePitch, cfg.rangeBrake);
+      const tuck = clamp(tuckRaw > 0 ? tuckRaw : 0, 0, 1);
+      const brake = clamp(brakeRaw > 0 ? brakeRaw : 0, 0, 1);
+
+      return {
+        gx: fx,
+        gy: fy,
+        deltaX: dx,
+        deltaY: dy,
+        steer: steer,
+        tuck: tuck,
+        brake: brake,
+        angle: angle,
+        calibrated: calibrated,
+        samples: samples
+      };
+    }
+
+    /** 把当前姿态记为中立位；若尚无滤波状态，则在下一帧样本到达时生效。 */
+    function calibrate() {
+      if (hasFilter) {
+        n0x = fx;
+        n0y = fy;
+        calibrated = true;
+        pendingCalibrate = false;
+        calAngle = lastAngle;
+      } else {
+        pendingCalibrate = true;
+      }
+    }
+
+    function reset() {
+      hasFilter = false;
+      fx = 0;
+      fy = 0;
+      calibrated = false;
+      n0x = 0;
+      n0y = 0;
+      pendingCalibrate = true;
+      calAngle = null;
+      samples = 0;
+      lastAngle = 0;
+    }
+
+    function getConfig() {
+      return {
+        deadzoneSteer: cfg.deadzoneSteer,
+        rangeSteer: cfg.rangeSteer,
+        deadzonePitch: cfg.deadzonePitch,
+        rangeTuck: cfg.rangeTuck,
+        rangeBrake: cfg.rangeBrake,
+        smoothing: cfg.smoothing,
+        calibrated: calibrated,
+        calAngle: calAngle,
+        samples: samples,
+        neutral: { gx: n0x, gy: n0y }
+      };
+    }
+
+    return { feed: feed, calibrate: calibrate, reset: reset, getConfig: getConfig };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 虚拟摇杆
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 摇杆向量 → 控制量。dx ∈ [-1,1] 向右为正；dy ∈ [-1,1] 向下为正（屏幕坐标）。
+   *   左右 → steer；上推（dy<0）→ tuck；下拉（dy>0）→ brake。
+   * 两轴独立做死区，便于斜向推动时仍能保持转向。
+   */
+  function mapJoystick(dx, dy, deadzone) {
+    const dz = Number.isFinite(deadzone) ? deadzone : JOY_DEFAULTS.deadzone;
+    const x = clamp(dx, -1, 1);
+    const y = clamp(dy, -1, 1);
+    const steer = softDeadzone(x, dz, 1);
+    const fwd = softDeadzone(-y, dz, 1);
+    return {
+      steer: clamp(steer, -1, 1),
+      tuck: fwd > 0 ? fwd : 0,
+      brake: fwd < 0 ? -fwd : 0
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 输入合成与协议消息
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 合成最终输入：
+   *  - base：{ steer, tuck, brake }，来自当前激活的控制源（体感 / 摇杆 / 调试）
+   *  - brakeButton：按下刹车大按钮时 brake 强制为 1（不影响转向，支持边转边刹）
+   *  - jump / pause：按钮与开关状态
+   */
+  function composeInput(opts) {
+    const o = opts || {};
+    const base = o.base || ZERO_CONTROL;
+    const steer = clamp(base.steer, -1, 1);
+    const tuck = clamp(base.tuck, 0, 1);
+    let brake = clamp(base.brake, 0, 1);
+    if (o.brakeButton) brake = 1;
+    return {
+      steer: round(steer, 4),
+      tuck: round(tuck, 4),
+      brake: round(brake, 4),
+      jump: !!o.jump,
+      pause: !!o.pause
+    };
+  }
+
+  /** 构造输入消息对象（字段及顺序与协议文档一致）。seq 必须为 >=0 的整数。 */
+  function buildInputMessage(seq, input) {
+    const n = Number(seq);
+    const s = Number.isInteger(n) && n >= 0 ? n : 0;
+    const p = input || {};
+    return {
+      type: 'input',
+      seq: s,
+      steer: clamp(round(p.steer, 4), -1, 1),
+      tuck: clamp(round(p.tuck, 4), 0, 1),
+      brake: clamp(round(p.brake, 4), 0, 1),
+      jump: !!p.jump,
+      pause: !!p.pause
+    };
+  }
+
+  function buildPingMessage(t) {
+    const n = Number(t);
+    return { type: 'ping', t: Number.isFinite(n) ? Math.round(n) : 0 };
+  }
+
+  function buildRestartEvent() {
+    return { type: 'event', event: 'restart' };
+  }
+
+  /** 估算字符串的 UTF-8 字节长度（用于限制入站消息大小）。 */
+  function utf8ByteLength(str) {
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(str).length;
+    }
+    if (typeof Buffer !== 'undefined') return Buffer.byteLength(str, 'utf8');
+    return str.length * 3;
+  }
+
+  /**
+   * 解析服务端下发的文本消息。始终返回 {ok, ...}，不抛异常。
+   * 超长（> maxMessageBytes）、非文本、非法 JSON、缺 type 的对象均视为无效。
+   */
+  function parseServerMessage(raw) {
+    if (typeof raw !== 'string') return { ok: false, reason: 'not-string' };
+    if (raw.length > LIMITS.maxMessageBytes) return { ok: false, reason: 'too-large' };
+    if (raw.length === 0) return { ok: false, reason: 'empty' };
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {
+      return { ok: false, reason: 'bad-json' };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'not-object' };
+    if (typeof data.type !== 'string' || !data.type) return { ok: false, reason: 'no-type' };
+    return { ok: true, data: data };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 配对码与连接地址
+   * ------------------------------------------------------------------ */
+
+  const CODE_PATTERN = /^\d{4}$/;
+
+  function normalizeCode(raw) {
+    return String(raw == null ? '' : raw).trim();
+  }
+
+  function validateCode(raw) {
+    const code = normalizeCode(raw);
+    if (!code) return { ok: false, code: '', error: '缺少配对码' };
+    if (!CODE_PATTERN.test(code)) return { ok: false, code: code, error: '配对码应为 4 位数字' };
+    return { ok: true, code: code, error: '' };
+  }
+
+  /** 解析 URL 查询串为普通对象（同名参数取第一个）。 */
+  function parseQuery(search) {
+    const out = {};
+    const s = String(search || '');
+    const trimmed = s.charAt(0) === '?' ? s.slice(1) : s;
+    if (!trimmed) return out;
+    const usp = new URLSearchParams(trimmed);
+    usp.forEach(function (value, key) {
+      if (!(key in out)) out[key] = value;
+    });
+    return out;
+  }
+
+  /**
+   * 构造控制器 WebSocket 地址。
+   * 参数：{ pageProtocol, pageHost, hostname, code, wsParam, wsBase }
+   *  - 无覆盖：wss://<hostname>:9443/ws?role=controller&code=<code>
+   *  - wsParam === 'same' | 'auto'：与页面同源协议/主机端口的 /ws（本地联调）
+   *  - wsParam 以 'ws://' / 'wss://' 开头：直接作为基地址（缺 path 时补 /ws）
+   *  - wsParam 以 '/' 开头：同源 + 指定路径
+   * 返回值始终带 role=controller&code=<code>；非法覆盖抛出 Error。
+   */
+  function buildWsUrl(opts) {
+    const o = opts || {};
+    const code = normalizeCode(o.code);
+    let override = o.wsParam != null && String(o.wsParam).trim() !== '' ? String(o.wsParam).trim() : '';
+    if (!override && o.wsBase) override = String(o.wsBase).trim();
+
+    let base;
+    if (!override) {
+      const host = String(o.hostname || 'localhost').replace(/^\[|\]$/g, '');
+      const hostPart = host.indexOf(':') >= 0 ? '[' + host + ']' : host;
+      base = 'wss://' + hostPart + ':9443/ws';
+    } else if (override === 'same' || override === 'auto') {
+      const proto = o.pageProtocol === 'https:' ? 'wss://' : 'ws://';
+      base = proto + o.pageHost + '/ws';
+    } else if (/^wss?:\/\//i.test(override)) {
+      base = override;
+    } else if (override.charAt(0) === '/') {
+      const proto = o.pageProtocol === 'https:' ? 'wss://' : 'ws://';
+      base = proto + o.pageHost + override;
+    } else {
+      throw new Error('无效的 ws 参数：' + override + '（应为 same、/path 或 ws(s):// 地址）');
+    }
+
+    let url;
+    try {
+      url = new URL(base);
+    } catch (e) {
+      throw new Error('无效的 ws 地址：' + base);
+    }
+    if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+      throw new Error('无效的 ws 协议：' + url.protocol);
+    }
+    if (!url.pathname || url.pathname === '/') {
+      if (!override || /^wss?:\/\//i.test(override)) url.pathname = '/ws';
+    }
+    url.searchParams.set('role', 'controller');
+    url.searchParams.set('code', code);
+    return url.toString();
+  }
+
+  /** 生成便于人类阅读的双向地址说明（不含敏感信息）。 */
+  function describePageUrl(loc, code) {
+    const protocol = loc && loc.protocol ? loc.protocol : 'https:';
+    const host = loc && loc.host ? loc.host : 'localhost';
+    return protocol + '//' + host + '/controller?code=' + normalizeCode(code);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 重连退避 / 延迟统计
+   * ------------------------------------------------------------------ */
+
+  /** 退避：第 n 次失败后等待 min(max, base·2^(n-1)) → 1s, 2s, 4s, 5s, 5s … */
+  function createBackoff(opts) {
+    const o = opts || {};
+    const base = Number.isFinite(o.baseMs) ? o.baseMs : TIMING.reconnectBaseMs;
+    const max = Number.isFinite(o.maxMs) ? o.maxMs : TIMING.reconnectMaxMs;
+    let attempt = 0;
+    return {
+      next: function () {
+        attempt += 1;
+        return Math.min(max, base * Math.pow(2, attempt - 1));
+      },
+      reset: function () { attempt = 0; },
+      peek: function () { return attempt; },
+      get attempt() { return attempt; }
+    };
+  }
+
+  /** 往返延迟统计：最近值、EMA、最小/最大值、质量分级（good/fair/poor）。 */
+  function createLatencyEstimator(opts) {
+    const o = opts || {};
+    const goodMax = Number.isFinite(o.goodMax) ? o.goodMax : 80;
+    const fairMax = Number.isFinite(o.fairMax) ? o.fairMax : 200;
+    const alpha = Number.isFinite(o.alpha) ? o.alpha : 0.3;
+    let last = null;
+    let ema = null;
+    let min = Infinity;
+    let max = 0;
+    let count = 0;
+    let lastAt = 0;
+
+    function reset() {
+      last = null;
+      ema = null;
+      min = Infinity;
+      max = 0;
+      count = 0;
+      lastAt = 0;
+    }
+
+    return {
+      push: function (rtt, now) {
+        if (!Number.isFinite(rtt) || rtt < 0) return;
+        last = rtt;
+        ema = ema == null ? rtt : ema + (rtt - ema) * alpha;
+        if (rtt < min) min = rtt;
+        if (rtt > max) max = rtt;
+        count += 1;
+        lastAt = Number.isFinite(now) ? now : Date.now();
+      },
+      reset: reset,
+      quality: function () {
+        if (ema == null) return 'unknown';
+        if (ema <= goodMax) return 'good';
+        if (ema <= fairMax) return 'fair';
+        return 'poor';
+      },
+      get last() { return last; },
+      get ema() { return ema; },
+      get min() { return count ? min : null; },
+      get max() { return count ? max : null; },
+      get count() { return count; },
+      get lastAt() { return lastAt; },
+      snapshot: function () {
+        return {
+          last: last == null ? null : round(last, 1),
+          ema: ema == null ? null : round(ema, 1),
+          min: count ? round(min, 1) : null,
+          max: count ? round(max, 1) : null,
+          count: count,
+          quality: this.quality()
+        };
+      }
+    };
+  }
+
+  return {
+    VERSION: VERSION,
+    PROTOCOL_VERSION: PROTOCOL_VERSION,
+    TIMING: TIMING,
+    LIMITS: LIMITS,
+    TILT_DEFAULTS: TILT_DEFAULTS,
+    JOY_DEFAULTS: JOY_DEFAULTS,
+    clamp: clamp,
+    round: round,
+    isFiniteNumber: isFiniteNumber,
+    softDeadzone: softDeadzone,
+    normalizeAngle: normalizeAngle,
+    gravityComponents: gravityComponents,
+    screenProjection: screenProjection,
+    readOrientationAngle: readOrientationAngle,
+    createTiltMapper: createTiltMapper,
+    mapJoystick: mapJoystick,
+    composeInput: composeInput,
+    buildInputMessage: buildInputMessage,
+    buildPingMessage: buildPingMessage,
+    buildRestartEvent: buildRestartEvent,
+    utf8ByteLength: utf8ByteLength,
+    parseServerMessage: parseServerMessage,
+    normalizeCode: normalizeCode,
+    validateCode: validateCode,
+    parseQuery: parseQuery,
+    buildWsUrl: buildWsUrl,
+    describePageUrl: describePageUrl,
+    createBackoff: createBackoff,
+    createLatencyEstimator: createLatencyEstimator
+  };
+});

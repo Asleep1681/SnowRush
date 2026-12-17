@@ -1,0 +1,23 @@
+# 自动化测试 profile：H2 内嵌库（MySQL 兼容模式），HTTP 随机端口
+server:
+  port: 0
+  ssl:
+    enabled: false
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:snowrush;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
+
+snowrush:
+  gateway:
+    port: 0
+    ssl-enabled: false
+  jwt:
+    ttl-minutes: 60

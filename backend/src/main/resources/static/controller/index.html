@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#081324">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="雪境手柄">
+  <meta name="format-detection" content="telephone=no">
+  <title>雪境冲线 · 手机体感手柄</title>
+  <link rel="manifest" href="/controller/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/controller/assets/icon.svg">
+  <link rel="apple-touch-icon" href="/controller/assets/icon.svg">
+  <link rel="stylesheet" href="/controller/css/controller.css">
+</head>
+<body data-mode="idle">
+  <div id="app" class="app">
+
+    <!-- 顶部状态与操作 -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <span class="pill code" title="配对码"><span>配对码</span><b id="codeText">----</b></span>
+        <span class="pill status" id="statusPill" data-state="idle" aria-live="polite"><i class="dot"></i><span id="statusText">未连接</span></span>
+        <span class="pill metric" id="rttPill" data-quality="none" title="WebSocket 往返延迟"><span>延迟</span><b id="rttText">--</b><span class="unit">ms</span></span>
+        <span class="pill metric optional" id="tiltPill" data-on="false"><span>体感</span><b id="tiltText">关</b></span>
+        <span class="pill metric optional" id="wakePill" data-on="false"><span>常亮</span><b id="wakeText">--</b></span>
+      </div>
+      <div class="topbar-right">
+        <button class="tbtn" id="btnTilt" type="button" aria-pressed="false">启用体感</button>
+        <button class="tbtn" id="btnCalibrate" type="button">校准</button>
+        <button class="tbtn" id="btnPause" type="button" aria-pressed="false">暂停</button>
+        <button class="tbtn danger" id="btnRestart" type="button">重开</button>
+      </div>
+    </header>
+
+    <!-- 横幅提示（网络差 / 重连中 等） -->
+    <div id="banner" class="banner" role="status" hidden></div>
+
+    <!-- 主舞台：大按钮 + 虚拟摇杆 -->
+    <main class="stage" id="stage">
+      <div id="joystick" class="joystick" role="application" aria-label="虚拟摇杆：左右转向，上推加速，下拉刹车">
+        <div class="joy-base" id="joyBase">
+          <span class="joy-label u">▲ 加速</span>
+          <span class="joy-label d">▼ 刹车</span>
+          <span class="joy-label l">◀ 左</span>
+          <span class="joy-label r">右 ▶</span>
+        </div>
+        <div class="joy-knob" id="joyKnob"></div>
+      </div>
+
+      <div id="keypad" class="keypad" role="group" aria-label="键盘控制：W 前进，A 左转，S 刹车，D 右转，空格 跳跃">
+        <div class="keypad-head">无手机 · 键盘控制</div>
+        <div class="keypad-grid">
+          <span class="keycap" data-key="up" role="button" aria-pressed="false"><b>W</b><span>前进</span></span>
+          <span class="keycap" data-key="left" role="button" aria-pressed="false"><b>A</b><span>左转</span></span>
+          <span class="keycap" data-key="down" role="button" aria-pressed="false"><b>S</b><span>刹车</span></span>
+          <span class="keycap" data-key="right" role="button" aria-pressed="false"><b>D</b><span>右转</span></span>
+          <span class="keycap jump" data-key="jump" role="button" aria-pressed="false"><b>Space</b><span>跳跃</span></span>
+        </div>
+        <div class="keypad-foot">按住生效 · P 暂停 · R 重开 · Enter 确认 / Esc 取消</div>
+      </div>
+
+      <button class="bigbtn brake" id="btnBrake" type="button" aria-label="刹车（按住）">
+        <span class="bigbtn-title">刹车</span>
+        <span class="bigbtn-sub">按住</span>
+      </button>
+
+      <button class="bigbtn jump" id="btnJump" type="button" aria-label="跳跃（按住）">
+        <span class="bigbtn-title">跳跃</span>
+        <span class="bigbtn-sub">按住</span>
+      </button>
+
+      <div id="hintBar" class="hintbar">横屏握持 · 等待开始</div>
+    </main>
+
+    <!-- 桌面调试面板（?debug=1 时显示） -->
+    <div id="debugPanel" class="debug" hidden>
+      <div class="debug-head">
+        <b>调试面板（桌面模拟）</b>
+        <label><input type="checkbox" id="dbgActive"> 接管输入</label>
+      </div>
+      <div class="debug-row"><span>steer</span><input id="dbgSteer" type="range" min="-1" max="1" step="0.01" value="0" aria-label="steer"><output id="dbgSteerOut">0.00</output></div>
+      <div class="debug-row"><span>tuck</span><input id="dbgTuck" type="range" min="0" max="1" step="0.01" value="0" aria-label="tuck"><output id="dbgTuckOut">0.00</output></div>
+      <div class="debug-row"><span>brake</span><input id="dbgBrake" type="range" min="0" max="1" step="0.01" value="0" aria-label="brake"><output id="dbgBrakeOut">0.00</output></div>
+      <div class="debug-hint">键盘：←/→ 转向 · ↑ 加速 · ↓ 刹车 · 空格 跳跃 · P 暂停 · C 校准 · R 重开（需确认）</div>
+      <div class="debug-stats" id="dbgStats">--</div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <!-- 首次进入：操作提示 + 开始 -->
+    <div class="overlay" id="overlayStart" hidden>
+      <div class="card">
+        <div class="card-brand"><img src="/controller/assets/icon.svg" alt=""><span>雪境冲线</span>体感手柄</div>
+        <h2 id="startTitle">开始之前</h2>
+        <ol class="steps guide-touch">
+          <li><b>横屏握持</b>：双手握持手机两端，屏幕朝向自己或略微上倾。</li>
+          <li><b>启用体感</b>：iPhone 会弹出「动作与方向」权限，请点允许；进入后当前姿态会被记为中立位，点击顶部「校准」可随时重设。</li>
+          <li><b>控制</b>：左右倾斜转向，前倾收身加速，后仰刹车；左大按钮刹车、右大按钮跳跃。系统会持续尝试让屏幕保持常亮。</li>
+        </ol>
+        <ol class="steps guide-keyboard">
+          <li><b>无需手机</b>：当前电脑浏览器会被当作键盘手柄，直接用键盘替代手机体感与虚拟摇杆。</li>
+          <li><b>按键</b>：<b>W</b> 前进（加速）、<b>A</b> 左转、<b>S</b> 刹车、<b>D</b> 右转，<b>空格</b> 跳跃（按住生效，松开停止）。</li>
+          <li><b>其他</b>：<b>P</b> 暂停 / 继续、<b>R</b> 重开（Enter 确认、Esc 取消）；键盘失焦时会自动松开全部按键。</li>
+        </ol>
+        <p class="card-note">当前配对码 <b id="startCode">----</b> · 点击开始后将连接电脑端网关。</p>
+        <div class="card-actions">
+          <button class="btn-primary" id="btnStartTilt" type="button">启用体感并开始</button>
+          <button class="btn-ghost" id="btnStartJoystick" type="button">不用体感，仅用虚拟摇杆</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 缺少 / 无效配对码 -->
+    <div class="overlay" id="overlayCode" hidden>
+      <div class="card narrow">
+        <div class="card-brand"><img src="/controller/assets/icon.svg" alt=""><span>雪境冲线</span>体感手柄</div>
+        <h2>输入配对码</h2>
+        <p class="card-note" id="codeHint">未找到配对码。请扫描电脑端二维码，或手动输入 4 位配对码。</p>
+        <div class="code-row">
+          <input id="codeInput" class="code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="4 位数字" aria-label="配对码">
+          <button class="btn-primary" id="codeGo" type="button">连接</button>
+        </div>
+        <p class="form-error" id="codeError" role="alert"></p>
+      </div>
+    </div>
+
+    <!-- 配对失败 / 过期 -->
+    <div class="overlay" id="overlayRejected" hidden>
+      <div class="card narrow">
+        <h2 class="danger">配对失败</h2>
+        <p class="card-note" id="rejectedMsg">配对码无效或已过期。</p>
+        <p class="card-note dim">请确认电脑端游戏 / 网关已启动，手机与电脑连接同一局域网（或同一热点），且配对码仍在有效期内。</p>
+        <div class="card-actions row">
+          <button class="btn-primary" id="btnRetryPair" type="button">重试连接</button>
+          <button class="btn-ghost" id="btnChangeCode" type="button">更换配对码</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 重开二次确认 -->
+    <div class="overlay" id="overlayConfirm" hidden>
+      <div class="card narrow">
+        <h2>重新开始游戏？</h2>
+        <p class="card-note">将向电脑端发送「重开」指令，当前滑雪进度会丢失。</p>
+        <div class="card-actions row">
+          <button class="btn-ghost" id="confirmCancel" type="button">取消</button>
+          <button class="btn-danger" id="confirmOk" type="button">确认重开</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 竖屏提示（仅 CSS 控制显示） -->
+  <div class="rotate-overlay" id="rotateOverlay" aria-hidden="true">
+    <div class="phone-icon"></div>
+    <h2>请横屏使用手柄</h2>
+    <p>将手机旋转为横向后即可继续；横屏下左右倾斜转向、前倾加速、后仰刹车。</p>
+  </div>
+
+  <noscript>
+    <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#081324;color:#fff;z-index:999;text-align:center;padding:24px;">
+      需要启用 JavaScript 才能使用手机体感手柄。
+    </div>
+  </noscript>
+
+  <script src="/controller/config.js"></script>
+  <script src="/controller/js/core.js"></script>
+  <script src="/controller/js/ws-client.js"></script>
+  <script src="/controller/js/app.js"></script>
+</body>
+</html>

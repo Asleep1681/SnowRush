@@ -1,6 +1,7 @@
 package com.snowrush.game;
 
 import com.snowrush.auth.AuthService;
+import com.snowrush.common.ApiException;
 import com.snowrush.domain.GameRecord;
 import com.snowrush.domain.User;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +39,26 @@ public class GameController {
                                       @RequestParam(defaultValue = "20") int limit) {
         User user = authService.requireUser(request);
         return gameService.myRecords(user, mode, limit);
+    }
+
+    /**
+     * 个人最佳（前端 /api/best 调用）：返回 { mode, best }。
+     * time/slalom 的 best 为最小 time_ms；endless 为最大 score；无记录时 best=null。
+     */
+    @GetMapping("/best")
+    public Map<String, Object> best(HttpServletRequest request,
+                                    @RequestParam String mode) {
+        User user = authService.requireUser(request);
+        if (!GameService.MODES.contains(mode)) {
+            throw ApiException.badRequest("非法游戏模式: " + mode);
+        }
+        try {
+            GameRecord record = gameService.personalBest(user.getId(), mode);
+            Object best = "endless".equals(mode) ? record.getScore() : record.getTimeMs();
+            return Map.of("mode", mode, "best", best);
+        } catch (ApiException e) {
+            return Map.of("mode", mode, "best", null);
+        }
     }
 
     /**

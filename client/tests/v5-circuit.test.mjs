@@ -57,7 +57,7 @@ test('v5 MAGLEAP：四条旧窄桥锚点改为四座可选飞坡，参数自洽'
   assert.equal(J.ramp.halfWidth, 15);
   assert.equal(J.ramp.rise, 12);
   assert.equal(J.ramp.landingInset, 28);
-  assert.ok(J.ramp.minFlightFrames >= 110 && J.ramp.maxFlightFrames <= 205);
+  assert.ok(J.ramp.minFlightFrames >= 110 && J.ramp.maxFlightFrames <= 230);
   for (const j of J.jumps) {
     assert.match(j.name, /LEAP|ASCENT|SOAR/);
     assert.ok(j.tLeave > 0.02 && j.tLeave < 0.08);
@@ -67,13 +67,13 @@ test('v5 MAGLEAP：四条旧窄桥锚点改为四座可选飞坡，参数自洽'
   }
 });
 
-test('v5 接线：高低画质只加载宽地图；起跑前加载飞行/加宽渲染模块', () => {
+test('v5/v6 接线：高低画质加载宽高度图与错位弯碰撞图；按序加载飞行/加宽/弯道模块', () => {
   const city = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'tracks', 'Cityscape.js'), 'utf8');
-  assert.equal((city.match(/collision-wide\.png/g) || []).length, 2);
+  assert.equal((city.match(/collision-apex\.png/g) || []).length, 2);
   assert.equal((city.match(/height-wide\.png/g) || []).length, 2);
   assert.doesNotMatch(city, /['"]textures(?:\.full)?\/tracks\/cityscape\/(?:collision|height)\.png['"]/);
   const html = fs.readFileSync(path.join(hexgl, 'race.html'), 'utf8');
-  const scripts = ['data/aurora-jumps.js', 'hexrush-jumps.js', 'hexrush-runway.js', 'hexrush-arena.js'];
+  const scripts = ['data/aurora-jumps.js', 'data/aurora-chicanes.js', 'hexrush-jumps.js', 'hexrush-runway.js', 'hexrush-chicanes.js', 'hexrush-arena.js'];
   const pos = scripts.map((s) => html.indexOf(s));
   assert.ok(pos.every((v) => v >= 0), 'race.html 应加载全部 v5 脚本');
   assert.deepEqual([...pos].sort((a, b) => a - b), pos);
@@ -85,24 +85,27 @@ test('v5 接线：高低画质只加载宽地图；起跑前加载飞行/加宽�
   assert.doesNotMatch(jumps, /ribbonGeometry|skirtGeometry|shortcutWidth/);
 });
 
-test('v5 调校：双难度共享 600 硬上限，巡航低于上限并保留加速/漂移余量', () => {
+test('v6 调校：双难度正常行驶封顶600，临时增压硬顶700（额外+100）', () => {
   const hex = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'HexGL.js'), 'utf8');
   const ship = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'ShipControls.js'), 'utf8');
   const tweak = hex.slice(hex.indexOf('HexGL.prototype.tweakShipControls'));
   const casual = tweak.slice(tweak.indexOf('else if(this.difficulty == 0)'), tweak.indexOf('if(this.godmode)'));
   const hard = tweak.slice(tweak.indexOf('if(this.difficulty == 1)'), tweak.indexOf('else if(this.difficulty == 0)'));
   assert.match(tweak, /c\.hardSpeedCap = 6\.0/);
-  assert.match(casual, /c\.maxSpeed = 5\.3;/);
-  assert.match(casual, /c\.boosterSpeed = 1\.6;/);
-  assert.match(hard, /c\.maxSpeed = 5\.4;/);
-  assert.match(hard, /c\.boosterSpeed = 1\.5;/);
-  assert.doesNotMatch(tweak, /c\.maxSpeed = (?:7\.0|9\.6);/);
+  assert.match(tweak, /c\.overSpeedCap = 7\.0/);
+  assert.match(casual, /c\.maxSpeed = 6\.0;/);
+  assert.match(casual, /c\.boosterSpeed = 1\.0;/);
+  assert.match(hard, /c\.maxSpeed = 6\.0;/);
+  assert.match(hard, /c\.boosterSpeed = 1\.0;/);
+  assert.doesNotMatch(tweak, /c\.maxSpeed = (?:5\.3|5\.4|7\.0|9\.6);/);
   assert.match(ship, /this\.hardSpeedCap = 6\.0;/);
-  assert.match(ship, /var boostHeadroom = Math\.max\(0\.0, this\.hardSpeedCap - this\.speed\)/);
-  assert.match(ship, /if\(this\.boost > boostHeadroom\) this\.boost = boostHeadroom/);
+  assert.match(ship, /this\.overSpeedCap = 7\.0/);
+  assert.match(ship, /this\.applyOverBoost\(1\.0, 180, 'boost-pad'\)/);
+  assert.match(ship, /this\.applyOverBoost\(1\.0, 120, 'drift'\)/);
+  assert.match(ship, /this\.boost = Math\.min\(this\.boost, 1\.0, Math\.max\(0\.0, this\.overSpeedCap - this\.speed\)\)/);
   assert.match(ship, /Math\.min\(this\.speed, this\.maxSpeed, this\.hardSpeedCap\)/);
-  // A warp-speed regression guard: HUD = (speed + boost) × 100 must be capable of 600 but not configured above it.
-  assert.ok((5.3 + 1.6) >= 6.0 && (5.4 + 1.5) >= 6.0);
+  // Normal 6.0 + maximum temporary surplus 1.0 = 700 HUD km/h.
+  assert.ok(6.0 + 1.0 === 7.0);
 });
 
 test('v5 清晰度：默认高质量启用超采样/MSAA/各向异性，HUD 与合成缓冲同倍率', () => {

@@ -27,7 +27,7 @@ window.HEXRUSH_JUMPS = {
     minLaunchSpeed: 1.15,// internal speed units/frame (115 km/h on HUD)
     cruiseSpeed: 5.4,    // preferred horizontal speed while flying (540)
     minFlightFrames: 110,
-    maxFlightFrames: 205
+    maxFlightFrames: 230
   },
   jumps: [
     {

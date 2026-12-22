@@ -489,19 +489,20 @@ bkcore.hexgl.HexGL.prototype.createMesh = function(parent, geometry, x, y, z, ma
 bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 {
 	var c = this.components.shipControls;
-	// v5 controllability pass: both classes share an absolute 600 km/h ceiling
-	// (hardSpeedCap 6.0 × HUD scale 100). Cruise sits below it; nitro/drift
-	// rewards may fill the remaining headroom up to 600, never beyond.
+	// v6 speed model: both classes drive normally at up to 600 km/h
+	// (hardSpeedCap 6.0). A nitro strip adds +100 for 3 s and a charged drift
+	// release adds +100 for 2 s; overSpeedCap 7.0 enforces the temporary 700 max.
 	c.hardSpeedCap = 6.0;
+	c.overSpeedCap = 7.0;
 	if(this.difficulty == 1)
 	{
 		c.airResist = 0.035;
 		c.airDrift = 0.07;
 		c.thrust = 0.033;
 		c.airBrake = 0.04;
-		c.maxSpeed = 5.4;
-		c.boosterSpeed = 1.5;
-		c.boosterDecay = 0.007;
+		c.maxSpeed = 6.0;
+		c.boosterSpeed = 1.0;
+		c.boosterDecay = 0.0125;
 		c.angularSpeed = 0.0135;
 		c.airAngularSpeed = 0.0155;
 		c.rollAngle = 0.6;
@@ -511,9 +512,9 @@ bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 		c.rollLerp = 0.1;
 		c.driftLerp = 0.4;
 		c.angularLerp = 0.4;
-		c.driftYawBoost = 1.0;
-		c.driftSlide = 1.2;
-		c.driftSideVelocity = 2.05;
+		c.driftYawBoost = 0.65;
+		c.driftSlide = 1.0;
+		c.driftSideVelocity = 1.7;
 		c.driftDrag = 0.5;
 		c.driftBoostRatio = 0.42;
 	}
@@ -523,9 +524,9 @@ bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 		c.airDrift = 0.06;
 		c.thrust = 0.023;
 		c.airBrake = 0.025;
-		c.maxSpeed = 5.3;
-		c.boosterSpeed = 1.6;
-		c.boosterDecay = 0.007;
+		c.maxSpeed = 6.0;
+		c.boosterSpeed = 1.0;
+		c.boosterDecay = 0.0125;
 		c.angularSpeed = 0.0125;
 		c.airAngularSpeed = 0.0135;
 		c.rollAngle = 0.6;
@@ -535,9 +536,9 @@ bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 		c.rollLerp = 0.07;
 		c.driftLerp = 0.3;
 		c.angularLerp = 0.4;
-		c.driftYawBoost = 0.85;
-		c.driftSlide = 1.15;
-		c.driftSideVelocity = 1.9;
+		c.driftYawBoost = 0.55;
+		c.driftSlide = 0.95;
+		c.driftSideVelocity = 1.55;
 		c.driftDrag = 0.45;
 		c.driftBoostRatio = 0.42;
 	}

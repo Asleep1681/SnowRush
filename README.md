@@ -6,6 +6,8 @@ v4 **霜锻极光 · 原创建筑场景** 在不动玩法/物理/协议的前提
 
 **v5 宽体赛道 · MAGLEAP 磁跃飞坡 · 600 限速 · 清晰度升级**：删除四条窄桥近道及入口针冠；用离线派生宽地图把可行驶路面从约80扩到约128世界单位（+58.5%面积）并渲染双侧霜蓝肩道/护栏。四条近道改为可选**磁跃飞坡**：驶上30宽导向踢台后自动沿弧线凌空跨越天空，从另一段宽路面上的全息落点靶着陆，省路程但不铺任何桥。新秀/专业巡航限为530/540 km/h，漂移/氮气奖励只能填满到绝对上限**600**。默认高质量模式在 HexGL 内启用超采样+MSAA+各向异性，HUD与后处理同步高清，其他页面/场景不受影响。详见 [v5 宽体赛道与操控说明](docs/v5-wide-circuit.md)。
 
+**v6 极光错位弯 · 飞坡防坠 · 分段增压**：飞坡改为按对岸主路切向滚转的三次 Bézier 进近，落地朝向对齐车流并附2秒磁力着陆引导；四座落点满油门/松油门120帧实测均零碰撞不坠落。宽直道新增三枚左右交替的实体胶囊障碍（`collision-apex.png`，R160只撞不毁），把起步线变成更复杂的大幅 S 弯。正常行驶两档统一封顶**600**；驶过加速带额外+100→**700**持续约3秒，随后80帧渐降回600；漂移中速度持续下降并蓄能，达阈值清洁松开立即恢复基础上限并+100→**700**保持2秒，随后80帧渐降回600。详见 [v6 说明](docs/v6-weave-overboost.md)。
+
 - 仓库内部包名、目录名与数据库表沿用了课程原有的 `SnowRush / snowrush` 标识，游戏显示名为 **HexRush 极速光轨**。
 - 游戏内核来源条目：[opensourcegames/entries/hexgl.md](https://github.com/Trilarion/opensourcegames/blob/master/entries/hexgl.md)，上游：[BKcore/HexGL](https://github.com/BKcore/HexGL)。
 - 许可与改造范围见 [docs/third-party-notices.md](docs/third-party-notices.md) 与 [docs/hexgl-integration.md](docs/hexgl-integration.md)。
@@ -20,15 +22,15 @@ v4 **霜锻极光 · 原创建筑场景** 在不动玩法/物理/协议的前提
 | `design/sculta/`、`design/exports/` | v4 原创参数化建模源、GLB、Sculta 原生预览、SHA-256 清单 | Sculta-Pipe 0.4.7（离线工具，不随项目分发） |
 | `tools/` | 构建产物同步、GLB→r53 模型套件编译、霜锻导轨 diffuse/宽赛道地图派生 | Node.js / Python + Pillow、numpy、scipy（构建期） |
 
-### 界面预览（v5 无头 Chrome 实测截图）
+### 界面预览（v6 无头 Chrome 实测截图）
 
-| 加宽后的环道 · Aurora Crown 极光之冠 | 加宽双肩道 · 原生 HUD 发车画面 |
+| 起步直道 AURORA WEAVE · 三枚交替装甲障碍与 HUD | 切向滚转 MAGLEAP · POLAR LEAP 实机空中画面 |
 |---|---|
-| ![v5 宽体环道](docs/screenshots/v5-wide-circuit-crown.jpg) | ![v5 加宽赛道发车](docs/screenshots/v5-wide-runway-start.jpg) |
+| ![v6 极光错位弯](docs/screenshots/v6-weave-start-hud.jpg) | ![v6 曲线飞坡](docs/screenshots/v6-curved-flight-polar.jpg) |
 
-| MAGLEAP 极光飞跃 · 全息牌/导向斜坡/肩道 | 实机凌空飞跃 · POLAR LEAP 与落点 |
+| 加宽环道与 Aurora Crown（v5基础，仍生效） | TITAN ASCENT 切向爬升 |
 |---|---|
-| ![MAGLEAP 飞坡](docs/screenshots/v5-magleap-aurora-ramp.jpg) | ![MAGLEAP 飞行](docs/screenshots/v5-magleap-flight-polar.jpg) |
+| ![v5 宽体环道](docs/screenshots/v5-wide-circuit-crown.jpg) | ![v6 TITAN 爬升](docs/screenshots/v6-curved-flight-titan.jpg) |
 
 更多 v5 截图（中央圣所宽环道、其余飞坡/落点/飞行 HUD）与参数/验证见 [docs/v5-wide-circuit.md](docs/v5-wide-circuit.md)；v4 Sculta 建筑和 v3/v4 历史截图仍保留在 `docs/`。
 
@@ -122,7 +124,9 @@ node ../tools/sync-static.mjs
 
 漂移只有在按住且正在转向、速度 > 0.8 时生效：转向角速度显著增大，尾部向外侧滑，少量掉速并积累充能；满充能或有效充能后松开/打直方向可释放短促加速（与氮气带奖励一起受600硬顶约束）。直线按住 Space 或漂移按钮不会蓄力也不会加速。撞墙立即取消充能且不给奖励。手机关闭/断线后 PC 键盘仍可继续；手机为全中立输入时不会锁住键盘。HexGL 的氮气带为赛道自动触发，无独立按键。
 
-## v5 宽体赛道 · MAGLEAP 磁跃飞坡 · 600 限速 · 清晰度
+## v5 宽体赛道 · MAGLEAP 磁跃飞坡 · 清晰度（v6已更新限速/进近）
+
+> v6 现状：正常行驶上限统一600；加速带额外+100到700约3秒、漂移掉速蓄能释放+100到700保持2秒后渐降；飞坡改曲线进近+落地引导防坠；v5的530/540、直线进近等描述为历史记录。
 
 ![v5 宽体环道与中央圣所](docs/screenshots/v5-wide-circuit-nexus.jpg)
 
@@ -187,7 +191,7 @@ node ../tools/sync-static.mjs
 
 ```bash
 cd backend    && mvn test                         # 30 个 Java 测试：鉴权/管理端/竞速排行榜/遥测校验/网关（含 drift 转发、race_state 白名单/伪造拒绝）/重连/二维码 URL
-cd client     && npm test                         # 18 个测试：成绩/输入 8 + v4 Sculta 套件 5 + v5 宽图/MAGLEAP/限速/清晰度 5
+cd client     && npm test                         # 22 个测试：成绩/输入 8 + v4 Sculta 5 + v5 静态回归 5 + v6 错位弯/防坠/增压 4
 cd client     && npm run build                    # Vite 生产构建
 cd controller && npm test                         # 54 个手柄核心、协议 v3、触觉波形/去重、重连与 mock 网关测试
 ```
@@ -196,7 +200,15 @@ cd controller && npm test                         # 54 个手柄核心、协议 
 
 **v4 历史验证**：v4 阶段客户端自动测试 13/13；4 个 GLB 均 Sculta `WT=ok NM=0 B=0`，共 25,852 三角面，SHA-256 与运行库清单由自动测试核对。v4 记录保留在 [v4 场景美术说明](docs/aurora-v4-sculpt.md)，其中旧窄桥/针冠数量已被 v5 取代。
 
-**v5 最终验证**：
+**v6 最终验证**：
+
+- 客户端自动测试 **22/22**（新增 v6 4项）；手柄 **54/54**、后端 **30/30** 保持全过。
+- 飞坡防坠：四座改为切向三次Bézier后落点对齐主路；落地后连续120帧满油门实测四座均碰撞0、护盾100%、未坠落、active、速度600；松油门120帧同样全部零碰撞。空中183/204/226/220帧，落点误差≤0.0005。
+- 新弯道：三枚胶囊障碍实际刻入碰撞图，548个路面像素改R160，低/高画质同一哈希；S弯左右交替强制变线。视觉模块`hexrush-chicanes.js`已渲染在起步直道。
+- 正常车速：两档全油门均HUD600/live6.000/top6.000。真实红色加速带触发boostCount1：HUD700/live7.000，保持平台约180帧后80帧线性衰减回600（实测683→658→633→608→600）。漂移油门598→417(100帧)持续掉速、charge.856；60帧charge.514松开时HUD瞬时700、保持120帧后80帧回落600。`overSpeedCap=7.0`。
+- Chrome headless quality2 v6实机截图正常，无JS异常；生产构建同步并回归见提交说明。速度/操控细节见 [v6说明](docs/v6-weave-overboost.md)。
+
+**v5 阶段验证（历史，部分数值已被v6取代）**：
 
 - 自动测试：客户端 **18/18**、手柄 **54/54**、后端 Maven **30/30**（0 failures / 0 errors / 0 skipped）。Sculta 4 模型 25,852三角面仍完整。
 - 宽路：派生地图新增176,321可行驶像素（301,205→477,526，+58.5%面积）；浏览器读回起点横截面 R255 左61+右64.75≈125.75世界单位；两档画质加载同一宽图。

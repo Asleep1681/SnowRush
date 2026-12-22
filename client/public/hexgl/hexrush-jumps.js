@@ -44,6 +44,20 @@
   }
   function hexColor(n) { return '#' + ('000000' + (n >>> 0).toString(16)).slice(-6); }
 
+  // Direction of travel on the ordered main centreline nearest to (x,z).
+  // Landing along this tangent (instead of raw chord heading) is what keeps
+  // the ship on the opposite carriageway after touchdown.
+  function nearestRouteTangent(route, x, z) {
+    var N = route.length - 1, best = 0, bestD = 1e30;
+    for (var i = 0; i < N; i++) {
+      var dx = route[i][0] - x, dz = route[i][1] - z, d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    var prev = route[(best - 1 + N) % N], next = route[(best + 1) % N];
+    var tx = next[0] - prev[0], tz = next[1] - prev[1], l = Math.sqrt(tx * tx + tz * tz) || 1;
+    return { x: tx / l, z: tz / l, index: best };
+  }
+
   ns.available = function () { return !!J && Array.isArray(J.jumps); };
   ns.config = J;
 
@@ -86,6 +100,13 @@
         target = { x: merge.x + dir.x * 18, z: merge.z + dir.z * 18 };
         targetDeck = deckAt(heightData, maps, target.x, target.z);
       }
+      var landDir = nearestRouteTangent(env.DATA.route, target.x, target.z);
+      // New tangent-aware cubic plan path:
+      //   start tangent = kicker/chord direction, end tangent = road flow.
+      // Straight-chord arrival used to point up to >100° away from the local
+      // carriageway, so ships flew off the opposite edge right after landing.
+      var cp1 = { x: lip.x + dir.x * chordOld * 0.34, z: lip.z + dir.z * chordOld * 0.34 };
+      var cp2 = { x: target.x - landDir.x * chordOld * 0.40, z: target.z - landDir.z * chordOld * 0.40 };
 
       // Bounding box of the oriented kicker footprint.
       var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -127,21 +148,32 @@
       }
 
       var chord = Math.sqrt((target.x - lip.x) * (target.x - lip.x) + (target.z - lip.z) * (target.z - lip.z));
-      var duration = Math.round(clamp(chord / cfg.cruiseSpeed, cfg.minFlightFrames, cfg.maxFlightFrames));
+      // Estimate curved path length and choose an even-duration flight.
+      var pathLength = 0, ppx = lip.x, ppz = lip.z;
+      for (var si = 1; si <= 24; si++) {
+        var su = si / 24, sv = 1 - su;
+        var bx = sv*sv*sv*lip.x + 3*sv*sv*su*cp1.x + 3*sv*su*su*cp2.x + su*su*su*target.x;
+        var bz = sv*sv*sv*lip.z + 3*sv*sv*su*cp1.z + 3*sv*su*su*cp2.z + su*su*su*target.z;
+        pathLength += Math.sqrt((bx - ppx) * (bx - ppx) + (bz - ppz) * (bz - ppz));
+        ppx = bx; ppz = bz;
+      }
+      var duration = Math.round(clamp(pathLength / cfg.cruiseSpeed, cfg.minFlightFrames, cfg.maxFlightFrames));
       ramps.push({
         id: jd.id, def: sc, info: jd, index: i, color: sc.color,
         dir: dir, right: right, foot: foot, lip: lip, target: target,
+        landingDir: landDir, cp1: cp1, cp2: cp2, pathLength: pathLength,
         footDeck: footDeck, lipDeck: lipDeck, targetDeck: targetDeck,
         launchDeckY: lipDeck + cfg.rise + 0.18,
         halfWidth: cfg.halfWidth, length: cfg.length, rise: cfg.rise,
         arc: jd.arc, chord: chord, oldChord: chordOld, lipDist: lipDist,
-        flightFrames: duration, flightSpeed: chord / duration, paintedPixels: painted
+        flightFrames: duration, flightSpeed: pathLength / duration, paintedPixels: painted
       });
     }
 
     if (env.shipControls) {
       env.shipControls.jumpSystem = {
-        ramps: ramps, config: cfg, active: null, cooldown: 0,
+        ramps: ramps, config: cfg, route: env.DATA.route, active: null, cooldown: 0,
+        assistFrames: 0, routeIndex: 0,
         previous: { x: env.shipControls.dummy.position.x, z: env.shipControls.dummy.position.z },
         previousAlong: -999
       };

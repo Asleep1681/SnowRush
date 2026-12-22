@@ -1,0 +1,68 @@
+{
+  "version": 6,
+  "generator": "tools/build-apex-circuit.py",
+  "barriers": [
+    {
+      "id": "weave-1",
+      "index": 0,
+      "side": 1,
+      "station": 1.25,
+      "x": -2266.54,
+      "z": -733.655,
+      "tx": 0.0,
+      "tz": 1.0,
+      "rx": 1.0,
+      "rz": -0.0,
+      "inner": 14.0,
+      "outer": 74.0,
+      "radius": 13.0,
+      "visualRadius": 11.8
+    },
+    {
+      "id": "weave-2",
+      "index": 1,
+      "side": -1,
+      "station": 3.05,
+      "x": -2263.45,
+      "z": -522.539,
+      "tx": 0.024046,
+      "tz": 0.999711,
+      "rx": 0.999711,
+      "rz": -0.024046,
+      "inner": 14.0,
+      "outer": 74.0,
+      "radius": 13.0,
+      "visualRadius": 11.8
+    },
+    {
+      "id": "weave-3",
+      "index": 2,
+      "side": 1,
+      "station": 4.85,
+      "x": -2251.406,
+      "z": -303.677,
+      "tx": 0.12825,
+      "tz": 0.991742,
+      "rx": 0.991742,
+      "rz": -0.12825,
+      "inner": 14.0,
+      "outer": 74.0,
+      "radius": 13.0,
+      "visualRadius": 11.8
+    }
+  ],
+  "outputs": {
+    "textures.full": {
+      "collision": "client/public/hexgl/textures.full/tracks/cityscape/collision-apex.png",
+      "collisionSha256": "852e8c490bf0829fdad4fd7c8add8ac6fcdf8b3cee92e3f187cbe08f2cc9cda3",
+      "collisionBytes": 34822,
+      "blockedPixels": 548
+    },
+    "textures": {
+      "collision": "client/public/hexgl/textures/tracks/cityscape/collision-apex.png",
+      "collisionSha256": "852e8c490bf0829fdad4fd7c8add8ac6fcdf8b3cee92e3f187cbe08f2cc9cda3",
+      "collisionBytes": 34822,
+      "blockedPixels": 548
+    }
+  }
+}

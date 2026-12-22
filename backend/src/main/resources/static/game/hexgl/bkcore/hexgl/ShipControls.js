@@ -33,12 +33,18 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.thrust = 0.02;
 	this.airBrake = 0.02;
 	this.maxSpeed = 7.0;
-	// v5 HexRush: absolute live-speed ceiling in internal units (×100 = HUD km/h).
-	// Thrust is capped at maxSpeed (below 6); any boost/maglev surplus is clipped
-	// here so speed + boost can never exceed 600 on the speedometer.
+	// v6 speed model (internal units ×100 = HUD km/h):
+	//   normal driving / base thrust: hard-capped at 600 (6.0)
+	//   nitro strip: +100 held for 3 s, then gradually decays
+	//   charged drift release: +100 (700 total) held for 2 s, then decays
+	// `boost` is the temporary surplus on top of base speed; it can never
+	// exceed 1.0, so live speed + boost is in [0, 700].
 	this.hardSpeedCap = 6.0;
+	this.overSpeedCap = 7.0;
+	this.boostHold = 0.0;
+	this.boostSource = null;
 	this.boosterSpeed = this.maxSpeed * 0.2;
-	this.boosterDecay = 0.01;
+	this.boosterDecay = 0.0125;
 	this.angularSpeed = 0.005;
 	this.airAngularSpeed = 0.0065;
 	this.repulsionRatio = 0.5;
@@ -65,8 +71,9 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.driftSideVelocity = 1.9;
 	this.driftDrag = 0.45;
 	this.driftChargeRate = 0.02;
-	this.driftMinCharge = 0.18;
+	this.driftMinCharge = 0.30;
 	this.driftBoostRatio = 0.42;
+	this.driftSpeedLoss = 0.03;
 	this.driftCharge = 0.0;
 	this._wasDrifting = false;
 	this.visualYaw = 0.0;
@@ -341,6 +348,8 @@ bkcore.hexgl.ShipControls.prototype.reset = function(position, rotation)
 	this.speed = 0.0;
 	this.speedRatio = 0.0;
 	this.boost = 0.0;
+	this.boostHold = 0.0;
+	this.boostSource = null;
 	this.shield = this.maxShield;
 	this.destroyed = false;
 	this.falling = false;
@@ -365,6 +374,7 @@ bkcore.hexgl.ShipControls.prototype.reset = function(position, rotation)
 	{
 		this.jumpSystem.active = null;
 		this.jumpSystem.cooldown = 0;
+		this.jumpSystem.assistFrames = 0;
 		this.jumpSystem.previous.x = position.x;
 		this.jumpSystem.previous.z = position.z;
 	}
@@ -462,6 +472,7 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 			var brake = Math.max(0, Math.min(1, Number(input.brake) || 0));
 			var airbrake = Math.max(-1, Math.min(1, Number(input.airbrake) || 0));
 			var drift = Math.max(0, Math.min(1, Number(input.drift) || 0));
+			steer = this.landingAssistSteer(steer, dt);
 
 			angularAmount -= steer * this.angularSpeed * dt;
 			rollAmount += steer * this.rollAngle;
@@ -499,6 +510,10 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 					driftingThisFrame = true;
 					angularAmount -= driftSteer * this.angularSpeed * this.driftYawBoost * drift * dt;
 					this.speed -= this.airBrake * this.driftDrag * drift * dt;
+					// v6: drifting scrubs real speed even while throttle is held. The
+					// retained kinetic potential is converted back into a burst only
+					// when the drift is released cleanly above driftMinCharge.
+					this.speed -= this.driftSpeedLoss * drift * dt;
 					// Outward slip: steering right rotates the nose right while inertia
 					// carries the tail to the left/outside of the corner. This balances
 					// the extra yaw and keeps a held drift controllable on narrow bridges.
@@ -586,7 +601,11 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 	{
 		if(this.active && this.driftCharge >= this.driftMinCharge && !this._collisionActive)
 		{
-			this.boost = Math.max(this.boost, this.boosterSpeed * this.driftBoostRatio * this.driftCharge);
+			// Potential energy threshold reached: snap the base speed back to
+			// normal max (600) and add the full temporary +100 overdrive for
+			// exactly 2 seconds. After the hold, boosterCheck bleeds it to 0.
+			this.speed = Math.max(this.speed, Math.min(this.maxSpeed, this.hardSpeedCap));
+			this.applyOverBoost(1.0, 120, 'drift');
 			this.stats.driftBoosts = (this.stats.driftBoosts || 0) + 1;
 			if(typeof bkcore.Audio !== 'undefined' && bkcore.Audio) bkcore.Audio.play('boost');
 		}
@@ -698,7 +717,61 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 };
 
 /**
- * v5 HexRush MAGLEAP ground trigger + flight integrator.
+ * v6 temporary overdrive. `amount` is the extra speed above normal (max 1.0 =
+ * +100 HUD km/h); `holdFrames` is the plateau duration in 60 Hz game frames.
+ * A stronger/longer source upgrades the active surge; weaker ones never clip it.
+ */
+bkcore.hexgl.ShipControls.prototype.applyOverBoost = function(amount, holdFrames, source)
+{
+	amount = Math.max(0.0, Math.min(1.0, amount));
+	holdFrames = Math.max(0, holdFrames);
+	if(this.boostHold > 0 && this.boost > amount)
+	{
+		this.boostHold = Math.max(this.boostHold, holdFrames);
+		return;
+	}
+	this.boost = Math.max(this.boost, amount);
+	this.boostHold = Math.max(this.boostHold, holdFrames);
+	this.boostSource = source || this.boostSource;
+};
+
+/**
+ * v6 post-jump guardian: magnetic route-follow steering for a short window
+ * after touchdown. Manual steering (|steer| >= 0.15) cancels it immediately.
+ * Returns the effective steer value for this frame.
+ */
+bkcore.hexgl.ShipControls.prototype.landingAssistSteer = function(steer, dt)
+{
+	var js = this.jumpSystem;
+	if(!js || js.assistFrames <= 0) return steer;
+	if(Math.abs(steer) >= 0.15){ js.assistFrames = 0; return steer; }
+	if(!js.route || js.route.length < 3) return steer;
+	js.assistFrames = Math.max(0.0, js.assistFrames - dt);
+	var route = js.route, N = route.length - 1, pos = this.dummy.position;
+	// March the nearest-centreline index forward along the ordered loop.
+	for(var guard = 0; guard < 4; guard++)
+	{
+		var cur = route[js.routeIndex % N], nxt = route[(js.routeIndex + 1) % N];
+		var dc = (cur[0]-pos.x)*(cur[0]-pos.x) + (cur[1]-pos.z)*(cur[1]-pos.z);
+		var dn = (nxt[0]-pos.x)*(nxt[0]-pos.x) + (nxt[1]-pos.z)*(nxt[1]-pos.z);
+		if(dn < dc) js.routeIndex = (js.routeIndex + 1) % N; else break;
+	}
+	// Aim two ordered samples ahead for a calm smooth arc.
+	var look = route[(js.routeIndex + 2) % N];
+	var desired = Math.atan2(look[0] - pos.x, look[1] - pos.z);
+	var q = this.dummy.quaternion;
+	var fx = 2.0 * (q.x * q.z + q.w * q.y);
+	var fz = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+	var current = Math.atan2(fx, fz);
+	var error = desired - current;
+	while(error > Math.PI) error -= Math.PI * 2;
+	while(error < -Math.PI) error += Math.PI * 2;
+	// steer > 0 turns towards local/world -X; a positive yaw error needs -steer.
+	return Math.max(-1.0, Math.min(1.0, -error * 1.85));
+};
+
+/**
+ * v5/v6 HexRush MAGLEAP ground trigger + flight integrator.
  * Returns true when the caller must skip the regular ground update this frame.
  */
 bkcore.hexgl.ShipControls.prototype.updateJumpSystem = function(dt)
@@ -746,8 +819,8 @@ bkcore.hexgl.ShipControls.prototype.launchJump = function(r, liveSpeed)
 	var js = this.jumpSystem, cfg = js.config;
 	var dx = r.target.x - r.lip.x, dz = r.target.z - r.lip.z;
 	var distance = Math.sqrt(dx * dx + dz * dz);
-	var duration = Math.max(cfg.minFlightFrames, Math.min(cfg.maxFlightFrames, Math.round(distance / cfg.cruiseSpeed)));
-	var horizontalSpeed = distance / duration;
+	var duration = r.flightFrames;
+	var horizontalSpeed = r.flightSpeed;
 	var startY = r.launchDeckY + 5.0; // meshHeightAt + ShipControls hover bias (4 + 1)
 	var endY = r.targetDeck + 5.0;
 	js.active = {
@@ -755,11 +828,14 @@ bkcore.hexgl.ShipControls.prototype.launchJump = function(r, liveSpeed)
 		horizontalSpeed: horizontalSpeed, launchSpeed: liveSpeed,
 		start: { x: r.lip.x, y: startY, z: r.lip.z },
 		end: { x: r.target.x, y: endY, z: r.target.z },
+		cp1: r.cp1, cp2: r.cp2, landingDir: r.landingDir, pathLength: r.pathLength,
 		arc: r.arc
 	};
 	// Clear ground-only motion and any stored boost/drift reward before takeoff.
 	this.speed = horizontalSpeed;
 	this.boost = 0.0;
+	this.boostHold = 0.0;
+	this.boostSource = null;
 	this.speedRatio = Math.min(1.0, this.speed / this.maxSpeed);
 	this.angular = 0.0;
 	this.rotation.y = 0.0;
@@ -785,10 +861,17 @@ bkcore.hexgl.ShipControls.prototype.flyJumpFrame = function(dt)
 	j.elapsed += dt;
 	var u = Math.max(0, Math.min(1, j.elapsed / j.duration));
 	var px = this.dummy.position.x, py = this.dummy.position.y, pz = this.dummy.position.z;
-	var x = j.start.x + (j.end.x - j.start.x) * u;
-	var z = j.start.z + (j.end.z - j.start.z) * u;
+	// Tangent-aware cubic Bézier plan path: takes off along the kicker heading
+	// and rolls out exactly along the destination carriageway direction.
+	var sv = 1.0 - u;
+	var x = sv*sv*sv*j.start.x + 3*sv*sv*u*j.cp1.x + 3*sv*u*u*j.cp2.x + u*u*u*j.end.x;
+	var z = sv*sv*sv*j.start.z + 3*sv*sv*u*j.cp1.z + 3*sv*u*u*j.cp2.z + u*u*u*j.end.z;
+	var dxdu = 3*sv*sv*(j.cp1.x-j.start.x) + 6*sv*u*(j.cp2.x-j.cp1.x) + 3*u*u*(j.end.x-j.cp2.x);
+	var dzdu = 3*sv*sv*(j.cp1.z-j.start.z) + 6*sv*u*(j.cp2.z-j.cp1.z) + 3*u*u*(j.end.z-j.cp2.z);
+	var yaw = Math.atan2(dxdu, dzdu);
 	var y = j.start.y + (j.end.y - j.start.y) * u + 4.0 * j.arc * u * (1.0 - u);
 	this.dummy.position.set(x, y, z);
+	this.dummy.quaternion.set(0, Math.sin(yaw * 0.5), 0, Math.cos(yaw * 0.5));
 	this.movement.set(x - px, y - py, z - pz);
 	this.currentVelocity.copy(this.movement);
 	this.speed = j.horizontalSpeed;
@@ -805,7 +888,7 @@ bkcore.hexgl.ShipControls.prototype.flyJumpFrame = function(dt)
 	var rollAmount = steer * this.rollAngle * 0.46;
 	this.roll += (rollAmount - this.roll) * this.rollLerp;
 	var dydu = (j.end.y - j.start.y) + 4.0 * j.arc * (1.0 - 2.0 * u);
-	this.gradientTarget = -Math.atan2(dydu, j.distance) * 2.1;
+	this.gradientTarget = -Math.atan2(dydu, Math.sqrt(dxdu*dxdu + dzdu*dzdu)) * 2.1;
 	this.gradient += (this.gradientTarget - this.gradient) * Math.min(1.0, this.gradientLerp * 1.45 * Math.max(0.25, dt));
 	this.visualYaw += (0.0 - this.visualYaw) * this.driftLerp;
 	this.angular = 0.0;
@@ -844,6 +927,8 @@ bkcore.hexgl.ShipControls.prototype.flyJumpFrame = function(dt)
 		// because the target is ordinary widened roadway and cooldown is active.
 		this.speed = Math.min(this.maxSpeed, j.horizontalSpeed);
 		this.boost = 0.0;
+		this.boostHold = 0.0;
+		this.boostSource = null;
 		this.drift = 0.0;
 		this._wasDrifting = false;
 		this.driftCharge = 0.0;
@@ -851,6 +936,12 @@ bkcore.hexgl.ShipControls.prototype.flyJumpFrame = function(dt)
 		this.collisionPreviousPosition.copy(this.dummy.position);
 		js.active = null;
 		js.cooldown = 26;
+		// Two seconds of gentle route-follow assistance after touchdown. The
+		// ship already lands along the carriageway tangent; this keeps it on
+		// that carriageway through the immediate bend unless the pilot steers
+		// deliberately (|steer| >= 0.15), which immediately cancels the assist.
+		js.assistFrames = 120;
+		js.routeIndex = j.landingDir.index;
 		js.previous.x = this.dummy.position.x;
 		js.previous.z = this.dummy.position.z;
 	}
@@ -900,10 +991,17 @@ bkcore.hexgl.ShipControls.prototype.boosterCheck = function(dt)
 	if(!this.collisionMap || !this.collisionMap.loaded)
 		return false;
 
-	this.boost -= this.boosterDecay * dt;
-	if(this.boost < 0){
-		this.boost = 0.0;
-		bkcore.Audio.stop('boost');
+	// v6: plateau first (nitro pad 180f=3s, drift release 120f=2s), then a
+	// smooth linear bleed back to normal speed.
+	if(this.boostHold > 0){
+		this.boostHold = Math.max(0.0, this.boostHold - dt);
+	} else if(this.boost > 0){
+		this.boost -= this.boosterDecay * dt;
+		if(this.boost <= 0){
+			this.boost = 0.0;
+			this.boostSource = null;
+			bkcore.Audio.stop('boost');
+		}
 	}
 
 	var x = Math.round(this.collisionMap.pixels.width/2 + this.dummy.position.x * this.collisionPixelRatio);
@@ -916,16 +1014,14 @@ bkcore.hexgl.ShipControls.prototype.boosterCheck = function(dt)
 		if(!this._inBoostPad) this.stats.boostCount++;
 		this._inBoostPad = true;
 		bkcore.Audio.play('boost');
-		this.boost = this.boosterSpeed;
+		// +100 km/h on top of ordinary speed for 3 seconds, then gradual decay.
+		this.applyOverBoost(1.0, 180, 'boost-pad');
 	} else {
 		this._inBoostPad = false;
 	}
 
-	// v5: 600 km/h hard ceiling (6.0 internal speed units). Booster / drift
-	// reward decays normally, but its surplus above the ceiling is clipped so
-	// speed + boost can never show or move faster than 600.
-	var boostHeadroom = Math.max(0.0, this.hardSpeedCap - this.speed);
-	if(this.boost > boostHeadroom) this.boost = boostHeadroom;
+	// Absolute live-speed ceiling: normal 600 + at most 100 temporary surge.
+	this.boost = Math.min(this.boost, 1.0, Math.max(0.0, this.overSpeedCap - this.speed));
 
 	this.movement.z += this.boost * dt;
 }
@@ -1009,6 +1105,9 @@ bkcore.hexgl.ShipControls.prototype.collisionCheck = function(dt)
 		this.speed *= this.collisionSpeedDecrease;
 		this.speed *= (1-this.collisionSpeedDecreaseCoef*(1-collision.r/255));
 		this.boost = 0;
+		this.boostHold = 0.0;
+		this.boostSource = null;
+		if(this.jumpSystem) this.jumpSystem.assistFrames = 0;
 		this.driftCharge = 0.0;
 		this._wasDrifting = false;
 

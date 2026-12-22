@@ -8,7 +8,7 @@
 npm install
 npm run dev       # Vite 开发服务器 :5173，/api 代理 VITE_DEV_API（默认 http://127.0.0.1:8080）
 npm run build     # 输出 dist/（含 hexgl 运行库）
-npm test          # Node 内置测试：遥测/输入8 + Sculta 模型套件5 + v5宽路/飞坡/限速/清晰度5 = 18 个
+npm test          # Node 内置测试：遥测/输入8 + Sculta 5 + v5静态回归5 + v6错位弯/防坠/分段增压4 = 22 个
 npm run preview
 ```
 
@@ -32,7 +32,8 @@ npm run preview
 | `public/hexgl/bkcore/hexgl/HUD.js` | 上游文件 + 改动：可关闭原生计时文字；v5 以 pixelRatio 放大背衬但保持逻辑坐标，HUD更清晰 |
 | `public/hexgl/bkcore/hexgl/tracks/Cityscape.js` | 上游文件 + 标注过的改动：buildScenes 末尾可选调用 `applyHexRushUpgrade` 并在渲染循环 updateArena |
 | `public/hexgl/hexrush-arena.js`、`data/aurora-vertigo.js` | 原创场景层：高度/网格、Aero Kit、极光/行星/门/拖尾；v5不再调用旧窄桥函数 |
-| `data/aurora-jumps.js`、`hexrush-jumps.js`、`hexrush-runway.js` | v5四条 MAGLEAP 飞坡参数/台面与落点准备/程序模型/全息牌，以及宽路可见肩道/护栏/侧裙 |
+| `data/aurora-jumps.js`、`hexrush-jumps.js`、`hexrush-runway.js` | v5四条 MAGLEAP 飞坡参数/台面与落点准备/程序模型/全息牌，以及宽路可见肩道/护栏/侧裙；v6曲线进近/落地路由切向 |
+| `textures[.full]/.../collision-apex.png`、`data/aurora-chicanes.js`、`hexrush-chicanes.js` | v6三枚交替胶囊障碍（仅撞不毁）的派生碰撞图、布局数据与装甲警示环渲染 |
 | `public/hexgl/sculta/`、`hexrush-sculpt.js`、`hexrush-arch.js` | v4 Sculta 四模型运行库、r53网格材质适配、主门/航标/圣所编排 |
 | `textures[.full]/tracks/cityscape/*-wide.png` | v5派生加宽碰撞与24-bit高度图（由根 tools/build-wide-circuit.py 生成） |
 | `public/hexgl/` 其余 | 上游 Three.js r53、音效、纹理、几何体、许可与 README |

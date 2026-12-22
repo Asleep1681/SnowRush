@@ -784,6 +784,10 @@
     if (bkcore.hexgl.hexrushRunway) {
       state.runway = bkcore.hexgl.hexrushRunway.build({ scene: scene, DATA: DATA, heightData: heightData, maps: maps });
     }
+    // v6 AURORA WEAVE: physical chicane barriers already carved in collision-apex.png.
+    if (bkcore.hexgl.hexrushChicanes && bkcore.hexgl.hexrushChicanes.available()) {
+      state.chicanes = bkcore.hexgl.hexrushChicanes.build({ scene: scene, heightData: heightData, maps: maps });
+    }
 
     // ---- Original Aero Kit on the Feisar ship.
     state.shipKit = buildShipKit(ship);
@@ -878,6 +882,9 @@
     }
     if (state.jumpVisuals && bkcore.hexgl.hexrushJumps) {
       bkcore.hexgl.hexrushJumps.update(state.jumpVisuals, time, dt);
+    }
+    if (state.chicanes && bkcore.hexgl.hexrushChicanes) {
+      bkcore.hexgl.hexrushChicanes.update(state.chicanes, time, dt);
     }
 
     // Feisar's accent strips breathe with drift charge.

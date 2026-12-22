@@ -31,33 +31,42 @@
 
 仓库已包含最新的 `backend/src/main/resources/static/game` 构建产物与 `static/controller`，克隆后可直接启动后端。
 
-```bash
-cd backend
-bash scripts/run-h2.sh --dev
+```powershell
+cd F:\snow\SnowRush\backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=h2,dev"
 ```
 
-打开 `http://<PC-IP>:8080/`：注册/登录 → 选择赛制或用键盘直接比赛。大厅点「连接手机手柄」得到 4 位配对码和二维码；手机与电脑在同一局域网时扫码打开手柄页，点「启用体感并开始」并允许动作与方向访问，然后回到 PC 选择赛制。手机端不提供虚拟摇杆：若浏览器无 `DeviceOrientationEvent`、权限被拒绝或收不到传感器数据，页面会提示改用系统浏览器或 PC 键盘。Android Chrome / Edge 等支持 Vibration API 的浏览器收到撞击遥测时会振动；iOS Safari 通常不支持 Web 振动，此时以闪红和遥测提示为兜底。H2 数据保存在 `backend/data/`。
+打开 **https://localhost:8443/**（局域网其他设备用 `https://<PC-LAN-IP>:8443/`）：注册/登录 → 选择赛制或用键盘直接比赛。大厅点「连接手机手柄」得到 4 位配对码和二维码；现在的配对地址直接是 `https://<PC-LAN-IP>:8443/controller?...&ws=wss://<PC-LAN-IP>:9443/ws`，不再返回 `http://...:8081`。H2 数据保存在 `backend/data/`。
 
-生产/HTTPS 演示：`bash scripts/run-h2.sh` 的 PC 端为 `https://<PC-IP>:8443/`，WSS 网关默认 `wss://<PC-IP>:9443/ws`。为了微信扫码，HTTPS 模式下后端会自动多开两个**仅面向局域网手机的明文入口**：手柄页 `http://<PC-LAN-IP>:8081/controller` 与明文 WS `ws://<PC-LAN-IP>:9444/ws`（8081 端口过滤器只允许 `/controller/**`，API/管理端/PC 页面仍只走 HTTPS）。因此自签证书不再阻挡微信打开手柄；如网络只允许 HTTPS，可设 `LAN_HTTP_PORT=0 LAN_WS_PORT=0` 关闭，再配置可信证书。
+### HTTPS 证书与手机安装（陀螺仪必需）
+
+- 仓库已包含 2026-12-22 为当前环境生成的开发服务器证书：SAN 为 `localhost`、`LAPTOP-5GU4AV6V`、`127.0.0.1`、`10.43.226.174`，有效期至 2029-03-26；签发它的本地根证书是 `backend/certs/snowrush-local-ca.crt`（也随静态资源提供：`https://<PC-IP>:8443/snowrush-local-ca.crt`）。本次已在当前 Windows 用户的“受信任的根证书颁发机构”中安装该 CA，所以这台电脑的 Chrome/Edge 可直接打开 `https://localhost:8443`。
+- **手机也必须信任该根证书**，否则 HTTPS 页面仍可能被浏览器拦截或拒绝开放陀螺仪。把 `snowrush-local-ca.crt` 发到手机（同一 HTTPS 地址下载、数据线或聊天工具传文件均可）：Android 在“设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书”安装；iPhone 安装描述文件后到“设置 → 通用 → 关于本机 → 证书信任设置”为该根证书打开完全信任。然后用系统 **Chrome / Edge / Safari** 打开配对二维码链接，不要用微信内置浏览器。
+- 若电脑局域网 IP 变了，或证书过期，执行 `pwsh -File backend/scripts/setup-https.ps1` 自动按当前 IP 重新签发服务器证书（沿用本地 CA；CA 私钥不入库）；脚本会再次提示如何在 PC/手机信任。新证书需要重启后端并重新签发/扫描配对码。
+- 如没有安装/信任证书，只想使用 PC 键盘，可临时以旧 HTTP 方式调试：设 `SSL_ENABLED=false GATEWAY_SSL_ENABLED=false SERVER_PORT=8080`，但手机体感在该 HTTP 页面会被浏览器禁用。
+
+> 证书和 `keystore.p12` 仅用于本地课程演示；`GATEWAY_PUBLIC_HOST` 可指定多网卡时写进二维码的 IP。生产环境请换公网可信证书并把私钥放在密钥管理系统。
+
+![HTTPS 手机手柄已启用陀螺仪](docs/screenshots/https-phone-gyro-secure.jpg)
 
 MySQL 8 配置见 [backend/README.md](backend/README.md)。
 
-### 微信扫码 / 手机连接
+### 手机扫码 / 连接
 
 1. 手机和电脑连接**同一个 Wi-Fi 或手机热点**（手机通过 USB 仅充电/文件传输不构成局域网；请开热点让电脑连接，或使用同一路由器）。
-2. PC 打开游戏 →「连接手机手柄」→ 用 **微信「扫一扫」** 扫描二维码。后端会自动把二维码从 `localhost` 改写成电脑的局域网 IPv4（如 `192.168.x.x` / `10.x.x.x`），并显式携带手机要连的 WS 地址；配对码 URL 重定向会保留查询串。
-3. 微信内打开后点「启用体感并开始」并允许权限。WeChat 内置浏览器通常没有体感授权/传感器，此时手柄不会降级为摇杆，而是显示陀螺仪不可用；请改用系统浏览器打开同一链接，或让 PC 用键盘继续。若显示「非微信官方网页」提示，继续访问即可（纯局域网 HTTP，无公网域名）。
-4. 手机打不开时：确认 Windows/macOS 防火墙允许 Java 监听 `8081`、`9444`（开发 profile 是 `8080`、`9443`），确认路由器没有开启「AP 隔离/访客网络隔离」，并核对页面下方显示的局域网 URL。多网卡/虚拟网卡误选时设置 `GATEWAY_PUBLIC_HOST=<PC的LAN IP>` 后重启后端重新申请配对码。
+2. PC 打开游戏 →「连接手机手柄」→ 扫描二维码。后端会把 `localhost` 改写成电脑的局域网 IPv4，并显式携带 `wss://` 地址；配对码重定向保留查询串。
+3. 用系统浏览器打开后点「启用体感并开始」，允许动作与方向访问，顶部应显示“陀螺仪已启用”。微信/QQ 内置浏览器常常不提供体感，本版本不会降级为摇杆，会明确提示改用系统浏览器。
+4. 手机打不开时：确认 Windows 防火墙允许 Java 监听 `8443`、`9443`，确认路由器未开启 AP/访客网络隔离，核对手机是否已信任根证书。多网卡选错 IP 时设置 `GATEWAY_PUBLIC_HOST=<PC的LAN IP>` 后重启并重新申请配对码。
 
 ### 手机显示“浏览器不能使用陀螺仪传感器”
 
-这不是摇杆可以兜底的问题：手机浏览器只在**安全上下文**开放方向传感器，局域网 `http://电脑IP:8081`（以及开发模式 `http://电脑IP:8080`）会被 Chrome/Safari 禁用 `DeviceOrientationEvent`；微信/QQ 内置 WebView 也常不派发传感器事件或权限弹窗。本项目 v3 已移除摇杆，因此此时页面会显示“需 HTTPS / 被 HTTP 安全策略拦截”而不是偷偷降级。
+本项目现已默认使用**纯 HTTPS + WSS**，不再开放明文手柄入口。仍提示不可用时按下面顺序处理：
 
-- **最快验证**：用 Android Chrome / Edge 或 iOS Safari 打开手柄页，点击「启用体感并开始」并允许动作与方向访问；不要用微信内置浏览器。若地址栏是 `http://` 且不是 `localhost`，基本就是安全上下文问题。
-- **正确部署**：让手机打开受信任的 HTTPS 手柄页，且 WebSocket 使用 `wss://`。正式/演示模式可在启动前设 `LAN_HTTP_PORT=0 LAN_WS_PORT=0`，配对二维码会改用 `https://<电脑IP>:8443/controller?...&ws=wss://<电脑IP>:9443/ws`，但手机必须信任后端证书（自建 CA 可用 mkcert，iOS 还要打开证书完全信任）；也可用公网可信证书或 HTTPS 反向代理。仅点击自签警告“继续访问”在部分浏览器仍不会开放传感器。
-- **iOS**：必须在点击按钮后的系统弹窗选择允许；误拒绝后到 设置→Safari→动作与方向访问 打开，重新进入并点顶部「启用体感」重试。不要用无痕模式。
-- **Android 开发临时绕过**：`chrome://flags/#unsafely-treat-insecure-origin-as-secure` 把 `http://电脑IP:8081` 加入并重启 Chrome；仅适合调试，正式环境请用可信 HTTPS。隐私浏览器、Brave 严格保护、Firefox 增强跟踪保护可能屏蔽传感器，先在自带指南针/水平仪或其它 HTTPS 传感器页确认硬件正常。
-- **仍不行**：用电脑键盘继续（W/A/S/D + Space）。若课程要求必须在微信内稳定陀螺仪操控，需用 Capacitor/原生 WebView 封装并桥接原生传感器；普通网页无法绕过浏览器安全限制。
+1. **看地址栏**：必须是 `https://<PC-LAN-IP>:8443/...`。旧标签页可能还停在 `http://...:8080` 或 `http://...:8081`，关闭并扫描新二维码；旧书签改成 HTTPS 地址。
+2. **系统浏览器**：用 Android Chrome / Edge 或 iOS Safari，不要用微信/QQ 内置浏览器、无痕模式、Brave 严格保护等。
+3. **手机信任证书**：按上一节安装并完全信任 `snowrush-local-ca.crt`。仅点证书警告“继续访问”在部分浏览器仍不会开放传感器。
+4. **系统权限**：iOS 在点击“启用体感并开始”的弹窗中选择允许；误拒绝后到 设置→Safari→动作与方向访问 打开，再点顶部“启用体感”重试。Android Chrome 点地址栏锁形图标允许动作和传感器。
+5. **仍无数据**：用手机指南针/水平仪或其它 HTTPS 传感器页确认硬件正常；禁止使用的浏览器会显示“无 DeviceOrientationEvent”或等待超时。此时可暂时用 PC 键盘（W/A/S/D + Space）；微信内长期稳定使用仍需 Capacitor/原生 WebView 桥接原生传感器。
 
 手柄页现在会在开始卡片和顶部横幅明确区分 `HTTP 非安全上下文`、`权限被拒绝`、`无 DeviceOrientationEvent`、`超时无传感器数据`；更详细步骤见 [controller/README.md](controller/README.md#手机提示浏览器不能使用陀螺仪传感器怎么办)。
 
@@ -77,7 +86,7 @@ npm run build
 node ../tools/sync-static.mjs
 ```
 
-开发时可三端独立调试：后端（`h2,dev`，8080/9443）、`cd client && npm run dev`（5173，代理 `/api`）、或 `cd controller && npm run serve`（仅手柄 mock 网关，端口 8080，配对码 1234；适合单独看手柄页）。
+开发时可三端独立调试：后端（`h2,dev`，HTTPS 8443 / WSS 9443）、`cd client && npm run dev`（5173，代理 `/api`）、或 `cd controller && npm run serve`（仅手柄 mock 网关，端口 8080，配对码 1234；localhost 可测体感映射，真机体感请走 HTTPS）。
 
 ## 赛制与排名
 
@@ -120,8 +129,8 @@ node ../tools/sync-static.mjs
 
 ## 通信协议速查（v3，竞速）
 
-- 配对：`POST /api/pair`（JWT）→ `{code, controllerUrl, expiresAt}`；`controllerUrl` 自动使用 LAN IP，形如 `http://<PC-LAN-IP>:8081/controller?code=<码>&ws=ws%3A%2F%2F<PC-LAN-IP>%3A9444%2Fws`。手机打开 `/controller?code=<4位码>`，重定向保留查询串。
-- WebSocket：PC 玩家用 `wss://<PC-IP>:9443/ws?role=player&token=<JWT>&code=<码>`；HTTPS 模式下手机走 `ws://<PC-LAN-IP>:9444/ws?role=controller&code=<码>`。开发 profile 两者分别为 `ws://<PC-IP>:9443/ws`，由二维码 `ws` 参数显式指定。配对重连（任一端重新绑定）会重置通知标记并再次下发 `paired`。
+- 配对：`POST /api/pair`（JWT）→ `{code, controllerUrl, expiresAt}`；`controllerUrl` 自动使用 LAN IP 的安全地址，形如 `https://<PC-LAN-IP>:8443/controller?code=<码>&ws=wss%3A%2F%2F<PC-LAN-IP>%3A9443%2Fws`。手机打开 `/controller?code=<4位码>`，重定向保留查询串。
+- WebSocket：PC 玩家与手机手柄均走 `wss://<PC-IP>:9443/ws`（手机 `role=controller&code=<码>`，玩家 `role=player&token=<JWT>&code=<码>`）。`h2`、`h2,dev` 与生产 profile 默认都是 HTTPS/WSS；配对重连（任一端重新绑定）会重置通知标记并再次下发 `paired`。
 - 手柄输入（30Hz）：
 
   ```json

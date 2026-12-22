@@ -9,6 +9,10 @@ backend/data/
 *.pem
 !controller/certs/*.pem
 
+# 本地 HTTPS 开发证书：只提交公开根证书与本地开发 keystore，不提交 CA 私钥/中间文件
+backend/certs/*
+!backend/certs/snowrush-local-ca.crt
+
 # IDE
 .idea/
 .vscode/

@@ -5,9 +5,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * 配对相关配置：配对码有效期、心跳超时，以及供手机/微信浏览器扫码直连的 LAN 入口。
  *
- * lanHttpPort / lanWsPort 仅在 HTTPS 主站启用时有意义：HTTPS 自签证书会被微信内置浏览器拒绝，
- * 所以额外开放明文 HTTP 手柄页与明文 WS 网关给同一局域网手机；PC 和管理端仍走 HTTPS/WSS。
- * 设为 0 可关闭额外入口（纯 HTTPS 部署）。
+ * lanHttpPort / lanWsPort 为可选的旧内置浏览器明文兼容入口，默认均为 0（纯 HTTPS/WSS）：
+ * 手机方向传感器只在安全上下文开放，因此配对 URL 默认必须走 HTTPS 页面与 WSS 网关。
+ * 仅当显式设置两个正端口时才额外开放明文 HTTP 手柄页与 WS。
  */
 @ConfigurationProperties(prefix = "snowrush.pair")
 public record PairProperties(long codeTtlSeconds, long heartbeatTimeoutSeconds,

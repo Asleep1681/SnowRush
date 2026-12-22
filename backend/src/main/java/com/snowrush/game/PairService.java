@@ -175,9 +175,10 @@ public class PairService {
     /**
      * 手机手柄页 URL（供 PC/微信扫码）。不能把 PC 请求里的 localhost 写进二维码：
      *  - 主机：显式 publicHost 优先；请求 Host 是私网 IPv4 则沿用；否则枚举本机 LAN IPv4。
-     *  - HTTPS 自签主站：使用额外明文 LAN 入口（默认 HTTP 8081 + WS 9444），否则微信会拦截证书。
-     *  - HTTP dev 主站：沿用请求端口（默认 8080），WS 使用明文网关端口（默认 9443）。
-     *  - 同时显式带上 ws=...，不依赖不同微信版本对默认端口的推导。
+     *  - HTTPS 主站默认使用同证书的 HTTPS 页面 + WSS 网关（手机陀螺仪需要安全上下文）。
+     *  - 仅当显式配置正 lanHttpPort/lanWsPort 时，才为旧内置浏览器提供额外的明文 LAN 入口。
+     *  - HTTP 调试主站：沿用请求端口，WS 使用明文网关端口。
+     *  - 同时显式带上 ws=...，不依赖浏览器对默认端口的推导。
      */
     public String controllerUrl(HttpServletRequest request, String code) {
         String host = advertisedHost(request.getServerName());

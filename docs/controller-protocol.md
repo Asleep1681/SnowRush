@@ -1,6 +1,6 @@
 # 竞速网关与手机手柄协议（v3）
 
-传输：LAN 内 WebSocket 文本 JSON，二进制帧忽略。手柄页与 PC 玩家均连接 Netty 网关 `ws(s)://<PC host>:9443/ws`，HTTP 主服务在 8080（dev）或 8443（TLS）。开发/演示可用 `GATEWAY_PORT` 覆盖网关端口。
+传输：LAN 内 WebSocket 文本 JSON，二进制帧忽略。手柄页与 PC 玩家均连接 Netty WSS 网关 `wss://<PC host>:9443/ws`，主服务为 `https://<PC host>:8443`。`h2`、`h2,dev` 与生产默认均为 HTTPS/WSS，配对 URL 直接携带 `wss://`；只有显式设置正 `LAN_HTTP_PORT/LAN_WS_PORT` 才启用旧明文回退（HTTP 页面不可用陀螺仪）。开发/演示可用 `GATEWAY_PORT` 覆盖网关端口。
 
 - 手柄：`?role=controller&code=<4位码>`（无 token）
 - 玩家：`?role=player&token=<JWT>&code=<4位码>`（码须由该 JWT 用户申请）

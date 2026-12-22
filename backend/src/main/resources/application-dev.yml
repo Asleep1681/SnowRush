@@ -1,17 +1,19 @@
-# 本地开发 profile：HTTP + 明文 WS，便于无证书调试
+# 本地开发 profile：默认仍然使用可信 HTTPS + WSS。
+# 陀螺仪/方向传感器只在安全上下文开放；如需旧版纯 HTTP 调试，可显式覆盖
+# SSL_ENABLED=false GATEWAY_SSL_ENABLED=false 并把端口改回 8080，但手机体感会不可用。
 server:
-  port: 8080
+  port: ${SERVER_PORT:8443}
   ssl:
-    enabled: false
+    enabled: ${SSL_ENABLED:true}
 
 snowrush:
   pair:
-    # dev 主站本身就是 HTTP 8080 + 明文 WS 9443，无需额外 LAN 入口
+    # 手机与 PC 都走同一个 HTTPS/WSS 入口，不再降级明文 LAN 端口。
     lan-http-port: 0
     lan-ws-port: 0
   gateway:
-    port: 9443
-    ssl-enabled: false
+    port: ${GATEWAY_PORT:9443}
+    ssl-enabled: ${GATEWAY_SSL_ENABLED:true}
 
 logging:
   level:

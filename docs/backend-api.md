@@ -1,6 +1,6 @@
 # HexRush 后端 API 与竞速数据契约
 
-所有 `/api/**` JSON 接口由 Spring Boot 提供；默认生产 8443 HTTPS，`h2,dev` 开发 8080 HTTP。除注册/登录/排行榜外需 `Authorization: Bearer <JWT>`。错误响应由 `GlobalExceptionHandler` 返回非 2xx 与可读 `message`。
+所有 `/api/**` JSON 接口由 Spring Boot 提供；`h2`、`h2,dev` 与生产默认都监听 8443 HTTPS（配套 WSS 9443）。除注册/登录/排行榜外需 `Authorization: Bearer <JWT>`。错误响应由 `GlobalExceptionHandler` 返回非 2xx 与可读 `message`。本地开发证书与手机信任步骤见根 README。
 
 ## 鉴权（原有接口保持不变）
 
@@ -12,15 +12,14 @@
 
 ## 配对
 
-`POST /api/pair`（Bearer）→ `{code:"1234", controllerUrl:"http://<PC-LAN-IP>:8081/controller?code=1234&ws=ws%3A%2F%2F<PC-LAN-IP>%3A9444%2Fws", expiresAt:<epochMs>}`。码 4 位数字、10 分钟有效；`controllerUrl` 重定向保留 `code/ws` 查询串。
+`POST /api/pair`（Bearer）→ `{code:"1234", controllerUrl:"https://<PC-LAN-IP>:8443/controller?code=1234&ws=wss%3A%2F%2F<PC-LAN-IP>%3A9443%2Fws", expiresAt:<epochMs>}`。码 4 位数字、10 分钟有效；`controllerUrl` 重定向保留 `code/ws` 查询串。
 
 URL 生成规则（`PairService.controllerUrl`）：
 
 - 主机优先 `snowrush.gateway.public-host` / `GATEWAY_PUBLIC_HOST`；否则如果 PC 请求 Host 本身就是私网 IPv4 则沿用；否则自动枚举局域网 IPv4（排除 loopback/link-local/点对点 VPN，优先 Wi-Fi、以太网及 192.168/10/172.16 私网，虚拟网卡降权）。**绝不把 localhost/127.0.0.1 写进给手机的 URL**（除非实在没有其他地址，此时前端显示警告）。
-- 开发 HTTP 主站：页面 `http://<LAN>:<请求端口，默认8080>`，`ws=ws://<LAN>:<gateway.port，默认9443>/ws`。
-- HTTPS 主站：当 `snowrush.pair.lan-http-port>0` 且 `lan-ws-port>0`（默认 8081/9444）时使用两个 LAN 明文入口，避免微信内置浏览器拦截自签证书。`LanControllerIngressConfig` 给 Tomcat 增加 HTTP connector，并用 filter 限定该端口只能访问 `/controller`、`/controller/**`；`GatewayServer` 额外绑定共享 PairService 的明文 Netty WS，PC 仍用 HTTPS/WSS 主入口。
-- 关闭 LAN 入口（两端口=0）后 HTTPS 主站退回 `https://<host>:8443/...&ws=wss://<host>:9443/ws`，手机必须信任证书。
-- 环境变量：`LAN_HTTP_PORT`、`LAN_WS_PORT`、`GATEWAY_PUBLIC_HOST`。
+- HTTPS 主站且 LAN 入口关闭（默认 `lan-http-port=0`、`lan-ws-port=0`）：页面 `https://<LAN>:8443/...`，`ws=wss://<LAN>:9443/ws`。这是默认配置，也是手机浏览器开放陀螺仪所需的安全上下文；手机必须信任后端证书。
+- 仅当显式同时设置正的 `snowrush.pair.lan-http-port` 与 `lan-ws-port` 时，才回到旧的明文兼容模式（`LanControllerIngressConfig` 添加 HTTP connector/filter，`GatewayServer` 额外绑定明文 WS）。该模式给微信内置浏览器用，但 HTTP 页面本身不能使用陀螺仪。
+- 环境变量：`LAN_HTTP_PORT`、`LAN_WS_PORT`（默认均 0）、`GATEWAY_PUBLIC_HOST`。
 
 ## 竞速成绩
 

@@ -4,29 +4,29 @@
 
 ## 启动
 
-```bash
-# 无 MySQL：H2 文件库 backend/data/snowrush，HTTP 8080 + 明文 ws://host:9443
-bash scripts/run-h2.sh --dev
-
-# 无 MySQL + HTTPS：https://host:8443 + wss://host:9443
-bash scripts/run-h2.sh
+```powershell
+# 无 MySQL：H2 文件库 backend/data/snowrush；HTTPS https://host:8443 + WSS wss://host:9443
+cd backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=h2,dev"
 
 # MySQL 8（先按 .env.example 配置环境变量与证书）
 mvn spring-boot:run
 ```
 
-Windows PowerShell 等价命令：`mvn spring-boot:run "-Dspring-boot.run.profiles=h2,dev"`。
+Linux/macOS 等价命令：`cd backend && bash scripts/run-h2.sh`，也支持 `--dev`（详细日志，仍是 HTTPS）。
 
 入口：
 
-- PC 竞速页：`http://<host>:8080/`（HTTPS 模式为 `https://<host>:8443/`）
+- PC 竞速页：`https://localhost:8443/`（或 `https://<host>:8443/`）
 - 手机手柄：不要手动拼 `localhost`。调用 `/api/pair` 获取自动生成的 LAN URL；`StaticPageController` 重定向到 `controller/index.html` 时保留查询串，扫码不会丢码。
 - 管理端：`/admin/login`，演示账号 `admin / admin123`（请在生产中改密）。
 
-### HTTPS 与微信 LAN 入口
+### 默认 HTTPS / WSS 与本地证书
 
-- 默认 HTTPS profile（`h2` 或生产 MySQL）监听 `8443 (https)` 与 `8081 (http)`；Netty 同时监听 `9443 (wss)` 与 `9444 (ws)`。`8081` 由 `LanControllerIngressConfig` 的过滤器限制只能访问 `/controller/**`，其它 API/管理端返回 404；`9444` 仅提供普通 WS 给手机页面，和 WSS 共用同一配对/鉴权网关。
-- 可用环境变量 `LAN_HTTP_PORT`、`LAN_WS_PORT` 改端口或设 0 关闭，用 `GATEWAY_PUBLIC_HOST` 指定多网卡下要写进二维码的 PC LAN IPv4。关闭后手机需信任自签证书。
+- `h2`、`h2,dev` 与生产默认都是 Tomcat `8443 https` + Netty `9443 wss`；`snowrush.pair.lan-http-port/lan-ws-port` 默认改为 `0`，`/api/pair` 的 `controllerUrl` 直接返回 `https://<LAN-IP>:8443/controller?...&ws=wss://<LAN-IP>:9443/ws`。手机传感器要求安全上下文，所以不再自动给出 HTTP LAN 地址。
+- 如需兼容不支持可信证书的旧内置浏览器，可显式设非零 `LAN_HTTP_PORT` / `LAN_WS_PORT` 开启旧的明文回退；但这类 HTTP 手柄页不能使用陀螺仪。
+- 开发证书由本地 CA `backend/certs/snowrush-local-ca.crt` 签发，服务器 PKCS12 位于 `src/main/resources/keystore.p12`（开发口令 `changeit`）。`scripts/setup-https.ps1` 可按当前 LAN IP 重新签发并同步公开 CA 到 `static/snowrush-local-ca.crt`。CA 私钥 `backend/certs/local-ca.key` 已 gitignore；当前 Windows 用户根证书库已安装该 CA。
+- 手机需安装并信任 `snowrush-local-ca.crt`（iOS 还需启用完全信任），然后用系统浏览器。`GATEWAY_PUBLIC_HOST` 可指定写进二维码的 IP。
 - TLS 修复审查记录：`buildSslContext` 原来 `getResourceAsStream("keystore.p12")` 是包相对路径会得到 null，`KeyStore.load(null,...)` 静默变空库，导致 WSS 握手 `SSLHandshakeException: No available authentication scheme`。现统一补 `/` 读取 classpath 资源，缺失立即报错，并直接取出 RSA 私钥与证书链传给 Netty；已用 OpenSSL TLS1.3 与 Chrome `wss://127.0.0.1:9443` 实测。
 
 ## 竞速领域
@@ -41,8 +41,8 @@ Windows PowerShell 等价命令：`mvn spring-boot:run "-Dspring-boot.run.profil
 ## 网关
 
 - 玩家连接需 JWT 且配对码属于本人；手柄无需 token。双方就绪仅通知一次 `paired`。
-- 手柄只能发送 `input/event/ping`；玩家只能发送 `ping/score`。手柄不能提交成绩。
-- `input` 网关白名单归一化：`steer,airbrake∈[-1,1]`、`throttle,brake∈[0,1]`，四舍五入 4 位并钳制；`seq` 非负整数；不透传 `tuck/jump/pause` 等旧字段。
+- 手柄只能发送 `input/event/ping`；玩家只能发送 `ping/score/race_state`。手柄不能提交成绩或伪造下行遥测。
+- `input` 网关白名单归一化：`steer,airbrake∈[-1,1]`、`throttle,brake,drift∈[0,1]`，四舍五入 4 位并钳制；`seq` 非负整数；不透传 `tuck/jump/pause` 等旧字段。`race_state` 仅玩家可发，网关按白名单重建 `phase/lap/maxLaps/speed/shield/driftActive/driftCharge/impact/impactId/intensity` 后转发给配对 controller；无手柄时静默丢弃。
 - `event` 只转发 `toggle-pause`、`restart`（`pause` 作为旧兼容别名仍映射为暂停切换）。
 - `score` 经 `GameService` 校验入库，应答 `score_ack` 含 `recordId/best/bestTotalMs/bestLapMs/rank/pointsAwarded`；错误返回 `{type:"error",message}`。
 

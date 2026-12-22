@@ -1,0 +1,82 @@
+# HexRush // Aurora Vertigo — FROST SENTINEL
+# Trackside levitation beacon. Authored for Sculta-Pipe 0.4.7.
+# Modelling frame: XY elevation (Y = up), extruded along Z. Every exported
+# part is turned upright with rot(90,0,0); Sculta exports it Y-up for glTF.
+
+# ── shared PBR palette (sRGB display colours; converted to linear by Sculta) ──
+# obsidian / titanium / ceramic armour, energy core, warm and ice-white nav lights.
+
+# ── levitation keel ──────────────────────────────────────────────────────────
+keel = extrude2d([(-8, 1), (8, 1), (13, 9), (10, 19), (5, 23), (-5, 23), (-10, 19), (-13, 9)], -5.2, 5.2)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+keel_belly = extrude2d([(-5.2, 3), (5.2, 3), (3.0, -5), (0, -14), (-3.0, -5)], -3.2, 3.2)
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+
+thruster_core = extrude2d([(-1.5, 4), (1.5, 4), (0.75, -8), (-0.75, -8)], -1.0, 1.0)
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# Hover cradle collars, one on each side of the keel.
+cradle_r = torus(5.2, 1.15, segs=24, rings=6, at=(11.0, 2.0, 0))
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+cradle_l = torus(5.2, 1.15, segs=24, rings=6, at=(-11.0, 2.0, 0))
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+
+# ── main lance body ──────────────────────────────────────────────────────────
+blade = extrude2d([(-6, 14), (6, 14), (10, 34), (8.2, 55), (6.2, 80), (3.2, 112), (0, 144), (-3.2, 112), (-6.2, 80), (-8.2, 55), (-10, 34)], -4.6, 4.6)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+# Raised ceramic-titanium spine plate on the weather side.
+spine = extrude2d([(-3.6, 19), (3.6, 19), (6.4, 40), (4.2, 66), (2.4, 91), (1.0, 118), (0, 129), (-1.0, 118), (-2.4, 91), (-4.2, 66), (-6.4, 40)], 4.0, 8.1)
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+
+spine_core = extrude2d([(-1.05, 27), (1.05, 27), (1.8, 44), (1.1, 65), (0.35, 96), (0, 116), (-0.35, 96), (-1.1, 65), (-1.8, 44)], 8.0, 9.4)
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# Small armour rib pairs across the lower body.
+rib_a = box(7.6, 1.15, 1.1, at=(0, 29, 7.4))
+  | mat("hr.gold", color=(0.82, 0.61, 0.31), metallic=0.88, roughness=0.25)
+  | rot(90, 0, 0)
+rib_b = box(6.0, 1.0, 1.0, at=(0, 66, 7.2))
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+rib_c = box(4.0, 0.85, 0.9, at=(0, 77, 6.9))
+  | mat("hr.gold", color=(0.82, 0.61, 0.31), metallic=0.88, roughness=0.25)
+  | rot(90, 0, 0)
+
+# ── swept stabiliser wings ───────────────────────────────────────────────────
+_wing = extrude2d([(4.6, 24), (20, 30), (34, 44), (41, 67), (36, 90), (30, 72), (21, 52), (9.5, 41)], -2.3, 2.3)
+wings = _wing | mirror(x)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+# Neon feathers: thin luminous blades framing the swept wing silhouette.
+_feather = extrude2d([(15, 37), (27, 45), (38, 66), (38.5, 79), (34, 68), (25, 52), (16, 42)], 1.9, 3.7)
+feathers = _feather | mirror(x)
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# Amber beacon jewel seated at the wing tip.
+jewel_r = icosphere(2.05, subdiv=1, at=(35.3, 74.5, 3.2))
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+jewel_l = icosphere(2.05, subdiv=1, at=(-35.3, 74.5, 3.2))
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+
+# ── crown halo and bright lance tip ──────────────────────────────────────────
+halo = torus(8.4, 0.95, segs=28, rings=8, at=(0, 104, 0.2))
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+tip = extrude2d([(0, 133), (3.1, 146), (0, 163), (-3.1, 146)], -1.9, 1.9)
+  | mat("hr.glow_ice", color=(0.78, 0.95, 1.0), emissive=(0.74, 0.93, 1.0))
+  | rot(90, 0, 0)

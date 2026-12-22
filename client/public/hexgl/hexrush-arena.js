@@ -317,6 +317,45 @@
     return tex;
   }
 
+  /**
+   * Procedural silk texture for the aurora curtains. A hard two-row ribbon
+   * looked like tinted glass against the dawn clouds; folding alpha into
+   * many soft vertical rays (bright lower drapery fading to nothing above)
+   * gives the same four meshes a much more atmospheric, additive glow.
+   */
+  function auroraSilkTexture() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    var g = c.getContext('2d');
+    var img = g.createImageData(c.width, c.height);
+    var d = img.data;
+    for (var y = 0; y < c.height; y++) {
+      // Canvas top row corresponds to the upper ribbon edge (v = 1).
+      var v = y / (c.height - 1);
+      for (var x = 0; x < c.width; x++) {
+        var u = x / (c.width - 1);
+        var a = u * Math.PI * 2;
+        var fold = 0.52 + 0.22 * Math.sin(a * 3 + Math.sin(v * 6.2) * 1.4) + 0.14 * Math.sin(a * 9 - v * 9.5) + 0.09 * Math.sin(a * 17 + v * 15);
+        fold = clamp(fold, 0.06, 1);
+        var drape = Math.pow(v, 1.55) * smooth(0.02, 0.42, v);
+        var hem = Math.exp(-Math.pow((v - 0.88) / 0.105, 2)) * (0.48 + 0.28 * Math.sin(a * 5 + 0.8));
+        // Feather both ends of the arc so no curtain ever ends in a hard rectangular cut.
+        var edgeFade = smooth(0.0, 0.16, u) * smooth(0.0, 0.16, 1 - u);
+        var alpha = clamp((drape * fold * 0.72 + hem * fold) * edgeFade, 0, 1);
+        var o = (y * c.width + x) * 4;
+        d[o] = 255; d[o + 1] = 255; d[o + 2] = 255; d[o + 3] = Math.round(alpha * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    var tex = new THREE.Texture(c);
+    tex.needsUpdate = true;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
   function holoTexture(title, subtitle, accent) {
     var c = document.createElement('canvas');
     c.width = 640;
@@ -543,7 +582,7 @@
    * Arena visuals
    * ------------------------------------------------------------------ */
 
-  function buildArena(ctx, scene, ship, trackMesh, shortcuts) {
+  function buildArena(ctx, scene, ship, trackMesh, shortcuts, refs) {
     var glowTex = glowTexture();
     var state = {
       time: 0,
@@ -560,7 +599,8 @@
       ship: ship,
       lastDriftBoosts: 0,
       camera: null,
-      scene: scene
+      scene: scene,
+      arch: null
     };
 
     // ---- Lights: warm key / cool rim complement the snowy dawn sky.
@@ -578,10 +618,12 @@
     var sky = new THREE.Object3D();
     scene.add(sky);
     state.sky = sky;
+    var auroraSilk = auroraSilkTexture();
 
     function makeCurtain(color, radius, baseY, topY, phase, opacity, start, span) {
       var geo = new THREE.Geometry();
       var n = 92;
+      geo.faceVertexUvs = [[]];
       for (var i = 0; i <= n; i++) {
         var u = i / n;
         var theta = start + u * span;
@@ -593,12 +635,15 @@
       }
       for (i = 0; i < n; i++) {
         var a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        var u0 = i / n, u1 = (i + 1) / n;
         geo.faces.push(new THREE.Face3(a, b, d));
         geo.faces.push(new THREE.Face3(a, d, c));
+        geo.faceVertexUvs[0].push([new THREE.Vector2(u0, 0), new THREE.Vector2(u0, 1), new THREE.Vector2(u1, 1)]);
+        geo.faceVertexUvs[0].push([new THREE.Vector2(u0, 0), new THREE.Vector2(u1, 1), new THREE.Vector2(u1, 0)]);
       }
       geo.computeFaceNormals();
       var mat = new THREE.MeshBasicMaterial({
-        color: color, transparent: true, opacity: opacity, blending: THREE.NormalBlending,
+        color: color, map: auroraSilk, transparent: true, opacity: opacity, blending: THREE.AdditiveBlending,
         depthWrite: false, side: THREE.DoubleSide, fog: false
       });
       var mesh = new THREE.Mesh(geo, mat);
@@ -608,10 +653,10 @@
       state.auroras.push({ mesh: mesh, baseOpacity: opacity, phase: phase, speed: 0.08 + (state.auroras.length * 0.025) });
       return mesh;
     }
-    makeCurtain(0x16ffd0, 4200, 560, 3000, 0.2, 0.27, 0.15, 2.7);
-    makeCurtain(0x8c6dff, 4750, 900, 3250, 1.7, 0.22, 1.05, 2.2);
-    makeCurtain(0xff4fb4, 5200, 690, 2700, 3.1, 0.19, -0.6, 2.1);
-    makeCurtain(0x23a8ff, 5700, 1150, 4100, 4.4, 0.17, 2.6, 2.3);
+    makeCurtain(0x16ffd0, 4200, 560, 3000, 0.2, 0.33, 0.15, 2.7);
+    makeCurtain(0x8c6dff, 4750, 900, 3250, 1.7, 0.27, 1.05, 2.2);
+    makeCurtain(0xff4fb4, 5200, 690, 2700, 3.1, 0.22, -0.6, 2.1);
+    makeCurtain(0x23a8ff, 5700, 1150, 4100, 4.4, 0.23, 2.6, 2.3);
 
     // Ringed gas giant, drawn with the same unfogged basic material as the sky.
     var planetGroup = new THREE.Object3D();
@@ -681,7 +726,17 @@
       var a = arr[i], b = arr[Math.min(arr.length - 1, i + 1)];
       return { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), w: lerp(a[3], b[3], t) };
     }
-    for (var gi = 0; gi < DATA.gates.length; gi++) {
+    // v4 original architecture: Sculta-modelled Crown / Aegis / Sentinel /
+    // Citadel kit. Without it the loop below reproduces the v3 ring gates.
+    var arch = null;
+    if (bkcore.hexgl.hexrushArchitecture && bkcore.hexgl.hexrushSculpt && bkcore.hexgl.hexrushSculpt.available()) {
+      arch = bkcore.hexgl.hexrushArchitecture.build({
+        scene: scene, ctx: ctx, refs: refs || {}, DATA: DATA, shortcuts: shortcuts,
+        routeAt: routeAt, meshHeightAt: meshHeightAt, heightData: heightData, maps: maps
+      });
+      if (arch) state.arch = arch;
+    }
+    for (var gi = 0; !arch && gi < DATA.gates.length; gi++) {
       var gd = DATA.gates[gi];
       var gp = routeAt(gd.s);
       var gp2 = routeAt((gd.s + 0.012) % 1);
@@ -713,6 +768,7 @@
       scene.add(gate);
       state.gates.push({ group: gate, ring: ring, halo: halo, pivot: piv, baseOpacity: 0.84, phase: gi * 0.77, speed: 0.55 + (gi % 3) * 0.12 });
     }
+    if (arch) state.gates = arch.gates.slice();
 
     // ---- Shortcut meshes, entry needles and holo signs.
     for (var k = 0; k < shortcuts.length; k++) {
@@ -753,22 +809,28 @@
       // Entry needle ring at the exact mouth of the shortcut.
       var entryWorld = s.world[0];
       var dir = bezierTangent(def, 0.1);
-      var needleMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      var needle = new THREE.Mesh(new THREE.TorusGeometry(16, 1.35, 6, 28), needleMat);
-      needle.doubleSided = true;
-      needle.position.set(entryWorld.x, entryWorld.y + 17.5, entryWorld.z);
-      needle.rotation.y = Math.atan2(dir.x, dir.z);
-      scene.add(needle);
-      var halo2 = new THREE.Mesh(new THREE.TorusGeometry(23, 0.42, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      halo2.doubleSided = true;
-      needle.add(halo2);
-      state.gates.push({ needle: needle, baseY: needle.position.y, phase: k * 1.43, speed: 0.75 + k * 0.09 });
+      var needle = null;
+      if (!arch) {
+        var needleMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+        needle = new THREE.Mesh(new THREE.TorusGeometry(16, 1.35, 6, 28), needleMat);
+        needle.doubleSided = true;
+        needle.position.set(entryWorld.x, entryWorld.y + 17.5, entryWorld.z);
+        needle.rotation.y = Math.atan2(dir.x, dir.z);
+        scene.add(needle);
+        var halo2 = new THREE.Mesh(new THREE.TorusGeometry(23, 0.42, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        halo2.doubleSided = true;
+        needle.add(halo2);
+        state.gates.push({ needle: needle, baseY: needle.position.y, phase: k * 1.43, speed: 0.75 + k * 0.09 });
+      }
 
       // Holo sign above the entry, facing the approaching pilot.
       var tex = holoTexture(def.name, def.nameZh + '  //  ' + def.tip, hexColor(def.color));
-      var signMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.94, fog: false });
-      var sign = new THREE.Mesh(new THREE.PlaneGeometry(216, 61), signMat);
-      sign.doubleSided = true;
+      var signMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, opacity: 0.94, fog: false });
+      // r53 PlaneGeometry lies in XZ (normal +Y), so it needs a +90° X tilt
+      // to become an upright billboard. The previous build left these flat
+      // overhead and double-sided, which read upside-down when passing under.
+      var sign = new THREE.Mesh(new THREE.PlaneGeometry(104, 29.25), signMat);
+      sign.doubleSided = false;
       var nearest = 0, nearestD = 1e30;
       for (var ri = 0; ri < DATA.route.length; ri++) {
         var rdx = DATA.route[ri][0] - def.entry[0], rdz = DATA.route[ri][1] - def.entry[1];
@@ -778,10 +840,11 @@
       var prev = DATA.route[Math.max(0, nearest - 1)], next = DATA.route[(nearest + 1) % DATA.route.length];
       var inx = next[0] - prev[0], inz = next[1] - prev[1];
       var il = Math.sqrt(inx * inx + inz * inz) || 1;
-      sign.position.set(def.entry[0] - inx / il * 48, entryWorld.y + 70, def.entry[1] - inz / il * 48);
+      sign.position.set(def.entry[0] - inx / il * 48, entryWorld.y + 65, def.entry[1] - inz / il * 48);
+      sign.rotation.x = Math.PI / 2;
       sign.rotation.y = Math.atan2(-inx / il, -inz / il);
       scene.add(sign);
-      s.needle = needle;
+      if (!arch) s.needle = needle;
       s.sign = sign;
     }
 
@@ -845,7 +908,21 @@
 
     for (i = 0; i < state.gates.length; i++) {
       var g = state.gates[i];
-      if (g.group) {
+      if (g.crown) {
+        // The levitating Crown sways almost imperceptibly around its hover keel.
+        var crownScale = 1 + 0.0035 * Math.sin(time * 0.021 + g.phase);
+        g.group.scale.set(crownScale, crownScale, crownScale);
+        g.group.position.y = g.baseY + Math.sin(time * 0.024 + g.phase) * 0.9;
+      } else if (g.sculpt) {
+        // Armoured Aegis halos breathe around their calibrated radius.
+        var haloScale = g.baseScale * (1 + 0.014 * Math.sin(time * 0.032 * g.speed + g.phase));
+        g.group.scale.set(haloScale, haloScale, haloScale);
+      } else if (g.ornament) {
+        // Short-cut needle crowns hover and breathe in their shortcut colour.
+        g.ornament.position.y = g.baseY + Math.sin(time * 0.045 + g.phase) * 1.15;
+        var orn = g.baseScale * (1 + 0.04 * Math.sin(time * 0.065 * g.speed + g.phase));
+        g.ornament.scale.set(orn, orn, orn);
+      } else if (g.group) {
         g.ring.rotation.z += dt * 0.0022 * g.speed;
         g.pivot.rotation.z -= dt * 0.006 * g.speed;
         var pulse = 0.9 + 0.1 * Math.sin(time * 0.04 * g.speed + g.phase);
@@ -858,6 +935,9 @@
         var sc = 1 + 0.055 * Math.sin(time * 0.065 + g.phase);
         g.needle.scale.set(sc, sc, sc);
       }
+    }
+    if (state.arch && bkcore.hexgl.hexrushArchitecture) {
+      bkcore.hexgl.hexrushArchitecture.update(state.arch, time, dt);
     }
 
     // Feisar's accent strips breathe with drift charge.
@@ -950,7 +1030,7 @@
 
     // 3. Pave shortcuts into collision + height maps, then build matching meshes.
     var shortcuts = prepareShortcuts(ctx, maps, heightData);
-    arenaState = buildArena(ctx, refs.scene, ship, trackMesh, shortcuts);
+    arenaState = buildArena(ctx, refs.scene, ship, trackMesh, shortcuts, refs);
     arenaState.ctx = ctx;
     ctx.components.arena = arenaState;
 

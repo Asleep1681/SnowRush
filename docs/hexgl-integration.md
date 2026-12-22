@@ -99,3 +99,13 @@ HexGL 原生只有 timeattack 三圈实现；本项目不伪造其未实现的 s
 - 无头 Chrome 136（SwiftShader）实测：`components.arena` 初始化正常；物理高度与网格范围一致；四条近道中段碰撞图为 `(255,255,255)`、宽度 24（入口附近随喉管插值）、偏离 80 世界单位即回到非道路；确定性物理夹具中漂移 yaw 约为普通转向的 1.83 倍、有侧滑/侧倾，直线按 Space 无充能，松开后 `driftBoosts=1`、boost≈0.634，无碰撞。
 - 通过真实后端（隔离端口 18080/19443，内存 H2）实测浏览器：注册→扫码配对→单人冲刺→iframe arena 就绪；手机经网关发送 `drift:1` 的输入被 PC 消费，HUD 显示“漂移中 32%”，松开后 `driftBoosts=1`；真实撞墙计数上升沿被主机转成 `race_state{impact:true}` 到手机 WS。独立手机页（模拟 844×390 横屏、方向传感器）实测无 joystick 节点、体感映射到 steer、按下漂移按钮发送 `drift:1`，收到撞击帧调用 `navigator.vibrate` 并在 HUD 计数。
 - 无头截图视觉检查：四条近道的合金桥面/彩色边轨、霜冠/极光山脊坡度、极光帷幕、行星、能量门与升级后的 Feisar Aero Kit 正常，无 JS 异常。真实手机 GPU、实际手机振动马达与完整人工跑圈仍需实体设备验收。
+
+## v4 场景美术升级：Sculta 原创建筑套件（2026-12-22）
+
+v3 的几何/物理逻辑保持不变，`Cityscape.buildScenes()` 现在额外把 `scrapers1/2`（以及原有 `start/startbanner`）通过 refs 交给 `applyHexRushUpgrade`，仅当 `hexrushSculpt.available()` 时隐藏旧天际线并加载原创门架/航标/圣所；无 kit 时自动回退旧环门。
+
+- 模型源与导出：`design/sculta/*.sculta` → Sculta 0.4.7 `eval --strict --scene` → `design/exports/glb/*.glb`；`design/exports/manifest.json` 记录 SHA-256/材质组/三角面。运行时生成物 `client/public/hexgl/sculta/hexrush-models.js` 由 `tools/build-sculpt-kit.mjs` 编译，勿手改。
+- r53 适配：`race.html` 在 `hexrush-arena.js` 前按序加载 `sculta/hexrush-models.js`、`hexrush-sculpt.js`、`hexrush-arch.js`。`hexrush-sculpt.js` 按材质组把 GLB 顶点/法线/索引重建为 `THREE.Geometry`（保留硬边拆分法线），并创建 Phong 装甲/金属材质与 unlit 自发光材质。几何按模型/材质缓存，多实例共享。
+- 编排：`hexrush-arch.js` 在 8 个主线门位放 1 座 `aurora_crown`（第 0 位，按实时高度落地）+ 7 座 `aegis_gate`（半径比缩放、门色 tint），在 4 条近道入口放同模型 0.168 倍针冠，沿环道外侧每 8 个采样点避障成对放置 40 座 `frost_sentinel`，并放置 5 座不同尺度/色相的 `aurora_citadel`。仅装饰，不写入碰撞/高度图。`updateArena` 负责门/针冠/航标/圣所的轻量悬浮呼吸；`arena.gates.length` 仍为 12（含 4 针冠）。
+- 呈现：`tools/build-aurora-texture.py` 从原 Cityscape diffuse 派生 `aurora-diffuse.png`（蓝黑钛/冰蓝 + 香槟金暖镶边），高/低画质均指向新图；`hexrush-arena.js` 的极光帷幕改用程序 alpha 丝幕 + Additive；原本被 r53 以水平面渲染的全息标牌改为 `rotation.x=+π/2` 竖直单面、缩小到 104×29.25 并降低悬浮高度，避免背面倒读。
+- 详细美术参数、重建命令和 v4 验证见 [aurora-v4-sculpt.md](aurora-v4-sculpt.md)。

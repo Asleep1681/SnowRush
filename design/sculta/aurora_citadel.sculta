@@ -1,0 +1,89 @@
+# HexRush // Aurora Vertigo — AURORA CITADEL
+# Floating lotus-reactor sanctuary used as a skyline landmark.
+# Natural Sculta frame here (Z up); glTF export converts to Y up.
+
+# ── levitation keel and gravity halo ────────────────────────────────────────
+keel = revolve([(0, -118), (4.5, -108), (12, -82), (27, -54), (45, -34), (60, -22), (56, -11), (46, -9), (0, -9)], segs=8)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+
+grav_ring = torus(72, 2.5, segs=48, rings=8, at=(0, 0, -27))
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+
+grav_glow = torus(72.2, 0.72, segs=48, rings=6, at=(0, 0, -30.2))
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+
+# ── lower ring deck and shaft collars ────────────────────────────────────────
+main_deck = pipe(74, 55, 12, segs=16, at=(0, 0, 9))
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+
+deck_rim_top = torus(74.0, 1.35, segs=48, rings=6, at=(0, 0, 15.0))
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+
+deck_light = torus(74.15, 0.86, segs=56, rings=6, at=(0, 0, 9.8))
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+
+deck_under = torus(61, 1.9, segs=44, rings=6, at=(0, 0, 0.5))
+  | mat("hr.gold", color=(0.82, 0.61, 0.31), metallic=0.88, roughness=0.25)
+
+deck_hangers = [revolve([(0, 0), (4.6, 6), (4.2, 17), (0, 30)], segs=6) | rot(180, 0, 0) | move(67.5, 0, -1.0) | pattern_radial(8, r=0, axis=z)]
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+
+# ── central spindle ───────────────────────────────────────────────────────────
+shaft = revolve([(0, 1), (38, 1), (41, 12), (34, 25), (31, 54), (28, 86), (25, 114), (22, 138), (19, 168), (16, 198), (11.5, 226), (8, 246), (0, 246)], segs=8)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+
+mid_deck = pipe(45, 30, 8, segs=16, at=(0, 0, 112))
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+
+mid_deck_trim = torus(45.1, 1.0, segs=40, rings=6, at=(0, 0, 116.2))
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+
+upper_crown_deck = pipe(31, 18, 7, segs=16, at=(0, 0, 184))
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+
+upper_deck_trim = torus(31.1, 1.15, segs=36, rings=6, at=(0, 0, 187.6))
+  | mat("hr.gold", color=(0.82, 0.61, 0.31), metallic=0.88, roughness=0.25)
+
+collars = union([
+    torus(42.0, 2.6, segs=40, rings=8, at=(0, 0, 23)),
+    torus(32.0, 2.0, segs=36, rings=6, at=(0, 0, 59)),
+    torus(29.2, 1.8, segs=36, rings=6, at=(0, 0, 87)),
+    torus(23.8, 1.7, segs=36, rings=6, at=(0, 0, 146)),
+    torus(19.6, 1.4, segs=36, rings=6, at=(0, 0, 198))
+  ])
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+
+energy_bands = union([
+    torus(30.4, 1.05, segs=40, rings=6, at=(0, 0, 69)),
+    torus(26.6, 0.95, segs=40, rings=6, at=(0, 0, 103)),
+    torus(20.4, 0.8, segs=36, rings=6, at=(0, 0, 158)),
+    torus(14.2, 0.68, segs=32, rings=6, at=(0, 0, 214))
+  ])
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+
+# ── inner crystal reactor (unlit accent, tinted per landmark at runtime) ─────
+reactor = revolve([(0, 202), (4, 214), (9.5, 240), (11.5, 265), (9.0, 291), (5.0, 322), (0, 356)], segs=6)
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+
+# ── crown of crystal petals ──────────────────────────────────────────────────
+_outer_leaf = revolve([(0, 0), (6.0, 12), (9.0, 38), (8.0, 68), (4.5, 102), (0, 142)], segs=4) | rot(0, 28, 0) | move(25, 0, 153)
+outer_petals = _outer_leaf | pattern_radial(4, r=0, axis=z)
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+
+_inner_leaf = revolve([(0, 0), (5.0, 10), (7.2, 34), (6.0, 64), (3.2, 96), (0, 126)], segs=4) | rot(0, 18, 0) | move(22, 0, 139)
+inner_petals = _inner_leaf | pattern_radial(4, r=0, axis=z) | rot(0, 0, 45)
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+
+# Gold spines inlaid along the outer leaf roots.
+_leaf_root = revolve([(0, 0), (2.5, 8), (3.2, 26), (0, 48)], segs=4) | rot(0, 28, 0) | move(58, 0, 207.5)
+petal_roots = _leaf_root | pattern_radial(4, r=0, axis=z)
+  | mat("hr.gold", color=(0.82, 0.61, 0.31), metallic=0.88, roughness=0.25)
+
+# ── ornamental orbital halo around the lotus ─────────────────────────────────
+orbit_halo = torus(95, 1.65, segs=56, rings=8, at=(0, 0, 250))
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+
+# Eight tiny levitating shards complete the orbital necklace.
+_orbit_shard = icosphere(3.1, subdiv=1, at=(95, 0, 250))
+orbit_shards = _orbit_shard | pattern_radial(8, r=0, axis=z)
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))

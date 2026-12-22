@@ -1,0 +1,66 @@
+# HexRush // Aurora Vertigo — AEGIS HALO
+# Armoured checkpoint portal / short-cut needle crown.
+# Authored in XY elevation facing +Z, then stood upright for glTF export.
+# Nominal ring radius 100; game scales the assembly to each gate's radius.
+
+# ── structural hoops ─────────────────────────────────────────────────────────
+hoop = torus(105, 4.4, segs=64, rings=10)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+hoop_gasket = torus(110.0, 0.95, segs=64, rings=6)
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+
+inner_rim = torus(100.35, 1.95, segs=64, rings=8)
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+
+# The unlit emissive seal is tinted per checkpoint at runtime.
+pulse_seal = torus(100.1, 0.68, segs=64, rings=6, at=(0, 0, 1.55))
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# ── four cardinal crown crests ───────────────────────────────────────────────
+_crest_outline = [(-34, 88), (-30, 108), (-18, 118), (0, 150), (18, 118), (30, 108), (34, 88), (24, 96), (12, 104), (0, 88), (-12, 104), (-24, 96)]
+_crest = extrude2d(_crest_outline, -6.5, 8.5)
+crest_armor = _crest | pattern_radial(4, r=0, axis=z)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+# Ceramic shoulder blades layered on each crown crest (two per crest).
+_shoulder_r = extrude2d([(11, 108), (27, 107), (30, 98), (22, 100), (13, 101)], 7.8, 10.8)
+_shoulder_l = extrude2d([(-11, 108), (-27, 107), (-30, 98), (-22, 100), (-13, 101)], 7.8, 10.8)
+crest_shoulders = [_shoulder_r, _shoulder_l] | pattern_radial(4, r=0, axis=z)
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+
+_crest_core = extrude2d([(0, 143), (7.2, 120), (0, 104), (-7.2, 120)], 8.0, 11.2)
+crest_cores = _crest_core | pattern_radial(4, r=0, axis=z)
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# Tiny amber state lights at the two shoulders of every crest.
+_LED = icosphere(1.45, subdiv=1, at=(0, 0, 0))
+crest_status_r = _LED | move(25.5, 101.3, 11.0) | pattern_radial(4, r=0, axis=z)
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+crest_status_l = _LED | move(-25.5, 101.3, 11.0) | pattern_radial(4, r=0, axis=z)
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+
+# ── four diagonal crystal vanes ──────────────────────────────────────────────
+_saddle = extrude2d([(-18, 100), (-11, 112), (0, 119), (11, 112), (18, 100), (11, 91), (0, 95), (-11, 91)], -6.0, 4.0)
+saddles = _saddle | rot(0, 0, 45) | pattern_radial(4, r=0, axis=z)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+_shard = extrude2d([(0, 140), (6.8, 114), (0, 96), (-6.8, 114)], -4.0, 6.2)
+vanes = _shard | rot(0, 0, 45) | pattern_radial(4, r=0, axis=z)
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+
+_shard_core = extrude2d([(0, 130), (3.3, 114), (0, 104), (-3.3, 114)], 5.9, 8.2)
+vane_cores = _shard_core | rot(0, 0, 45) | pattern_radial(4, r=0, axis=z)
+  | mat("hr.glow_ice", color=(0.78, 0.95, 1.0), emissive=(0.74, 0.93, 1.0))
+  | rot(90, 0, 0)

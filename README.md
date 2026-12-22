@@ -2,6 +2,8 @@
 
 基于开源项目的 **PC × 手机双端反重力竞速游戏**（课程演示项目）。原项目中的滑雪速降玩法已整体替换为 [opensourcegames](https://github.com/Trilarion/opensourcegames) 目录收录的竞速游戏 **HexGL**；v3 在 Cityscape 上叠加原创 **Aurora Vertigo 极光回旋** 升级层：更高的山脊与更深低槽、四条窄到 13→24 世界单位的高难近道、可充能 mini-boost 的漂移物理、Feisar Aero Kit、极光/行星/能量门场景，以及手机陀螺仪专属方向操控 + 漂移按钮 + 撞击振动反馈。
 
+v4 **霜锻极光 · 原创建筑场景** 在不动玩法/物理/协议的前提下完成美术重构：用开源建模软件 [Sculta](https://github.com/wrong-nebula/sculta) v0.4.7 从零建模 **Aurora Crown 极光之冠主门、Aegis Halo 神盾检查点、Frost Sentinel 霜卫悬浮航标、Aurora Citadel 莲冠反应堆圣所**四套原创硬表面模型，共 25,852 个三角面；替换旧方盒天际线与低清 START 牌，重绘冷青钛/香槟金霜锻导轨，升级极光丝幕并修复近道全息牌朝向。全部离线产出、运行时零外链。详见 [v4 场景美术说明](docs/aurora-v4-sculpt.md)。
+
 - 仓库内部包名、目录名与数据库表沿用了课程原有的 `SnowRush / snowrush` 标识，游戏显示名为 **HexRush 极速光轨**。
 - 游戏内核来源条目：[opensourcegames/entries/hexgl.md](https://github.com/Trilarion/opensourcegames/blob/master/entries/hexgl.md)，上游：[BKcore/HexGL](https://github.com/BKcore/HexGL)。
 - 许可与改造范围见 [docs/third-party-notices.md](docs/third-party-notices.md) 与 [docs/hexgl-integration.md](docs/hexgl-integration.md)。
@@ -10,20 +12,23 @@
 
 | 目录 | 角色 | 技术栈 |
 |---|---|---|
-| `client/` | PC 竞速端：账号、赛制大厅、配对、HUD、结算；通过内嵌 iframe 运行 HexGL | Vite、原生 JS/CSS、vendored HexGL（Three.js r53 / WebGL） |
+| `client/` | PC 竞速端：账号、赛制大厅、配对、HUD、结算；通过内嵌 iframe 运行 HexGL；v4 加载自包含 Sculta 场景套件 | Vite、原生 JS/CSS、vendored HexGL（Three.js r53 / WebGL） |
 | `backend/` | Spring Boot REST + Netty WebSocket 网关 + H2/MySQL + 管理端；托管 `game/` 与 `controller/` 静态产物 | Java 17、Spring Boot 3.5、Netty、JdbcTemplate、Thymeleaf |
 | `controller/` | 手机竞速手柄（手机浏览器即用）：**只有陀螺仪体感转向，无虚拟摇杆**；推进/刹车/漂移大按钮、实时遥测、撞击振动，断线重连，Wake Lock | 零依赖 HTML/CSS/JS、WebSocket，协议 v3 |
-| `tools/sync-static.mjs` | 将 PC 构建与手柄源文件同步进后端静态目录 | Node.js |
+| `design/sculta/`、`design/exports/` | v4 原创参数化建模源、GLB、Sculta 原生预览、SHA-256 清单 | Sculta-Pipe 0.4.7（离线工具，不随项目分发） |
+| `tools/` | 构建产物同步、GLB→r53 模型套件编译、霜锻导轨 diffuse 派生 | Node.js / Python + Pillow、numpy |
 
-### 界面预览（v3 无头浏览器实测截图）
+### 界面预览（v4 无头 Chrome 实测截图）
 
-| 手机陀螺仪手柄（无摇杆） | 极光针道 · 窄口贴图桥 |
+| Aurora Crown 极光之冠 · 中央圣所与全环道 | Aurora Nexus 莲冠反应堆 · 实机自由机位 |
 |---|---|
-| ![手机手柄](docs/screenshots/mobile-gyro-drift-hud.jpg) | ![极光针道](docs/screenshots/aurora-needle-bridge.jpg) |
+| ![Aurora Crown](docs/screenshots/v4-aurora-crown.jpg) | ![Aurora Nexus](docs/screenshots/v4-aurora-nexus.jpg) |
 
-| 极光山脊与能量门 | 泰坦深谷 · 橙色高架桥 |
+| Aegis Halo 神盾检查点 · 琥珀强调色 | 发车实机画面 · 原生 HUD |
 |---|---|
-| ![极光山脊](docs/screenshots/aurora-ridge-frost-crown.jpg) | ![泰坦深谷](docs/screenshots/titan-trench-sky.jpg) |
+| ![Aegis Halo](docs/screenshots/v4-aegis-halo.jpg) | ![v4 发车 HUD](docs/screenshots/v4-race-ready-hud.jpg) |
+
+更多截图（霜卫航标、近道全息牌、极光针道入口）与模型细节见 [docs/aurora-v4-sculpt.md](docs/aurora-v4-sculpt.md)。v3 的手柄/近道历史截图仍保留在 `docs/screenshots/`。
 
 完整说明：手机端只使用陀螺仪/方向传感器控制方向，不提供虚拟摇杆；推进、刹车、漂移为屏幕大按钮，撞击反馈由真实 PC 碰撞遥测驱动。
 
@@ -114,7 +119,18 @@ node ../tools/sync-static.mjs
 
 漂移只有在按住且正在转向、速度 > 0.8 时生效：转向角速度显著增大，尾部向外侧滑，少量掉速并积累充能；满充能或有效充能后松开/打直方向可释放短促加速。直线按住 Space 或漂移按钮不会蓄力也不会加速。撞墙立即取消充能且不给奖励。手机关闭/断线后 PC 键盘仍可继续；手机为全中立输入时不会锁住键盘。HexGL 的氮气带为赛道自动触发，无独立按键。
 
-## 赛道与车辆升级（v3）
+## v4 场景美术升级：霜锻极光 · Sculta 原创建筑
+
+- **风格**：从「暗色工业 Cityscape + 后期霓虹」转为统一的冰晶钛合金赛道圣殿——蓝黑曜石承力件、冷蓝拉丝钛甲、冰瓷高光刃、香槟金遥测饰线、琥珀/冰白点光；暖色雪晨天空与冷色建筑形成对照。
+- **Aurora Crown 极光之冠**：1 座 340×238 世界单位的悬浮起点/终点主门（第 0 门位）。双后掠悬浮塔柱、涡轮线圈、陶瓷前缘、青色能量流线、矢量 `AURORA VERTIGO / HEXRUSH GRAND PRIX` 立体字、琥珀日核光环。隐藏旧低清 START 牌。
+- **Aegis Halo 神盾光环**：同一原创模型参数化复用 7 个检查点（按半径 92–104 缩放、取门色作主发光）+ 4 个近道入口针冠（0.168 倍、取近道色）；12 瓣几何环、四尖冠、四对角晶片、琥珀状态灯，随悬浮轻微呼吸。
+- **Frost Sentinel 霜卫航标**：20 对 / 40 座三叉冰晶悬浮灯柱沿环道外侧分布（避开检查点门和近道口），约 117 高，翼展约 54；三种强调色成对悬浮，冷暖光点像机场跑道灯引导赛车线。
+- **Aurora Citadel 极光圣所**：5 座不同尺度/强调色的莲冠反应堆悬浮地标（中央 Nexus 2.05 倍、Vesper 紫晶 1.42 倍、Helion 天青 1.54 倍、Solaris 琥珀 1.78 倍、Borealis 薄荷 1.34 倍）；晶瓣、金叶根、反应堆光柱、轨道环和碎片构成远景轮廓。位置按道路净空与行驶方向可见性选定，不参与碰撞。
+- **霜锻导轨**：新 `aurora-diffuse.png` 由原 Cityscape diffuse 确定性派生（保留所有机械蚀刻纹理，冷钢蓝渐变 + 原暖金镶边转香槟金），高/低画质路径共用；原贴图保留不覆盖。
+- **天空与导视**：四条极光帷幕改为程序 alpha 丝幕 + Additive，下亮上淡且两端羽化；修复旧版 r53 水平近道牌从下方倒读的问题，现为竖直、单面、可读的悬浮 `POLAR RIFT` 等全息标牌。
+- **工程**：Sculta `.sculta` 源 → 严格流形检查 GLB → Node 工具提取 Y-up 顶点/法线/索引并按材质合并 → r53 网格/Phong 与自发光材质。无 glTF loader 依赖、无运行时网络请求；kit 不存在时自动回退 v3。**不修改** `elevationDelta`、近道碰撞图、ShipControls、成绩网关。完整参数、复现命令、测试记录见 [v4 场景美术说明](docs/aurora-v4-sculpt.md)。
+
+## 赛道与车辆升级（v3 玩法基线）
 
 - **Aurora Vertigo 极光回旋**：运行时升级层 `client/public/hexgl/hexrush-arena.js` + 数据 `.../data/aurora-vertigo.js`；原 Cityscape 几何与 PNG 保留，应用启动时同步重塑渲染网格与 24-bit 高度图。
 - **高低差与坡度**：新增 `FROST CROWN 霜冠天脊`（顶部直线 +230）、`AURORA RIDGE 极光山脊`（中部高地 +220，把原峰推到约 1040）、`NEON TROUGH 霓虹低槽`（东北 -65）、`TITAN CREST 泰坦高台`（西南 +55）。沿路物理高度范围约由 40–868 扩展到 4–1065，相对落差提升约 28%；高台上桥面变窄、坡度明显。
@@ -154,12 +170,14 @@ node ../tools/sync-static.mjs
 
 ```bash
 cd backend    && mvn test                         # 30 个 Java 测试：鉴权/管理端/竞速排行榜/遥测校验/网关（含 drift 转发、race_state 白名单/伪造拒绝）/重连/二维码 URL
-cd client     && npm test                         # 8 个测试：成绩载荷纯逻辑 + PC 空格漂移/失焦/手机 drift 归一化
+cd client     && npm test                         # 13 个测试：成绩载荷/输入 8 项 + v4 Sculta 套件完整性/尺寸/溯源/集成顺序 5 项
 cd client     && npm run build                    # Vite 生产构建
 cd controller && npm test                         # 54 个手柄核心、协议 v3、触觉波形/去重、重连与 mock 网关测试
 ```
 
-已在 Chrome 136（软件 WebGL）上实测：真实 Spring Boot（隔离测试端口 18080/19443、内存 H2）注册 → 配对二维码 → 真实 Netty 网关 → PC 冲刺赛加载升级后的 iframe（`components.arena`、4 条近道就绪）→ PC 按 Space+D 漂移 HUD 显示充能 → 手机 WS 经真实网关发 `steer/throttle/drift`，PC 帧内 `drifting=true`、HUD 显示 32%，松开后 `stats.driftBoosts=1` → 撞墙计数上升沿由主机转成 `race_state.impact=true` 下发到手机连接。独立手机页在模拟 844×390 横屏和方向传感器事件下：无 joystick DOM、陀螺仪映射 steer≈0.87、按漂移大按钮输入变 `drift:1`、松开归0、撞击帧调用振动模式 `[81,36,117]`、HUD 撞击计数与遥测更新。无头截图核对四条近道、山脊坡度、极光/行星/能量门与 Aero Kit。既有后端 30 / 手柄 54 / 客户端 8 个自动测试全部通过。
+已在 Chrome 136（软件 WebGL）上实测：真实 Spring Boot（隔离测试端口 18080/19443、内存 H2）注册 → 配对二维码 → 真实 Netty 网关 → PC 冲刺赛加载升级后的 iframe（`components.arena`、4 条近道就绪）→ PC 按 Space+D 漂移 HUD 显示充能 → 手机 WS 经真实网关发 `steer/throttle/drift`，PC 帧内 `drifting=true`、HUD 显示 32%，松开后 `stats.driftBoosts=1` → 撞墙计数上升沿由主机转成 `race_state.impact=true` 下发到手机连接。独立手机页在模拟 844×390 横屏和方向传感器事件下：无 joystick DOM、陀螺仪映射 steer≈0.87、按漂移大按钮输入变 `drift:1`、松开归0、撞击帧调用振动模式 `[81,36,117]`、HUD 撞击计数与遥测更新。无头截图核对四条近道、山脊坡度、极光/行星/能量门与 Aero Kit。既有后端 30 / 手柄 54 个自动测试通过。
+
+**v4 追加验证**：客户端自动测试 13/13；Chrome 136 无头实测 `quality=2` 发车、HUD、真实加速到 292 km/h 与撞墙遥测仍运行，`arena.arch.stats={gates:12,sentinels:40,citadels:5,models:4}`、无 JS 异常；`quality=1` 低画质加载 512² 新贴图并正常渲染；v3 确定性物理/近道/高度场夹具回归不变。4 个 GLB 均 Sculta `WT=ok NM=0 B=0`，共 25,852 三角面，SHA-256 与运行库清单由自动测试核对。详见 [v4 验证记录](docs/aurora-v4-sculpt.md#5-工程边界与验证)。
 
 自动化测试未实现整圈 AI 驾驶：四条近道通过中心线像素/高度/宽度探针与确定性物理夹具验证，未让机器人完整跑完三圈；极窄近道的实际通过率、充能节奏、手工平衡仍需带真实 GPU 的桌面浏览器与真机人工验收。手机端使用模拟传感器事件与页面内指针事件验证，不是实际陀螺仪硬件/真实振动马达测试；微信/系统浏览器若对局域网 HTTP 或体感 API 有限制，需真机确认。iOS Safari 不支持 Web Vibration API，只会有视觉/遥测反馈。课程演示采用「客户端上报 + 服务端合理性校验」，不等同于强反作弊。
 
@@ -171,7 +189,8 @@ SnowRush/
 ├── controller/             手机竞速手柄（静态源码、mock 网关、Node 测试）
 ├── backend/                Java 后端（REST/Netty/管理端/H2 数据/静态构建拷贝）
 ├── docs/                   API、手柄协议、HexGL 集成与第三方许可
-├── tools/sync-static.mjs   构建产物同步脚本
+├── design/                 v4 Sculta 建模源、GLB 导出、原生预览与溯源清单
+├── tools/                  sync-static.mjs、build-sculpt-kit.mjs、build-aurora-texture.py
 └── README.md
 ```
 
@@ -182,3 +201,4 @@ SnowRush/
 - HexGL 为老旧 Three.js r53 引擎，必须支持 WebGL；默认 `quality=2`（全尺寸纹理、关闭高开销泛光/阴影），低配机器可用 `?quality=0/1`。仅保证现代桌面 Chromium 浏览器。
 - 旧版滑雪 `game_record` 表不会删除，但已不再读取或写入；新成绩在 `race_record` 表。首次启动会创建新表。
 - HexGL 部分文件/资源为非商业许可，本项目仅用于课程演示，不用于商业发布。
+- v4 Sculta 建筑、航标与圣所为原创装饰模型，不改变碰撞/高度图；纯软件 WebGL 截图不等于真实 GPU 帧率，低端集显上的 v4 场景帧率与实机手机手感仍建议实体设备复核。

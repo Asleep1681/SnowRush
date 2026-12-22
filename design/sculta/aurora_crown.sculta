@@ -1,0 +1,109 @@
+# HexRush // Aurora Vertigo — AURORA CROWN
+# Hero start / finish monument. Authored in XY elevation facing +Z.
+# Twin swept pylons, suspended visor beam, raised lettering, halo sun jewel.
+
+# ── twin levitating pylons ───────────────────────────────────────────────────
+_pylon_outline = [(64, -6), (82, 20), (88, 45), (96, 78), (108, 112), (124, 135), (146, 165), (170, 194), (148, 156), (136, 112), (124, 58), (118, 16), (102, -6)]
+_pylon = extrude2d(_pylon_outline, -11.0, 11.0) | bevel(all, 1.6, segs=1)
+pylons = _pylon | mirror(x)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+# Brushed-titanium mid armour, layered onto the front of each pylon.
+_mid_armor = extrude2d([(90, 20), (99, 23), (113, 58), (124, 95), (130, 119), (121, 128), (110, 108), (99, 78), (91, 48), (85, 22)], 10.2, 13.0)
+mid_armor = _mid_armor | mirror(x)
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+
+# Pale ceramic leading-edge blade sweeping out to the horn.
+_leading_edge = extrude2d([(117, 52), (126, 55), (138, 110), (149, 154), (170, 194), (160, 177), (145, 148), (131, 108), (121, 62)], 9.2, 13.4)
+leading_edges = _leading_edge | mirror(x)
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+
+# Cyan energy swoosh nestled along the inner leading edge.
+_energy_swoosh = extrude2d([(82, 22), (89, 52), (98, 82), (111, 108), (130, 132), (148, 158), (135, 148), (119, 126), (101, 103), (89, 81), (83, 53), (78, 25)], 10.6, 14.2)
+energy_swooshes = _energy_swoosh | mirror(x)
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# Gold telemetry ticks beside the lower titanium armour.
+_tick = box(3.2, 10.0, 1.35, at=(103.4, 31.2, 13.2), rot=(0, 0, -17))
+_tick2 = box(2.4, 7.4, 1.35, at=(108.9, 43.4, 13.2), rot=(0, 0, -20))
+pylon_ticks = [_tick, _tick2] | mirror(x)
+  | mat("hr.gold", color=(0.82, 0.61, 0.31), metallic=0.88, roughness=0.25)
+  | rot(90, 0, 0)
+
+# Hover-turbine cowlings at the pylon feet (one each side).
+levy_r_outer = torus(13.2, 2.25, segs=36, rings=8, at=(111.5, 4.5, 13.0))
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+levy_l_outer = torus(13.2, 2.25, segs=36, rings=8, at=(-111.5, 4.5, 13.0))
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+levy_r_coil = torus(7.1, 1.05, segs=28, rings=6, at=(111.5, 4.5, 15.15))
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+levy_l_coil = torus(7.1, 1.05, segs=28, rings=6, at=(-111.5, 4.5, 15.15))
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+levy_r_hub = icosphere(4.3, subdiv=1, at=(111.5, 4.5, 14.8))
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+levy_l_hub = icosphere(4.3, subdiv=1, at=(-111.5, 4.5, 14.8))
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+levy_r_pin = icosphere(1.75, subdiv=1, at=(111.5, 4.5, 16.8))
+  | mat("hr.glow_ice", color=(0.78, 0.95, 1.0), emissive=(0.74, 0.93, 1.0))
+  | rot(90, 0, 0)
+levy_l_pin = icosphere(1.75, subdiv=1, at=(-111.5, 4.5, 16.8))
+  | mat("hr.glow_ice", color=(0.78, 0.95, 1.0), emissive=(0.74, 0.93, 1.0))
+  | rot(90, 0, 0)
+
+# ── suspended visor beam ─────────────────────────────────────────────────────
+_visor_outline = [(-154, 184), (-126, 190), (-72, 194), (0, 201), (72, 194), (126, 190), (154, 184), (146, 170), (110, 166), (74, 157), (30, 148), (0, 132), (-30, 148), (-74, 157), (-110, 166), (-146, 170)]
+visor = extrude2d(_visor_outline, -9.0, 9.0)
+  | mat("hr.obsidian", color=(0.035, 0.075, 0.135), metallic=0.86, roughness=0.28)
+  | rot(90, 0, 0)
+
+# Ceramic chevron piping traces the lower edge of the beam.
+_chin_outline = [(-128, 170.5), (-110, 166.5), (-74, 157.5), (-30, 148.5), (0, 133.5), (30, 148.5), (74, 157.5), (110, 166.5), (128, 170.5), (109, 163.5), (72, 154.7), (28, 145.5), (0, 130.0), (-28, 145.5), (-72, 154.7), (-109, 163.5)]
+chin_piping = extrude2d(_chin_outline, 8.0, 12.0)
+  | mat("hr.ceramic", color=(0.60, 0.83, 0.95), metallic=0.42, roughness=0.22)
+  | rot(90, 0, 0)
+
+# Small wing armour blades with amber slits on the outboard ends.
+_wing_plate = extrude2d([(119, 180.5), (145, 176.5), (149.5, 181.0), (125, 186.5)], 8.6, 12.3)
+wing_plates = _wing_plate | mirror(x)
+  | mat("hr.titanium", color=(0.17, 0.36, 0.49), metallic=0.78, roughness=0.30)
+  | rot(90, 0, 0)
+_wing_slit = extrude2d([(123, 178.7), (142, 175.5), (143.6, 177.7), (125.4, 181.3)], 12.0, 14.0)
+wing_slits = _wing_slit | mirror(x)
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+
+# Raised vector typography on the frontal visor face.
+title = text3d("AURORA VERTIGO", height=19, depth=3.2) | move(0, 176, 9.3)
+  | mat("hr.glow_ice", color=(0.78, 0.95, 1.0), emissive=(0.74, 0.93, 1.0))
+  | rot(90, 0, 0)
+
+tagline = text3d("HEXRUSH GRAND PRIX", height=6.2, depth=1.8) | move(0, 155.3, 9.4)
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)
+
+# Central reactor diamond under the legend.
+_reactor_diamond = extrude2d([(0, 148.5), (7.0, 140.5), (0, 132.2), (-7.0, 140.5)], 9.0, 12.6)
+reactor_diamond = _reactor_diamond
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+
+# ── crown rose-window emblem above the lettering ─────────────────────────────
+crown_halo = torus(16.5, 1.45, segs=44, rings=8, at=(0, 205.5, 10.6))
+  | mat("hr.glow", color=(0.12, 0.9, 1.0), emissive=(0.10, 0.82, 0.95))
+  | rot(90, 0, 0)
+crown_halo_outer = torus(21.0, 0.42, segs=48, rings=6, at=(0, 205.5, 9.8))
+  | mat("hr.glow_ice", color=(0.78, 0.95, 1.0), emissive=(0.74, 0.93, 1.0))
+  | rot(90, 0, 0)
+crown_sun = icosphere(5.6, subdiv=2, at=(0, 205.5, 12.4))
+  | mat("hr.glow_amber", color=(1.0, 0.60, 0.24), emissive=(1.0, 0.48, 0.14))
+  | rot(90, 0, 0)

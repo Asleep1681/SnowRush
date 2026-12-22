@@ -54,7 +54,8 @@ bkcore.hexgl.tracks.Cityscape = {
 					'ship.feisar.diffuse'				: "textures/ships/feisar/diffuse.jpg",
 					'booster.diffuse'					: "textures/ships/feisar/booster/booster.png",
 					'booster.sprite'					: "textures/ships/feisar/booster/boostersprite.jpg",
-					'track.cityscape.diffuse'			: "textures/tracks/cityscape/diffuse.jpg",
+					// v4 HexRush frost-forged recolor (derived from upstream diffuse.jpg by tools/build-aurora-texture.py)
+					'track.cityscape.diffuse'			: "textures/tracks/cityscape/aurora-diffuse.png",
 					'track.cityscape.scrapers1.diffuse'	: "textures/tracks/cityscape/scrapers1/diffuse.jpg",
 					'track.cityscape.scrapers2.diffuse'	: "textures/tracks/cityscape/scrapers2/diffuse.jpg",
 					'track.cityscape.start.diffuse'		: "textures/tracks/cityscape/start/diffuse.jpg",
@@ -128,7 +129,8 @@ bkcore.hexgl.tracks.Cityscape = {
 					'ship.feisar.normal'				: "textures.full/ships/feisar/normal.jpg",
 					'booster.diffuse'					: "textures.full/ships/feisar/booster/booster.png",
 					'booster.sprite'					: "textures.full/ships/feisar/booster/boostersprite.jpg",
-					'track.cityscape.diffuse'			: "textures.full/tracks/cityscape/diffuse.jpg",
+					// v4 HexRush frost-forged recolor (derived from upstream diffuse.jpg by tools/build-aurora-texture.py)
+					'track.cityscape.diffuse'			: "textures.full/tracks/cityscape/aurora-diffuse.png",
 					'track.cityscape.specular'			: "textures.full/tracks/cityscape/specular.jpg",
 					'track.cityscape.normal'			: "textures.full/tracks/cityscape/normal.jpg",
 					'track.cityscape.scrapers1.diffuse'	: "textures.full/tracks/cityscape/scrapers1/diffuse.jpg",
@@ -471,7 +473,10 @@ bkcore.hexgl.tracks.Cityscape = {
 		if(typeof bkcore.hexgl.applyHexRushUpgrade === 'function')
 			arenaUpdate = bkcore.hexgl.applyHexRushUpgrade(ctx, {
 				scene: scene, ship: ship, track: track, start: start,
-				startbanner: startbanner, quality: quality
+				startbanner: startbanner, quality: quality,
+				// Handed to the optional v4 Sculta architecture layer. If its
+				// kit is unavailable these remain visible as the stock fallback.
+				scrapers1: scrapers1, scrapers2: scrapers2
 			});
 
 		// CAMERA

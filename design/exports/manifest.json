@@ -1,0 +1,149 @@
+{
+  "tool": "Sculta 0.4.7 (sculta-3d npm, WASM CLI)",
+  "note": "Generated from the .glb exports in this directory. Do not edit hexrush-models.js by hand.",
+  "models": {
+    "aegis_gate": {
+      "source": "design/exports/glb/aegis_gate.glb",
+      "glbBytes": 201844,
+      "glbSha256": "99bc8550e6cb135c9416293f0995155f87e4bc33544078c33078ae3f38d84ea8",
+      "vertices": 6688,
+      "triangles": 5040,
+      "materials": {
+        "hr.ceramic": 944,
+        "hr.glow": 816,
+        "hr.glow_amber": 640,
+        "hr.glow_ice": 48,
+        "hr.obsidian": 1568,
+        "hr.titanium": 1024
+      },
+      "nodes": [
+        "crest_armor",
+        "crest_cores",
+        "crest_shoulders",
+        "crest_status_l",
+        "crest_status_r",
+        "hoop",
+        "hoop_gasket",
+        "inner_rim",
+        "pulse_seal",
+        "saddles",
+        "vane_cores",
+        "vanes"
+      ]
+    },
+    "aurora_citadel": {
+      "source": "design/exports/glb/aurora_citadel.glb",
+      "glbBytes": 386044,
+      "glbSha256": "0e75c1879e3f2d8f1c07cae6976e9cd32208595a3802af16aec5cce94b3ab79f",
+      "vertices": 12595,
+      "triangles": 10956,
+      "materials": {
+        "hr.ceramic": 4640,
+        "hr.glow": 3084,
+        "hr.glow_amber": 640,
+        "hr.gold": 1024,
+        "hr.obsidian": 288,
+        "hr.titanium": 1280
+      },
+      "nodes": [
+        "collars",
+        "deck_hangers",
+        "deck_light",
+        "deck_rim_top",
+        "deck_under",
+        "energy_bands",
+        "grav_glow",
+        "grav_ring",
+        "inner_petals",
+        "keel",
+        "main_deck",
+        "mid_deck",
+        "mid_deck_trim",
+        "orbit_halo",
+        "orbit_shards",
+        "outer_petals",
+        "petal_roots",
+        "reactor",
+        "shaft",
+        "upper_crown_deck",
+        "upper_deck_trim"
+      ]
+    },
+    "aurora_crown": {
+      "source": "design/exports/glb/aurora_crown.glb",
+      "glbBytes": 338552,
+      "glbSha256": "e04de404b1acd2c9d7569479712bc762d4bea68db8dc1998258560d221262e68",
+      "vertices": 12944,
+      "triangles": 8352,
+      "materials": {
+        "hr.ceramic": 124,
+        "hr.glow": 804,
+        "hr.glow_amber": 3176,
+        "hr.glow_ice": 2428,
+        "hr.gold": 48,
+        "hr.obsidian": 524,
+        "hr.titanium": 1248
+      },
+      "nodes": [
+        "chin_piping",
+        "crown_halo",
+        "crown_halo_outer",
+        "crown_sun",
+        "energy_swooshes",
+        "leading_edges",
+        "levy_l_coil",
+        "levy_l_hub",
+        "levy_l_outer",
+        "levy_l_pin",
+        "levy_r_coil",
+        "levy_r_hub",
+        "levy_r_outer",
+        "levy_r_pin",
+        "mid_armor",
+        "pylon_ticks",
+        "pylons",
+        "reactor_diamond",
+        "tagline",
+        "title",
+        "visor",
+        "wing_plates",
+        "wing_slits"
+      ]
+    },
+    "frost_sentinel": {
+      "source": "design/exports/glb/frost_sentinel.glb",
+      "glbBytes": 53928,
+      "glbSha256": "bb1eaff5d0c2c71ab492cca215c18e9f68fde6ba08524cf471a0ca42d0150d27",
+      "vertices": 1968,
+      "triangles": 1504,
+      "materials": {
+        "hr.ceramic": 588,
+        "hr.glow": 540,
+        "hr.glow_amber": 160,
+        "hr.glow_ice": 12,
+        "hr.gold": 24,
+        "hr.obsidian": 124,
+        "hr.titanium": 56
+      },
+      "nodes": [
+        "blade",
+        "cradle_l",
+        "cradle_r",
+        "feathers",
+        "halo",
+        "jewel_l",
+        "jewel_r",
+        "keel",
+        "keel_belly",
+        "rib_a",
+        "rib_b",
+        "rib_c",
+        "spine",
+        "spine_core",
+        "thruster_core",
+        "tip",
+        "wings"
+      ]
+    }
+  }
+}

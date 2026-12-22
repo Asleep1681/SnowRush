@@ -16,9 +16,22 @@
 
 `libs/Three.dev.js`、`libs/postprocessing/*`、`libs/ShaderExtras.js` 等来自 HexGL 上游仓库（Three.js MIT，postprocessing 原作者 mrdoob/alteredqualia 等，具体头声明保留）。本项目运行 PC 游戏只使用随 HexGL vendor 的 Three.js r53，不再依赖独立 npm `three`。
 
+## Sculta（v4 离线建模工具，不随项目分发）
+
+- 上游：<https://github.com/wrong-nebula/sculta>，release `v0.4.7`（2026-12-14），许可证 GPL-3.0。
+- 使用方式：仅在开发机上通过 npm 包 `sculta-3d@0.4.7` 的 WASM CLI 运行 `eval --strict --scene` 建模、导出 GLB 与 PNG 预览。Sculta 的源码、WASM、二进制均未复制进仓库或运行时；游戏运行不依赖 Sculta。
+- 原创输入为 `design/sculta/aurora_crown.sculta`、`aegis_gate.sculta`、`frost_sentinel.sculta`、`aurora_citadel.sculta`；`design/exports/glb/` 是对应几何输出，`tools/build-sculpt-kit.mjs` 将其转换为本项目的 r53 网格数据。GPU 渲染材质由本项目的 `hexrush-sculpt.js` 定义，不包含 Sculta 代码。
+
+## NVIDIA SimReady 素材（仅调研，未引入）
+
+检索了 NVIDIA SimReady Central 公开展示页 / Hugging Face 的 `nvidia/simready-assets` 数据集说明。其面向 OpenUSD / Isaac Sim 的机器人、工业与服务类道具比例与浏览器 r53 赛道场景不匹配，本项目**没有下载或分发任何 SimReady 模型、贴图或商标**，所有新增建模资产均为原创。
+
 ## 本项目自有部分
 
 HexRush 的登录/大厅/配对 UI、`src/race.js`、网关和 Spring Boot 后端、手机手柄逻辑（基于原课程 SnowRush 改造）、`race-bridge.js` 及文档由本项目成员编写；沿用课程演示定位。未额外引入付费资源、统计 SDK、外部 CDN 字体或运行时代理。
+
+- **v4 原创美术**：`design/sculta/` 四套参数化模型及其 GLB 几何、`client/public/hexgl/hexrush-sculpt.js`、`hexrush-arch.js`、`sculta/hexrush-models.js`、`tools/build-sculpt-kit.mjs` 与本文档中的新截图均为本项目原创。
+- **派生贴图**：`client/public/hexgl/textures.full/tracks/cityscape/aurora-diffuse.png` 与 `client/public/hexgl/textures/tracks/cityscape/aurora-diffuse.png` 由 `tools/build-aurora-texture.py` 从上游 HexGL 的 `diffuse.jpg` 调色派生，原文件仍在仓库；派生图沿用上游轨道素材的非商业使用边界，不改变其原始许可。
 
 ## 使用限制
 

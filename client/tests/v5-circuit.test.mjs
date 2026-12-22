@@ -67,15 +67,15 @@ test('v5 MAGLEAP：四条旧窄桥锚点改为四座可选飞坡，参数自洽'
   }
 });
 
-test('v5/v6 接线：高低画质加载宽高度图与错位弯碰撞图；按序加载飞行/加宽/弯道模块', () => {
+test('v5–v7 接线：高低画质加载宽高度图与 v7 路障碰撞图；按序加载飞行/加宽/检查点/对手模块', () => {
   const city = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'tracks', 'Cityscape.js'), 'utf8');
-  assert.equal((city.match(/collision-apex\.png/g) || []).length, 2);
+  assert.equal((city.match(/collision-aurora\.png/g) || []).length, 2);
   assert.equal((city.match(/height-wide\.png/g) || []).length, 2);
   assert.doesNotMatch(city, /['"]textures(?:\.full)?\/tracks\/cityscape\/(?:collision|height)\.png['"]/);
   const html = fs.readFileSync(path.join(hexgl, 'race.html'), 'utf8');
-  const scripts = ['data/aurora-jumps.js', 'data/aurora-chicanes.js', 'hexrush-jumps.js', 'hexrush-runway.js', 'hexrush-chicanes.js', 'hexrush-arena.js'];
+  const scripts = ['data/aurora-jumps.js', 'data/aurora-v7.js', 'hexrush-jumps.js', 'hexrush-runway.js', 'hexrush-roadworks.js', 'hexrush-sectors.js', 'hexrush-rivals.js', 'hexrush-arena.js'];
   const pos = scripts.map((s) => html.indexOf(s));
-  assert.ok(pos.every((v) => v >= 0), 'race.html 应加载全部 v5 脚本');
+  assert.ok(pos.every((v) => v >= 0), 'race.html 应加载全部 v7 脚本');
   assert.deepEqual([...pos].sort((a, b) => a - b), pos);
   const jumps = fs.readFileSync(path.join(hexgl, 'hexrush-jumps.js'), 'utf8');
   assert.match(jumps, /ns\.prepare = function/);

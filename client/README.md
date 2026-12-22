@@ -1,4 +1,6 @@
-# HexRush PC 竞速端
+# HexRush PC 竞速端（v6 历史单人 / 配对入口）
+
+> **v7 更新**：项目主版本已改为手机优先的同场联机 **AURORA PARTY**，入口 `/game/arena/index.html`，源码在 `public/arena/` 与 `public/hexgl/` 的 v7 模块，根 [README](../README.md) 是最新说明。本文件余下内容是旧 PC 登录/单人/配对客户端历史说明；新增 arena 与 v7 自动测试后，`npm test` 当前为 28 项（含 v4–v6 回归、v7 赛道/联机客户端模块），不再只是下面的 22 项。
 
 原生 Vite 单页应用：账号登录、赛制大厅与排行榜、扫码配对、HexGL 竞速装载/HUD/暂停/结算，以及向网关提交竞速遥测/向手机下发竞速状态。游戏不再是原 Three.js 滑雪场景，而是把 [BKcore/HexGL](https://github.com/BKcore/HexGL) 的 Cityscape、Feisar、光照/物理与资源 vendor 进 `public/hexgl/`，再叠加原创 **Aurora Vertigo 极光回旋**。当前 v5：Sculta 原创建筑、加宽约58.5%的赛道与可见肩道、四条 MAGLEAP 磁跃飞坡近道、600 km/h 硬上限、漂移 mini-boost，以及仅作用于游戏的超采样/抗锯齿高清渲染，在隔离的同源 iframe 中运行，主页面负责输入/网络/UI。
 

@@ -344,8 +344,8 @@ body[data-mode="idle"] .race-readout { opacity: 0; visibility: hidden; }
 .gyro-link-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px var(--accent); }
 .gyro-hud[data-state="active"] { border-color: rgba(126, 224, 255, 0.42); }
 .gyro-hud[data-state="active"] .gyro-link-dot { background: var(--good); box-shadow: 0 0 10px var(--good); }
-.gyro-hud[data-state="denied"], .gyro-hud[data-state="unavailable"], .gyro-hud[data-state="error"] { border-color: rgba(255, 122, 69, 0.55); }
-.gyro-hud[data-state="denied"] .gyro-link-dot, .gyro-hud[data-state="unavailable"] .gyro-link-dot, .gyro-hud[data-state="error"] .gyro-link-dot { background: var(--brake); box-shadow: 0 0 9px var(--brake); }
+.gyro-hud[data-state="denied"], .gyro-hud[data-state="unavailable"], .gyro-hud[data-state="error"], .gyro-hud[data-state="insecure"] { border-color: rgba(255, 122, 69, 0.55); }
+.gyro-hud[data-state="denied"] .gyro-link-dot, .gyro-hud[data-state="unavailable"] .gyro-link-dot, .gyro-hud[data-state="error"] .gyro-link-dot, .gyro-hud[data-state="insecure"] .gyro-link-dot { background: var(--brake); box-shadow: 0 0 9px var(--brake); }
 .gyro-axis {
   position: relative;
   height: 30px;
@@ -663,6 +663,17 @@ body[data-mode="keyboard"] .hintbar { bottom: calc(var(--sab) + 14px); max-width
 .card-note { margin: 6px 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
 .card-note b { color: var(--accent-2); letter-spacing: 2px; font-size: 15px; }
 .card-note.dim { color: var(--dim); font-size: 12px; }
+.gyro-env-warning {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 122, 69, 0.58);
+  background: rgba(71, 28, 12, 0.62);
+  color: #ffe0c7;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.gyro-env-warning b { color: #ffd09a; }
 
 .steps { margin: 8px 0 8px; padding-left: 20px; font-size: 13px; color: #c9d9ec; line-height: 1.7; }
 .steps li { margin-bottom: 4px; }

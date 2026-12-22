@@ -49,6 +49,18 @@ MySQL 8 配置见 [backend/README.md](backend/README.md)。
 3. 微信内打开后点「启用体感并开始」并允许权限。WeChat 内置浏览器通常没有体感授权/传感器，此时手柄不会降级为摇杆，而是显示陀螺仪不可用；请改用系统浏览器打开同一链接，或让 PC 用键盘继续。若显示「非微信官方网页」提示，继续访问即可（纯局域网 HTTP，无公网域名）。
 4. 手机打不开时：确认 Windows/macOS 防火墙允许 Java 监听 `8081`、`9444`（开发 profile 是 `8080`、`9443`），确认路由器没有开启「AP 隔离/访客网络隔离」，并核对页面下方显示的局域网 URL。多网卡/虚拟网卡误选时设置 `GATEWAY_PUBLIC_HOST=<PC的LAN IP>` 后重启后端重新申请配对码。
 
+### 手机显示“浏览器不能使用陀螺仪传感器”
+
+这不是摇杆可以兜底的问题：手机浏览器只在**安全上下文**开放方向传感器，局域网 `http://电脑IP:8081`（以及开发模式 `http://电脑IP:8080`）会被 Chrome/Safari 禁用 `DeviceOrientationEvent`；微信/QQ 内置 WebView 也常不派发传感器事件或权限弹窗。本项目 v3 已移除摇杆，因此此时页面会显示“需 HTTPS / 被 HTTP 安全策略拦截”而不是偷偷降级。
+
+- **最快验证**：用 Android Chrome / Edge 或 iOS Safari 打开手柄页，点击「启用体感并开始」并允许动作与方向访问；不要用微信内置浏览器。若地址栏是 `http://` 且不是 `localhost`，基本就是安全上下文问题。
+- **正确部署**：让手机打开受信任的 HTTPS 手柄页，且 WebSocket 使用 `wss://`。正式/演示模式可在启动前设 `LAN_HTTP_PORT=0 LAN_WS_PORT=0`，配对二维码会改用 `https://<电脑IP>:8443/controller?...&ws=wss://<电脑IP>:9443/ws`，但手机必须信任后端证书（自建 CA 可用 mkcert，iOS 还要打开证书完全信任）；也可用公网可信证书或 HTTPS 反向代理。仅点击自签警告“继续访问”在部分浏览器仍不会开放传感器。
+- **iOS**：必须在点击按钮后的系统弹窗选择允许；误拒绝后到 设置→Safari→动作与方向访问 打开，重新进入并点顶部「启用体感」重试。不要用无痕模式。
+- **Android 开发临时绕过**：`chrome://flags/#unsafely-treat-insecure-origin-as-secure` 把 `http://电脑IP:8081` 加入并重启 Chrome；仅适合调试，正式环境请用可信 HTTPS。隐私浏览器、Brave 严格保护、Firefox 增强跟踪保护可能屏蔽传感器，先在自带指南针/水平仪或其它 HTTPS 传感器页确认硬件正常。
+- **仍不行**：用电脑键盘继续（W/A/S/D + Space）。若课程要求必须在微信内稳定陀螺仪操控，需用 Capacitor/原生 WebView 封装并桥接原生传感器；普通网页无法绕过浏览器安全限制。
+
+手柄页现在会在开始卡片和顶部横幅明确区分 `HTTP 非安全上下文`、`权限被拒绝`、`无 DeviceOrientationEvent`、`超时无传感器数据`；更详细步骤见 [controller/README.md](controller/README.md#手机提示浏览器不能使用陀螺仪传感器怎么办)。
+
 无需安装手机 App：竞速手柄是免安装的手机网页/PWA（可添加到主屏幕），微信扫码打开的是同一套功能。仓库环境没有 Android SDK，因此本次未产出原生 APK；如课程要求必须提交原生软件，可用 WebView 封装此手柄 URL，连接协议与页面无需改动。
 
 管理端：`/admin/login`（演示账号 `admin / admin123`）。管理端对局列表已改为总用时、最快圈、圈数、极速、氮气带、碰撞等竞速字段。

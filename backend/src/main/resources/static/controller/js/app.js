@@ -69,6 +69,7 @@
     banner: $('banner'),
     stage: $('stage'),
     gyroHud: $('gyroHud'),
+    gyroEnvWarning: $('gyroEnvWarning'),
     gyroLinkText: $('gyroLinkText'),
     gyroAngle: $('gyroAngle'),
     gyroDot: $('gyroDot'),
@@ -246,6 +247,20 @@
       setBanner('网络较差：往返延迟约 ' + Math.round(state.latencySnap.ema) + ' ms，操作可能滞后', 'warn');
       return;
     }
+    if (state.inputMode === 'touch' && state.mode === 'tilt') {
+      if (tilt.status === 'insecure') {
+        setBanner('陀螺仪被浏览器拦截：当前是 HTTP 页面。请改用手机上已信任的 HTTPS 手柄地址，并用系统浏览器打开（不要用微信内置浏览器）。', 'bad');
+        return;
+      }
+      if (tilt.status === 'denied') {
+        setBanner('体感权限被拒绝：请在系统浏览器中允许“动作与方向”访问后点顶部「启用体感」重试；或改用电脑键盘。', 'bad');
+        return;
+      }
+      if (tilt.status === 'unavailable' || tilt.status === 'error') {
+        setBanner('没有收到陀螺仪数据：请改用系统 Chrome / Edge / Safari（不要用微信或内置浏览器），确认设备有方向传感器后重试；或改用电脑键盘。', 'bad');
+        return;
+      }
+    }
     setBanner('', 'info');
   }
 
@@ -280,6 +295,7 @@
     } else if (state.paused) text = '已暂停 · 点击「继续」恢复';
     else if (state.mode === 'tilt') {
       if (tilt.status === 'active') text = '陀螺仪转向 · 前倾推进 · 后仰刹车 · 按住漂移过弯 · 松开喷射';
+      else if (tilt.status === 'insecure') text = '需要 HTTPS：当前页面被浏览器禁止访问陀螺仪 · 请改用受信任的 HTTPS 手柄地址';
       else if (tilt.status === 'requesting' || tilt.status === 'waiting') text = '正在等待体感权限 / 传感器数据…';
       else text = '陀螺仪不可用 · 请改用支持体感的浏览器或电脑键盘（不提供摇杆）';
     } else {
@@ -297,7 +313,7 @@
 
   function setTiltStatus(status) {
     tilt.status = status;
-    const labels = { off: '关', requesting: '请求中', waiting: '等待数据', active: '开', denied: '被拒绝', unavailable: '不可用', error: '异常' };
+    const labels = { off: '关', requesting: '请求中', waiting: '等待数据', active: '开', denied: '被拒绝', unavailable: '不可用', error: '异常', insecure: '需 HTTPS' };
     el.tiltText.textContent = labels[status] || status;
     el.tiltPill.dataset.on = status === 'active' ? 'true' : 'false';
     const activeish = status === 'active' || status === 'waiting' || status === 'requesting';
@@ -306,8 +322,9 @@
     el.btnTilt.textContent = status === 'active' ? '陀螺仪已启用' : (activeish ? '请求体感…' : '启用体感');
     if (el.gyroHud) {
       el.gyroHud.dataset.state = status;
-      el.gyroLinkText.textContent = status === 'active' ? '已锁定 · 倾斜即可转向' : (labels[status] || status);
+      el.gyroLinkText.textContent = status === 'active' ? '已锁定 · 倾斜即可转向' : status === 'insecure' ? '被 HTTP 安全策略拦截' : (labels[status] || status);
     }
+    updateBanner();
     updateHint();
   }
 
@@ -405,6 +422,22 @@
     return Core.readOrientationAngle(window);
   }
 
+  /**
+   * 体感 API 的两道门槛：1) 必须是安全上下文（HTTPS，localhost 例外）；
+   * 2) 浏览器必须暴露 DeviceOrientationEvent。HTTP 局域网地址会被 Chrome/Safari
+   * 直接屏蔽传感器，这不是手机硬件坏了，也不是摇杆可以替代的权限。
+   */
+  function gyroEnvironment() {
+    const hasEvent = typeof window.DeviceOrientationEvent !== 'undefined';
+    return {
+      secure: window.isSecureContext !== false,
+      hasDeviceOrientationEvent: hasEvent,
+      needsPermissionPrompt: hasEvent && typeof window.DeviceOrientationEvent.requestPermission === 'function',
+      protocol: window.location.protocol,
+      origin: window.location.origin
+    };
+  }
+
   function onOrientation(ev) {
     if (!tilt.want) return;
     const out = tilt.mapper.feed({ beta: ev.beta, gamma: ev.gamma, angle: readAngle() });
@@ -468,7 +501,12 @@
       return tilt.status === 'active';
     }
     tilt.want = true;
-    if (typeof window.DeviceOrientationEvent === 'undefined') {
+    const env = gyroEnvironment();
+    if (!env.secure) {
+      failTilt('insecure', '当前是 HTTP 不安全页面，手机浏览器已禁用陀螺仪。请改用受信任的 HTTPS 手柄地址，并用系统浏览器打开；或改用电脑键盘。');
+      return false;
+    }
+    if (!env.hasDeviceOrientationEvent) {
       failTilt('unavailable', '此浏览器不提供陀螺仪体感接口，请改用系统浏览器或电脑键盘');
       return false;
     }
@@ -1316,6 +1354,21 @@
       document.title = 'HexRush 极速光轨 · 键盘手柄（无手机）';
       if (el.startTitle) el.startTitle.textContent = '键盘操作说明';
       if (el.btnStartKeyboard) el.btnStartKeyboard.textContent = '用键盘开始（W / A / S / D + Space）';
+    } else {
+      const env = gyroEnvironment();
+      if (!env.secure) {
+        if (el.gyroEnvWarning) {
+          el.gyroEnvWarning.hidden = false;
+          el.gyroEnvWarning.innerHTML = '<b>当前是 HTTP 页面，浏览器会禁用陀螺仪。</b> 请把手机手柄地址改为<b>受信任的 HTTPS</b>（例如 <code>https://电脑IP:8443/controller?...&amp;ws=wss://...</code>，并在手机上信任证书），用系统 Chrome / Edge / Safari 打开。不要使用微信内置浏览器。';
+        }
+        setTiltStatus('insecure');
+      } else if (!env.hasDeviceOrientationEvent) {
+        if (el.gyroEnvWarning) {
+          el.gyroEnvWarning.hidden = false;
+          el.gyroEnvWarning.innerHTML = '<b>此浏览器没有提供方向传感器接口。</b> 请改用系统 Chrome / Edge / Safari；若仍无数据，请检查手机传感器，或暂时改用电脑键盘。';
+        }
+        setTiltStatus('unavailable');
+      }
     }
     bindUI();
     bindOrientationEvents();
@@ -1397,6 +1450,7 @@
       paused: state.paused,
       buttons: { brake: state.buttons.brake, throttle: state.buttons.throttle, drift: state.buttons.drift },
       hasVirtualJoystick: false,
+      gyroEnvironment: gyroEnvironment(),
       debugInput: { active: state.debugInput.active, steer: state.debugInput.steer, throttle: state.debugInput.throttle, brake: state.debugInput.brake, drift: state.debugInput.drift },
       telemetry: state.telemetry,
       haptics: {

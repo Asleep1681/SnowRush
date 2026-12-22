@@ -1,7 +1,7 @@
 {
-  "name": "雪境冲线 · 体感手柄",
-  "short_name": "雪境手柄",
-  "description": "《雪境冲线》手机浏览器体感手柄：倾斜转向、前倾加速、后仰刹车、虚拟摇杆兜底。",
+  "name": "HexRush 极速光轨 · 竞速手柄",
+  "short_name": "HexRush 手柄",
+  "description": "《HexRush 极速光轨》手机浏览器竞速手柄：倾斜/摇杆转向、前倾推进、后仰刹车，推进与刹车按钮。",
   "lang": "zh-CN",
   "start_url": "/controller/",
   "scope": "/controller/",

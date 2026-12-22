@@ -1,7 +1,0 @@
-PASS  H1 https 页面可加载并完成配对  — state=paired, status=已连接
-PASS  H2 页面协议为 https:（安全上下文）  — https: secure=true
-PASS  H3 ?ws=same 在 https 下自动推导为 wss://同源:端口/ws  — wss://localhost:59925/ws?role=controller&code=1234
-PASS  H5 wss 下输入经 TLS 正常送达服务端  — page seq=49, server inputs=49, gaps=0
-PASS  H6 wss 下延迟探测正常  — rtt=10ms
-PASS  H7 页面无 JS 异常  — 无
-PASS  H8 未指定 ws 参数时默认连接 wss://<主机名>:9443/ws?role=controller&code=1234  — wss://localhost:9443/ws?role=controller&code=1234

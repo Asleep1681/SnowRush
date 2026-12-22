@@ -34,6 +34,8 @@ snowrush:
   pair:
     code-ttl-seconds: 600
     heartbeat-timeout-seconds: 20
+    lan-http-port: ${LAN_HTTP_PORT:8081}
+    lan-ws-port: ${LAN_WS_PORT:9444}
   gateway:
     port: ${GATEWAY_PORT:9443}
     ssl-enabled: ${GATEWAY_SSL_ENABLED:true}

@@ -5,6 +5,10 @@ server:
     enabled: false
 
 snowrush:
+  pair:
+    # dev 主站本身就是 HTTP 8080 + 明文 WS 9443，无需额外 LAN 入口
+    lan-http-port: 0
+    lan-ws-port: 0
   gateway:
     port: 9443
     ssl-enabled: false

@@ -1,4 +1,4 @@
-/* 雪境冲线 · 手机体感手柄样式
+/* HexRush · 手机竞速手柄样式
  * 设计要点：横屏优先、全屏不滚动/不缩放、大触控目标、安全区适配、竖屏旋转提示。
  */
 
@@ -18,8 +18,8 @@
   --bad: #ff5d6c;
   --brake: #ff7a45;
   --brake-2: #ff9f5a;
-  --jump: #4dd4ff;
-  --jump-2: #7ee9ff;
+  --throttle: #4dd4ff;
+  --throttle-2: #7ee9ff;
 
   --sat: env(safe-area-inset-top, 0px);
   --sar: env(safe-area-inset-right, 0px);
@@ -234,9 +234,10 @@ body[data-mode="idle"] .stage .joystick { visibility: hidden; }
 .hintbar {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--sab) + 14px);
+  /* 推到方向盘/推进按钮上方，避免与底部大按钮重叠或被截断。 */
+  bottom: calc(var(--sab) + var(--btn) + 26px);
   transform: translateX(-50%);
-  max-width: calc(100% - var(--btn) * 2 - 80px - var(--sal) - var(--sar));
+  max-width: calc(100% - 48px - var(--sal) - var(--sar));
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(8, 20, 38, 0.62);
@@ -282,10 +283,10 @@ body[data-mode="idle"] .stage .joystick { visibility: hidden; }
   box-shadow: 0 10px 26px rgba(255, 122, 69, 0.35), inset 0 -6px 14px rgba(120, 30, 0, 0.35), inset 0 3px 6px rgba(255, 255, 255, 0.4);
 }
 
-.bigbtn.jump {
+.bigbtn.throttle {
   right: calc(var(--sar) + 18px);
   bottom: calc(var(--sab) + 14px);
-  background: radial-gradient(circle at 35% 28%, #dff6ff 0%, var(--jump-2) 26%, var(--jump) 60%, #1f86c4 100%);
+  background: radial-gradient(circle at 35% 28%, #dff6ff 0%, var(--throttle-2) 26%, var(--throttle) 60%, #1f86c4 100%);
   box-shadow: 0 10px 26px rgba(77, 212, 255, 0.32), inset 0 -6px 14px rgba(0, 50, 90, 0.35), inset 0 3px 6px rgba(255, 255, 255, 0.45);
 }
 
@@ -296,7 +297,7 @@ body[data-mode="idle"] .stage .joystick { visibility: hidden; }
 }
 
 .bigbtn.pressed.brake { box-shadow: 0 0 0 6px rgba(255, 122, 69, 0.28), 0 10px 30px rgba(255, 122, 69, 0.55); }
-.bigbtn.pressed.jump { box-shadow: 0 0 0 6px rgba(77, 212, 255, 0.26), 0 10px 30px rgba(77, 212, 255, 0.5); }
+.bigbtn.pressed.throttle { box-shadow: 0 0 0 6px rgba(77, 212, 255, 0.26), 0 10px 30px rgba(77, 212, 255, 0.5); }
 
 /* 摇杆模式下：摇杆占左下，刹车按钮移到右下跳按钮左侧 */
 body[data-mode="joystick"] .bigbtn.brake {
@@ -452,7 +453,8 @@ body[data-mode="keyboard"] .keypad { display: flex; }
 .keycap[data-key="left"] { grid-column: 1; grid-row: 2; }
 .keycap[data-key="down"] { grid-column: 2; grid-row: 2; }
 .keycap[data-key="right"] { grid-column: 3; grid-row: 2; }
-.keycap[data-key="jump"] { grid-column: 1 / span 3; grid-row: 3; justify-self: center; width: 100%; max-width: 268px; }
+.keycap[data-key="airLeft"] { grid-column: 1; grid-row: 3; }
+.keycap[data-key="airRight"] { grid-column: 3; grid-row: 3; }
 
 .keycap.down {
   transform: translateY(2px);
@@ -473,18 +475,20 @@ body[data-mode="keyboard"] .keypad { display: flex; }
 
 .keycap[data-key="down"].down span { color: #fff3ea; }
 
-.keycap[data-key="jump"].down {
+.keycap[data-key="airLeft"].down,
+.keycap[data-key="airRight"].down {
   border-color: rgba(126, 224, 255, 0.98);
   background: radial-gradient(circle at 50% 30%, #b8efff 0%, #4fc8ff 48%, #1f7fb8 100%);
   box-shadow: 0 0 0 4px rgba(77, 212, 255, 0.3), 0 3px 12px rgba(0, 0, 0, 0.45);
   color: #062238;
 }
 
-.keycap[data-key="jump"].down span { color: #062238; }
+.keycap[data-key="airLeft"].down span,
+.keycap[data-key="airRight"].down span { color: #062238; }
 
 .keypad-foot { font-size: 10.5px; color: var(--dim); letter-spacing: 0.5px; }
 
-body[data-mode="keyboard"] .hintbar { max-width: calc(100% - 32px); }
+body[data-mode="keyboard"] .hintbar { bottom: calc(var(--sab) + 14px); max-width: calc(100% - 32px); }
 
 /* ------------------------------ 调试面板 ------------------------------ */
 

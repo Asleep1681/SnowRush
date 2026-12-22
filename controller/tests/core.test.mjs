@@ -103,30 +103,30 @@ test('TiltMapper：横屏逆时针 90°（angle=90）下方向映射正确', () 
   const m = Core.createTiltMapper();
   let out = feedMany(m, 0, 0, 90, 5);
   assert.equal(out.steer, 0);
-  assert.equal(out.tuck, 0);
+  assert.equal(out.throttle, 0);
   assert.equal(out.brake, 0);
   assert.equal(m.getConfig().calibrated, true);
 
   // 右侧压低 30° → β=+30 → steer 右转（正）
   out = feedMany(m, 30, 0, 90);
   approx(out.steer, 1, 1e-3);
-  assert.equal(out.tuck, 0);
+  assert.equal(out.throttle, 0);
   assert.equal(out.brake, 0);
 
   // 左侧压低 30° → β=-30 → steer 左转（负）
   out = feedMany(m, -30, 0, 90);
   approx(out.steer, -1, 1e-3);
 
-  // 前倾（远侧压低）→ γ=+30 → tuck
+  // 前倾（远侧压低）→ γ=+30 → throttle
   out = feedMany(m, 0, 30, 90);
   assert.equal(out.steer, 0);
-  approx(out.tuck, 1, 1e-3);
+  approx(out.throttle, 1, 1e-3);
   assert.equal(out.brake, 0);
 
   // 后仰 → γ=-30 → brake
   out = feedMany(m, 0, -30, 90);
   assert.equal(out.steer, 0);
-  assert.equal(out.tuck, 0);
+  assert.equal(out.throttle, 0);
   approx(out.brake, 1, 1e-3);
 });
 
@@ -140,12 +140,12 @@ test('TiltMapper：横屏顺时针 90°（angle=270）符号与 90° 相反（�
   approx(out.steer, -1, 1e-3);
   // 前倾（远侧压低）需要重力偏向 -x → γ=-30
   out = feedMany(m, 0, -30, 270);
-  approx(out.tuck, 1, 1e-3);
+  approx(out.throttle, 1, 1e-3);
   assert.equal(out.brake, 0);
   // 后仰 → γ=+30 → brake
   out = feedMany(m, 0, 30, 270);
   approx(out.brake, 1, 1e-3);
-  assert.equal(out.tuck, 0);
+  assert.equal(out.throttle, 0);
   // 与 angle=90 对照：同一 β=-30 在 90° 下是左转
   const m2 = Core.createTiltMapper();
   feedMany(m2, 0, 0, 90, 5);
@@ -161,9 +161,9 @@ test('TiltMapper：竖屏（angle=0）映射与死区', () => {
   approx(out.steer, 1, 1e-3);
   out = feedMany(m, 0, -30, 0);
   approx(out.steer, -1, 1e-3);
-  // 竖屏前倾（顶部压低）β=-30 → tuck
+  // 竖屏前倾（顶部压低）β=-30 → throttle
   out = feedMany(m, -30, 0, 0);
-  approx(out.tuck, 1, 1e-3);
+  approx(out.throttle, 1, 1e-3);
   // 后仰 β=+30 → brake
   out = feedMany(m, 30, 0, 0);
   approx(out.brake, 1, 1e-3);
@@ -189,18 +189,18 @@ test('TiltMapper：非水平中立位校准（先倾斜握持再相对倾斜）'
   // 中立位：横屏前倾 15°（γ=+15）
   let out = feedMany(m, 0, 15, 90, 5);
   assert.equal(out.steer, 0);
-  assert.equal(out.tuck, 0);
-  // 相对中立位再前倾到 30°：δsy = sin30 - sin15 = 0.2412 → tuck=(0.2412-0.08)/(0.36-0.08)
+  assert.equal(out.throttle, 0);
+  // 相对中立位再前倾到 30°：δsy = sin30 - sin15 = 0.2412 → throttle=(0.2412-0.08)/(0.36-0.08)
   out = feedMany(m, 0, 30, 90, 80);
-  const expectTuck = (Math.sin(30 * Math.PI / 180) - Math.sin(15 * Math.PI / 180) - 0.08) / (0.36 - 0.08);
-  approx(out.tuck, expectTuck, 3e-3);
+  const expectThrottle = (Math.sin(30 * Math.PI / 180) - Math.sin(15 * Math.PI / 180) - 0.08) / (0.36 - 0.08);
+  approx(out.throttle, expectThrottle, 3e-3);
   // 相对中立位右倾 β=+20：δsx = sin20 ≈ 0.342 → steer=(0.342-0.07)/0.35
   out = feedMany(m, 20, 15, 90, 80);
   const expectSteer = (Math.sin(20 * Math.PI / 180) - 0.07) / (0.42 - 0.07);
   approx(out.steer, expectSteer, 3e-3);
-  // 输出与 tuck/brake 互斥
+  // 输出与 throttle/brake 互斥
   out = feedMany(m, 20, 15, 90, 10);
-  assert.ok(!(out.tuck > 0 && out.brake > 0));
+  assert.ok(!(out.throttle > 0 && out.brake > 0));
 });
 
 test('TiltMapper：校准按钮把当前姿态重设为中立位', () => {
@@ -252,9 +252,9 @@ test('TiltMapper：随机样本下输出范围与互斥性（2000 次）', () =>
     const angle = [0, 90, 180, 270][Math.floor(rnd() * 4)];
     const out = m.feed({ beta, gamma, angle });
     assert.ok(out.steer >= -1 && out.steer <= 1, 'steer 越界: ' + out.steer);
-    assert.ok(out.tuck >= 0 && out.tuck <= 1);
+    assert.ok(out.throttle >= 0 && out.throttle <= 1);
     assert.ok(out.brake >= 0 && out.brake <= 1);
-    assert.ok(!(out.tuck > 0 && out.brake > 0));
+    assert.ok(!(out.throttle > 0 && out.brake > 0));
   }
 });
 
@@ -272,44 +272,49 @@ test('TiltMapper：reset 后重新校准', () => {
 
 test('mapJoystick：死区、各方向与斜向映射', () => {
   let r = Core.mapJoystick(0, 0);
-  assert.deepEqual(r, { steer: 0, tuck: 0, brake: 0 });
+  assert.deepEqual(r, { steer: 0, throttle: 0, brake: 0 });
   r = Core.mapJoystick(0.05, 0.05);
-  assert.deepEqual(r, { steer: 0, tuck: 0, brake: 0 });
+  assert.deepEqual(r, { steer: 0, throttle: 0, brake: 0 });
   r = Core.mapJoystick(1, 0);
-  assert.equal(r.steer, 1); assert.equal(r.tuck, 0); assert.equal(r.brake, 0);
+  assert.equal(r.steer, 1); assert.equal(r.throttle, 0); assert.equal(r.brake, 0);
   r = Core.mapJoystick(-0.5, 0, 0.12);
   approx(r.steer, -(0.5 - 0.12) / (1 - 0.12));
   r = Core.mapJoystick(0, -1); // 上推 → 加速
-  assert.equal(r.tuck, 1); assert.equal(r.brake, 0); assert.equal(r.steer, 0);
+  assert.equal(r.throttle, 1); assert.equal(r.brake, 0); assert.equal(r.steer, 0);
   r = Core.mapJoystick(0, 1); // 下拉 → 刹车
-  assert.equal(r.brake, 1); assert.equal(r.tuck, 0);
+  assert.equal(r.brake, 1); assert.equal(r.throttle, 0);
   r = Core.mapJoystick(0.7071, -0.7071);
   approx(r.steer, (0.7071 - 0.12) / 0.88, 1e-3);
-  approx(r.tuck, (0.7071 - 0.12) / 0.88, 1e-3);
+  approx(r.throttle, (0.7071 - 0.12) / 0.88, 1e-3);
   assert.equal(r.brake, 0);
   r = Core.mapJoystick(5, -5); // 超范围钳制
-  assert.equal(r.steer, 1); assert.equal(r.tuck, 1);
-  assert.ok(!(r.tuck > 0 && r.brake > 0));
+  assert.equal(r.steer, 1); assert.equal(r.throttle, 1);
+  assert.ok(!(r.throttle > 0 && r.brake > 0));
 });
 
-test('composeInput：刹车按钮强制 brake=1 但不影响转向；字段钳制与舍入', () => {
-  const r = Core.composeInput({ base: { steer: 0.45678, tuck: 0.123456, brake: 0 }, brakeButton: true, jump: 1, pause: 0 });
-  assert.deepEqual(r, { steer: 0.4568, tuck: 0.1235, brake: 1, jump: true, pause: false });
-  const r2 = Core.composeInput({ base: { steer: 9, tuck: -3, brake: 7 } });
-  assert.deepEqual(r2, { steer: 1, tuck: 0, brake: 1, jump: false, pause: false });
+test('composeInput：竞速按钮强制推进/刹车但不影响转向；字段钳制与舍入', () => {
+  const r = Core.composeInput({ base: { steer: 0.45678, throttle: 0.123456, brake: 0 }, throttleButton: true, brakeButton: true });
+  assert.deepEqual(r, { steer: 0.4568, throttle: 1, brake: 1, airbrake: 0 });
+  const r2 = Core.composeInput({ base: { steer: 9, throttle: -3, brake: 7 } });
+  assert.deepEqual(r2, { steer: 1, throttle: 0, brake: 1, airbrake: 0 });
   const r3 = Core.composeInput({});
-  assert.deepEqual(r3, { steer: 0, tuck: 0, brake: 0, jump: false, pause: false });
+  assert.deepEqual(r3, { steer: 0, throttle: 0, brake: 0, airbrake: 0 });
+  assert.equal(Core.composeInput({ airbrakeRight: true }).airbrake, 1, '右空气制动为 +1');
+  assert.equal(Core.composeInput({ airbrakeLeft: true }).airbrake, -1, '左空气制动为 -1');
 });
 
-test('buildInputMessage：字段与顺序同协议示例一致', () => {
-  const msg = Core.buildInputMessage(123, { steer: -0.35, tuck: 0, brake: 0, jump: false, pause: false });
-  assert.equal(JSON.stringify(msg), '{"type":"input","seq":123,"steer":-0.35,"tuck":0,"brake":0,"jump":false,"pause":false}');
-  const msg2 = Core.buildInputMessage('5', { steer: 2, tuck: 2, brake: -1, jump: 1, pause: 'yes' });
-  assert.equal(JSON.stringify(msg2), '{"type":"input","seq":5,"steer":1,"tuck":1,"brake":0,"jump":true,"pause":true}');
+test('buildInputMessage：协议 v2 只含竞速字段，顺序固定', () => {
+  const msg = Core.buildInputMessage(123, { steer: -0.35, throttle: 0, brake: 0, airbrake: 0 });
+  assert.equal(JSON.stringify(msg), '{"type":"input","seq":123,"steer":-0.35,"throttle":0,"brake":0,"airbrake":0}');
+  const msg2 = Core.buildInputMessage('5', { steer: 2, throttle: 2, brake: -1, airbrake: -2 });
+  assert.equal(JSON.stringify(msg2), '{"type":"input","seq":5,"steer":1,"throttle":1,"brake":0,"airbrake":-1}');
   assert.equal(Core.buildInputMessage(-3, {}).seq, 0, '非法 seq 归零');
   assert.equal(Core.buildInputMessage(1.5, {}).seq, 0, '非整数 seq 归零');
   assert.deepEqual(Core.buildPingMessage(1700000000123), { type: 'ping', t: 1700000000123 });
   assert.equal(JSON.stringify(Core.buildRestartEvent()), '{"type":"event","event":"restart"}');
+  assert.equal(JSON.stringify(Core.buildPauseToggleEvent()), '{"type":"event","event":"toggle-pause"}');
+  assert.deepEqual(Core.buildEventMessage('toggle-pause'), { type: 'event', event: 'toggle-pause' });
+  assert.equal(Core.buildEventMessage('jump'), null, '旧滑雪事件不应再构造');
 });
 
 test('parseServerMessage：合法消息与各类非法输入', () => {
@@ -444,8 +449,8 @@ test('createLatencyEstimator：EMA、极值与质量分级', () => {
 });
 
 test('常量与协议版本', () => {
-  assert.equal(Core.VERSION, '1.0.0');
-  assert.equal(Core.PROTOCOL_VERSION, 1);
+  assert.equal(Core.VERSION, '2.0.0');
+  assert.equal(Core.PROTOCOL_VERSION, 2);
   assert.equal(Core.TIMING.inputHz, 30);
   assert.equal(Core.TIMING.heartbeatMs, 5000);
   assert.equal(Core.TIMING.offlineMs, 20000);

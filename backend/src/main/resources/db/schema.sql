@@ -12,19 +12,22 @@ CREATE TABLE IF NOT EXISTS `user` (
     UNIQUE KEY uk_user_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS `game_record` (
-    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-    user_id     BIGINT       NOT NULL,
-    mode        VARCHAR(16)  NOT NULL,
-    score       INT          NOT NULL DEFAULT 0,
-    time_ms     BIGINT       NOT NULL DEFAULT 0,
-    distance_m  INT          NOT NULL DEFAULT 0,
-    coins       INT          NOT NULL DEFAULT 0,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_record_user FOREIGN KEY (user_id) REFERENCES `user` (id),
-    KEY idx_record_mode_time (mode, time_ms),
-    KEY idx_record_mode_score (mode, score),
-    KEY idx_record_user_mode (user_id, mode)
+-- 竞速成绩：只保存 HexGL 已完赛记录；不沿用旧版滑雪的 game_record（避免破坏已有本地数据）。
+CREATE TABLE IF NOT EXISTS `race_record` (
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id        BIGINT       NOT NULL,
+    mode           VARCHAR(16)  NOT NULL,
+    total_ms       BIGINT       NOT NULL,
+    best_lap_ms    BIGINT       NOT NULL,
+    laps           INT          NOT NULL,
+    top_speed_kph  INT          NOT NULL DEFAULT 0,
+    boost_count    INT          NOT NULL DEFAULT 0,
+    collisions     INT          NOT NULL DEFAULT 0,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_race_record_user FOREIGN KEY (user_id) REFERENCES `user` (id),
+    KEY idx_race_mode_total (mode, total_ms),
+    KEY idx_race_mode_lap (mode, best_lap_ms),
+    KEY idx_race_user_mode (user_id, mode)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `admin_user` (

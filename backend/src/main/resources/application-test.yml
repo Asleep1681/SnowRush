@@ -16,6 +16,9 @@ spring:
       data-locations: classpath:db/data.sql
 
 snowrush:
+  pair:
+    lan-http-port: 0
+    lan-ws-port: 0
   gateway:
     port: 0
     ssl-enabled: false

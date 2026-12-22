@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * 雪境冲线 · 手机手柄 mock 网关（零依赖）
+ * HexRush 极速光轨 · 手机竞速手柄 mock 网关（零依赖）
  *
  * 作用：在没有成员 A 的真实 Java 网管时，验证手机手柄页的完整协议链路：
  *   - 静态托管 controller/ 页面（/controller/ 与 /controller/<file>）；
  *   - WebSocket /ws?role=controller&code=<4 位配对码>：配对、输入校验、ping/pong、重连、断开模拟；
- *   - /api/stats 实时统计（输入条数、频率、seq 缺口、最近输入等），/monitor 可视化查看；
+ *   - /api/stats 实时统计（输入条数、频率、seq 缺口、最近输入等）；
  *   - 可选 TLS（--cert/--key），用于验证 HTTPS/WSS 下的传感器权限与联调。
  *
  * 也可作为模块使用：import { createMockServer } from './mock-ws-server.mjs'
  *
- * 用法（在 E:/PC_phone/controller 目录）：
+ * 用法（在仓库 controller 目录）：
  *   node tools/mock-ws-server.mjs --port 8080 --codes 1234
  *   node tools/mock-ws-server.mjs --port 8443 --codes 1234 --cert certs/dev-cert.pem --key certs/dev-key.pem
  */
@@ -98,7 +98,7 @@ function createStats() {
 
 /* ------------------------------------------------------------------ *
  * 演示看板数据（/demo 与 /api/demo 使用）：
- *   samples: 最近最多 15 秒 / 600 条输入，用于画方向、加速、刹车、跳跃曲线
+ *   samples: 最近最多 15 秒 / 600 条赛车输入（steer/throttle/brake/airbrake），只保留作调试统计
  *   events : 最近 20 条事件（重开等）
  * ------------------------------------------------------------------ */
 const DEMO_SAMPLES_MAX = 600;
@@ -111,10 +111,9 @@ function recordDemoSample(stats, input, at) {
     at: at,
     seq: input.seq,
     steer: input.steer,
-    tuck: input.tuck,
+    throttle: input.throttle,
     brake: input.brake,
-    jump: input.jump,
-    pause: input.pause
+    airbrake: input.airbrake
   });
   if (demo.samples.length > DEMO_SAMPLES_MAX) {
     demo.samples.splice(0, demo.samples.length - DEMO_SAMPLES_MAX);
@@ -402,8 +401,12 @@ function attachConnection(socket, url, opts, stats, ctx) {
       if (name === 'restart') {
         stats.restarts += 1;
         logLine(opts, '[mock] event restart 收到（累计 ' + stats.restarts + ' 次）');
+      } else if (name === 'toggle-pause') {
+        logLine(opts, '[mock] event toggle-pause 收到');
       } else {
-        logLine(opts, '[mock] 未知事件：' + name);
+        stats.errors += 1;
+        sendJson({ type: 'error', message: '不支持的手柄事件: ' + name });
+        logLine(opts, '[mock] 拒绝未知事件：' + name);
       }
       return;
     }
@@ -420,26 +423,27 @@ function attachConnection(socket, url, opts, stats, ctx) {
       return;
     }
     const steerRaw = Number(msg.steer);
-    const tuckRaw = Number(msg.tuck);
+    const throttleRaw = Number(msg.throttle);
     const brakeRaw = Number(msg.brake);
-    if (!Number.isFinite(steerRaw) || !Number.isFinite(tuckRaw) || !Number.isFinite(brakeRaw)) {
+    const airbrakeRaw = msg.airbrake == null ? 0 : Number(msg.airbrake);
+    if (!Number.isFinite(steerRaw) || !Number.isFinite(throttleRaw) || !Number.isFinite(brakeRaw) || !Number.isFinite(airbrakeRaw)) {
       stats.invalidFields += 1;
-      sendJson({ type: 'error', message: 'input.steer/tuck/brake 必须为数字' });
+      sendJson({ type: 'error', message: 'input.steer/throttle/brake/airbrake 必须为数字' });
       return;
     }
     const normalized = {
       type: 'input',
       seq: seq,
       steer: clampNum(steerRaw, -1, 1),
-      tuck: clampNum(tuckRaw, 0, 1),
+      throttle: clampNum(throttleRaw, 0, 1),
       brake: clampNum(brakeRaw, 0, 1),
-      jump: msg.jump === true,
-      pause: msg.pause === true
+      airbrake: clampNum(airbrakeRaw, -1, 1)
     };
     let outOfRange = 0;
     if (normalized.steer !== steerRaw) outOfRange += 1;
-    if (normalized.tuck !== tuckRaw) outOfRange += 1;
+    if (normalized.throttle !== throttleRaw) outOfRange += 1;
     if (normalized.brake !== brakeRaw) outOfRange += 1;
+    if (normalized.airbrake !== airbrakeRaw) outOfRange += 1;
     stats.invalidFields += outOfRange; // 超范围值：逐个字段计数并钳制
 
     const at = nowMs();
@@ -466,7 +470,7 @@ function attachConnection(socket, url, opts, stats, ctx) {
     recordDemoSample(stats, normalized, at);
 
     if (stats.inputs % 30 === 0) {
-      logLine(opts, '[mock] 输入 #' + stats.inputs + ' seq=' + seq + ' steer=' + normalized.steer + ' tuck=' + normalized.tuck + ' brake=' + normalized.brake + ' jump=' + normalized.jump + ' pause=' + normalized.pause);
+      logLine(opts, '[mock] 输入 #' + stats.inputs + ' seq=' + seq + ' steer=' + normalized.steer + ' throttle=' + normalized.throttle + ' brake=' + normalized.brake + ' airbrake=' + normalized.airbrake);
     }
 
     // 主动断开模拟：收到指定数量输入后断开当前连接（仅一次），用于验证客户端自动重连
@@ -593,36 +597,6 @@ function handleHttp(req, res, opts, stats, rootDir) {
 
   if (pathname === '/api/stats') {
     sendJson(res, 200, snapshotStats(stats));
-    return;
-  }
-
-  if (pathname === '/api/demo') {
-    const snap = snapshotStats(stats);
-    snap.demoWindowMs = DEMO_WINDOW_MS;
-    snap.demoSamplesMax = DEMO_SAMPLES_MAX;
-    snap.samples = stats._demo.samples;
-    snap.events = stats._demo.events;
-    sendJson(res, 200, snap);
-    return;
-  }
-
-  if (pathname === '/monitor' || pathname === '/monitor/') {
-    const monitorPath = path.join(rootDir, 'tools', 'monitor.html');
-    fs.readFile(monitorPath, function (err, data) {
-      if (err) { sendText(res, 404, 'monitor.html 不存在'); return; }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
-      res.end(method === 'HEAD' ? undefined : data);
-    });
-    return;
-  }
-
-  if (pathname === '/demo' || pathname === '/demo/') {
-    const demoPath = path.join(rootDir, 'tools', 'demo.html');
-    fs.readFile(demoPath, function (err, data) {
-      if (err) { sendText(res, 404, 'demo.html 不存在'); return; }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
-      res.end(method === 'HEAD' ? undefined : data);
-    });
     return;
   }
 
@@ -812,11 +786,9 @@ function printBanner(base, opts) {
   const code = opts.codes[0] || '1234';
   const lines = [];
   lines.push('');
-  lines.push('=== 雪境冲线 · mock 网关已启动 ===');
+  lines.push('=== HexRush 极速光轨 · mock 网关已启动 ===');
   lines.push('页面（本机）: ' + base.httpUrl + '/controller/?code=' + code + '&ws=same');
-  lines.push('监控面板    : ' + base.httpUrl + '/monitor');
-  lines.push('实时演示    : ' + base.httpUrl + '/demo    ← 在电脑上打开，实时显示手机传来的方向/加速/刹车/跳跃');
-  lines.push('统计接口    : ' + base.httpUrl + '/api/stats   （演示数据：/api/demo）');
+  lines.push('统计接口    : ' + base.httpUrl + '/api/stats');
   lines.push('WS 地址     : ' + base.wsUrl + '?role=controller&code=' + code);
   lines.push('有效配对码  : ' + opts.codes.join(', ') + (opts.expiredCodes.length ? '   过期码: ' + opts.expiredCodes.join(', ') : ''));
   if (opts.expireAfterMs > 0) lines.push('配对码过期  : 首次配对后 ' + opts.expireAfterMs + 'ms 过期');

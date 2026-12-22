@@ -16,7 +16,9 @@ import io.netty.util.AttributeKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * WebSocket 业务 Handler：连接鉴权、配对绑定、输入/事件转发、心跳、超时清理、分数入库。
@@ -29,6 +31,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
 
     private static final Logger log = LoggerFactory.getLogger(GatewayHandler.class);
     private static final AttributeKey<String> ROLE = AttributeKey.valueOf("snowrush.role");
+    private static final Set<String> CONTROLLER_EVENTS = Set.of("restart", "toggle-pause", "pause");
 
     private final ObjectMapper json;
     private final PairService pairService;
@@ -159,7 +162,11 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         }
     }
 
-    /** 输入转发到同配对码的 PC 通道（30Hz 量级，直接透传；按通道反向索引 O(1) 直查）。 */
+    /**
+     * 竞速输入白名单转发：只允许 steer / throttle / brake / airbrake，数值钳制到协议范围，
+     * 丢弃客户端夹带的其他字段。旧滑雪协议的 tuck/jump 不再被转发。
+     * 30Hz 量级，按通道反向索引 O(1) 直查。
+     */
     private void forwardInput(Channel ch, JsonNode node) {
         PairService.PairState state = pairService.lookupByChannel(new ChannelImpl(ch));
         if (state == null) {
@@ -171,7 +178,14 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             sendError(ch, "玩家未在线");
             return;
         }
-        player.sendText(node.toString());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("type", "input");
+        out.put("seq", Math.max(0, node.path("seq").asInt(0)));
+        out.put("steer", round4(clamp(num(node, "steer", 0.0), -1.0, 1.0)));
+        out.put("throttle", round4(clamp(num(node, "throttle", 0.0), 0.0, 1.0)));
+        out.put("brake", round4(clamp(num(node, "brake", 0.0), 0.0, 1.0)));
+        out.put("airbrake", round4(clamp(num(node, "airbrake", 0.0), -1.0, 1.0)));
+        player.sendText(toJson(out));
     }
 
     private void forwardEvent(Channel ch, JsonNode node) {
@@ -185,7 +199,12 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             sendError(ch, "玩家未在线");
             return;
         }
-        player.sendText(node.toString());
+        String event = node.path("event").asText("");
+        if (!CONTROLLER_EVENTS.contains(event)) {
+            sendError(ch, "不支持的手柄事件: " + event);
+            return;
+        }
+        player.sendText(toJson(Map.of("type", "event", "event", event)));
     }
 
     /** 玩家提交分数：校验 → 入库 → 应答 recordId/best/rank。 */
@@ -204,18 +223,23 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             long userId = Long.parseLong(jwtService.parse(token).getSubject());
             var user = authService.requireUserById(userId);
             String mode = node.path("mode").asText(null);
-            int score = node.path("score").asInt(-1);
-            long timeMs = node.path("timeMs").asLong(-1);
-            int distanceM = node.path("distanceM").asInt(-1);
-            int coins = node.path("coins").asInt(-1);
+            long totalMs = node.path("totalMs").asLong(-1);
+            long bestLapMs = node.path("bestLapMs").asLong(-1);
+            int topSpeedKph = node.path("topSpeedKph").asInt(-1);
+            int boostCount = node.path("boostCount").asInt(-1);
+            int collisions = node.path("collisions").asInt(-1);
 
-            var result = gameService.submitScore(user, mode, score, timeMs, distanceM, coins);
-            sendText(ch, toJson(Map.of(
-                    "type", "score_ack",
-                    "recordId", result.recordId(),
-                    "best", "time".equals(mode) || "slalom".equals(mode)
-                            ? result.bestTimeMs() : result.bestScore(),
-                    "rank", result.rank())));
+            var result = gameService.submitScore(user, mode, totalMs, bestLapMs,
+                    topSpeedKph, boostCount, collisions);
+            Map<String, Object> ack = new LinkedHashMap<>();
+            ack.put("type", "score_ack");
+            ack.put("recordId", result.recordId());
+            ack.put("best", result.bestTotalMs());
+            ack.put("bestTotalMs", result.bestTotalMs());
+            ack.put("bestLapMs", result.bestLapMs());
+            ack.put("rank", result.rank());
+            ack.put("pointsAwarded", result.pointsAwarded());
+            sendText(ch, toJson(ack));
         } catch (com.snowrush.common.ApiException e) {
             sendError(ch, e.getMessage());
         } catch (Exception e) {
@@ -253,6 +277,20 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         Map<String, java.util.List<String>> params = ch.attr(GatewayInitializer.QUERY_PARAMS).get();
         Map<String, String> q = flatten(params);
         return q.get(name);
+    }
+
+    private static double num(JsonNode node, String field, double fallback) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? value.asDouble() : fallback;
+    }
+
+    private static double clamp(double value, double lo, double hi) {
+        if (!Double.isFinite(value)) return 0.0;
+        return Math.max(lo, Math.min(hi, value));
+    }
+
+    private static double round4(double value) {
+        return Math.round(value * 10_000.0) / 10_000.0;
     }
 
     private static Map<String, String> flatten(Map<String, java.util.List<String>> params) {

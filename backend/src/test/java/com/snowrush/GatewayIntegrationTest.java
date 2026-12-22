@@ -91,17 +91,32 @@ class GatewayIntegrationTest {
         assertTrue(paired.contains("\"type\":\"paired\""));
         assertTrue(paired.contains("\"ok\":true"));
 
-        // 输入转发
-        controller.send("{\"type\":\"input\",\"seq\":1,\"steer\":-0.35,\"tuck\":0.0,\"brake\":0.0,\"jump\":false,\"pause\":false}");
+        // 竞速手柄输入：越界值被钳制，旧滑雪字段（tuck/jump）不再透传
+        controller.send("{\"type\":\"input\",\"seq\":7,\"steer\":-0.35,\"throttle\":1.4,\"brake\":-1,\"airbrake\":0.5,\"tuck\":0.9,\"jump\":true}");
         String input = player.nextMessage(5, TimeUnit.SECONDS);
         assertNotNull(input);
-        assertTrue(input.contains("\"steer\":-0.35"));
+        assertTrue(input.contains("\"type\":\"input\""), input);
+        assertTrue(input.contains("\"seq\":7"), input);
+        assertTrue(input.contains("\"steer\":-0.35"), input);
+        assertTrue(input.contains("\"throttle\":1.0"), "throttle 应被钳制到 1: " + input);
+        assertTrue(input.contains("\"brake\":0.0"), input);
+        assertTrue(input.contains("\"airbrake\":0.5"), input);
+        assertFalse(input.contains("tuck"), "滑雪字段不应透传: " + input);
+        assertFalse(input.contains("jump"), "滑雪字段不应透传: " + input);
 
-        // 事件转发
+        // 事件白名单转发：重开、暂停切换
         controller.send("{\"type\":\"event\",\"event\":\"restart\"}");
         String event = player.nextMessage(5, TimeUnit.SECONDS);
         assertNotNull(event);
         assertTrue(event.contains("\"event\":\"restart\""));
+        controller.send("{\"type\":\"event\",\"event\":\"toggle-pause\"}");
+        String pauseEvent = player.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(pauseEvent);
+        assertTrue(pauseEvent.contains("\"event\":\"toggle-pause\""));
+        controller.send("{\"type\":\"event\",\"event\":\"jump\"}");
+        String rejectedEvent = controller.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(rejectedEvent);
+        assertTrue(rejectedEvent.contains("\"type\":\"error\""), "非竞速事件应被拒绝: " + rejectedEvent);
 
         // 心跳
         controller.send("{\"type\":\"ping\",\"t\":123}");
@@ -110,12 +125,16 @@ class GatewayIntegrationTest {
         assertTrue(pong.contains("\"type\":\"pong\""));
         assertTrue(pong.contains("\"t\":123"));
 
-        // 分数提交入库
-        player.send("{\"type\":\"score\",\"mode\":\"time\",\"score\":120,\"timeMs\":45000,\"distanceM\":800,\"coins\":12}");
+        // HexGL 完赛遥测提交入库
+        player.send("{\"type\":\"score\",\"mode\":\"circuit\",\"laps\":3,\"totalMs\":200000,\"bestLapMs\":61000,\"topSpeedKph\":946,\"boostCount\":4,\"collisions\":2}");
         String ack = player.nextMessage(5, TimeUnit.SECONDS);
         assertNotNull(ack);
         assertTrue(ack.contains("\"type\":\"score_ack\""), "应收到 score_ack: " + ack);
         assertTrue(ack.contains("\"recordId\":"));
+        assertTrue(ack.contains("\"best\":200000"), ack);
+        assertTrue(ack.contains("\"bestLapMs\":61000"), ack);
+        assertTrue(ack.contains("\"rank\":1"), ack);
+        assertTrue(ack.contains("\"pointsAwarded\":"), ack);
 
         player.closeBlocking();
         controller.closeBlocking();
@@ -154,13 +173,111 @@ class GatewayIntegrationTest {
 
         // paired 消息发往两端，先消费掉手柄端的
         assertNotNull(controller.nextMessage(2, TimeUnit.SECONDS));
-        controller.send("{\"type\":\"score\",\"mode\":\"time\",\"score\":1,\"timeMs\":1000,\"distanceM\":10,\"coins\":0}");
+        controller.send("{\"type\":\"score\",\"mode\":\"circuit\",\"totalMs\":200000,\"bestLapMs\":61000,\"topSpeedKph\":946,\"boostCount\":4,\"collisions\":2}");
         String resp = controller.nextMessage(5, TimeUnit.SECONDS);
         assertNotNull(resp);
         assertTrue(resp.contains("\"type\":\"error\""), "手柄不应允许提交分数: " + resp);
 
         player.closeBlocking();
         controller.closeBlocking();
+    }
+
+    @Test
+    void implausibleRaceTelemetryRejectedWithoutRecord() throws Exception {
+        String token = registerAndLogin("gwuserE");
+        String code = requestPair(token);
+        TestClient player = connect("player", code, token);
+        TestClient controller = connect("controller", code, null);
+        assertNotNull(player.nextMessage(5, TimeUnit.SECONDS));
+        assertNotNull(controller.nextMessage(5, TimeUnit.SECONDS));
+
+        // 最快单圈 60s，但三圈总用时仅 150s，与赛制圈数矛盾
+        player.send("{\"type\":\"score\",\"mode\":\"circuit\",\"totalMs\":150000,\"bestLapMs\":60000,\"topSpeedKph\":946,\"boostCount\":4,\"collisions\":2}");
+        String error = player.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(error);
+        assertTrue(error.contains("\"type\":\"error\""), error);
+        assertTrue(error.contains("最快单圈与总用时矛盾"), error);
+
+        // 旧滑雪成绩格式缺少竞速字段，应被拒绝
+        player.send("{\"type\":\"score\",\"mode\":\"time\",\"score\":120,\"timeMs\":45000,\"distanceM\":800,\"coins\":12}");
+        String legacy = player.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(legacy);
+        assertTrue(legacy.contains("\"type\":\"error\""), legacy);
+
+        player.closeBlocking();
+        controller.closeBlocking();
+    }
+
+    @Test
+    void controllerReconnectGetsPairedAgainAndCanDrive() throws Exception {
+        String token = registerAndLogin("gwuserF");
+        String code = requestPair(token);
+        TestClient player = connect("player", code, token);
+        TestClient controller1 = connect("controller", code, null);
+        assertNotNull(player.nextMessage(5, TimeUnit.SECONDS));
+        assertNotNull(controller1.nextMessage(5, TimeUnit.SECONDS));
+
+        controller1.closeBlocking();
+        waitUntil(() -> pairService.lookup(code) != null && pairService.lookup(code).controller() == null,
+                "网关应感知手柄断开并清理通道");
+
+        // 手机自动重连：后端必须再次下发 paired，否则手柄会卡在 PAIRING 反复超时。
+        TestClient controller2 = connect("controller", code, null);
+        String pairedPhone = controller2.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(pairedPhone, "重连手柄必须收到 paired");
+        assertTrue(pairedPhone.contains("\"type\":\"paired\""), pairedPhone);
+        assertTrue(pairedPhone.contains("\"ok\":true"), pairedPhone);
+        String pairedPc = player.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(pairedPc, "PC 也应收到新一次 paired 以刷新状态");
+        assertTrue(pairedPc.contains("\"ok\":true"), pairedPc);
+
+        controller2.send("{\"type\":\"input\",\"seq\":1,\"steer\":0.25,\"throttle\":1,\"brake\":0,\"airbrake\":0}");
+        String input = player.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(input, "新手机通道的输入必须继续转发给原 PC");
+        assertTrue(input.contains("\"throttle\":1.0"), input);
+        assertTrue(input.contains("\"steer\":0.25"), input);
+
+        player.closeBlocking();
+        controller2.closeBlocking();
+    }
+
+    @Test
+    void playerReconnectGetsPairedAndReceivesPhoneInput() throws Exception {
+        String token = registerAndLogin("gwuserG");
+        String code = requestPair(token);
+        TestClient player1 = connect("player", code, token);
+        TestClient controller = connect("controller", code, null);
+        assertNotNull(player1.nextMessage(5, TimeUnit.SECONDS));
+        assertNotNull(controller.nextMessage(5, TimeUnit.SECONDS));
+
+        player1.closeBlocking();
+        waitUntil(() -> pairService.lookup(code) != null && pairService.lookup(code).player() == null,
+                "网关应感知 PC 断开");
+
+        TestClient player2 = connect("player", code, token);
+        String pairedPc = player2.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(pairedPc, "重连 PC 必须收到 paired");
+        assertTrue(pairedPc.contains("\"ok\":true"), pairedPc);
+        String pairedPhone = controller.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(pairedPhone, "仍在线的手柄应获知 PC 已回来");
+        assertTrue(pairedPhone.contains("\"ok\":true"), pairedPhone);
+
+        controller.send("{\"type\":\"input\",\"seq\":2,\"steer\":0,\"throttle\":0.5,\"brake\":0,\"airbrake\":0}");
+        String input = player2.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(input);
+        assertTrue(input.contains("\"throttle\":0.5"), input);
+
+        player2.closeBlocking();
+        controller.closeBlocking();
+    }
+
+    private static void waitUntil(java.util.function.BooleanSupplier condition, String message) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 3000;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) return;
+            Thread.sleep(25);
+        }
+        fail(message);
     }
 
     @Test

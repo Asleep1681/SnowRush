@@ -15,7 +15,7 @@
     <artifactId>snowrush-backend</artifactId>
     <version>0.1.0</version>
     <name>snowrush-backend</name>
-    <description>Backend for SnowRush (3D skiing game): REST API + Netty WSS gateway + admin console</description>
+    <description>Backend for HexRush (HexGL-derived racing game): REST API + Netty WSS gateway + admin console</description>
 
     <properties>
         <java.version>17</java.version>

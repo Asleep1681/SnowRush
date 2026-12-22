@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HexGL · HexRush race runtime</title>
+    <link rel="stylesheet" href="css/fonts.css">
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #030712; }
+      #hex-main, #hex-overlay { position: absolute; inset: 0; overflow: hidden; }
+      #hex-main { z-index: 1; }
+      #hex-overlay { z-index: 2; pointer-events: none; }
+      canvas { display: block; width: 100% !important; height: 100% !important; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <!-- Minimal host page for the vendored HexGL engine (BKcore, MIT / CC-BY-NC per file).
+         The original HexGL menus, analytics, social links and external assets are intentionally omitted. -->
+    <div id="hex-main"></div>
+    <div id="hex-overlay"></div>
+
+    <script src="libs/Three.dev.js"></script>
+    <script src="libs/ShaderExtras.js"></script>
+    <script src="libs/postprocessing/EffectComposer.js"></script>
+    <script src="libs/postprocessing/RenderPass.js"></script>
+    <script src="libs/postprocessing/BloomPass.js"></script>
+    <script src="libs/postprocessing/ShaderPass.js"></script>
+    <script src="libs/postprocessing/MaskPass.js"></script>
+
+    <script src="bkcore.coffee/controllers/TouchController.js"></script>
+    <script src="bkcore.coffee/controllers/OrientationController.js"></script>
+    <script src="bkcore.coffee/controllers/GamepadController.js"></script>
+    <script src="bkcore.coffee/Timer.js"></script>
+    <script src="bkcore.coffee/ImageData.js"></script>
+    <script src="bkcore.coffee/Utils.js"></script>
+
+    <script src="bkcore/threejs/RenderManager.js"></script>
+    <script src="bkcore/threejs/Shaders.js"></script>
+    <script src="bkcore/threejs/Particles.js"></script>
+    <script src="bkcore/threejs/Loader.js"></script>
+    <script src="bkcore/Audio.js"></script>
+
+    <script src="bkcore/hexgl/HUD.js"></script>
+    <script src="bkcore/hexgl/RaceData.js"></script>
+    <script src="bkcore/hexgl/ShipControls.js"></script>
+    <script src="bkcore/hexgl/ShipEffects.js"></script>
+    <script src="bkcore/hexgl/CameraChase.js"></script>
+    <script src="bkcore/hexgl/Gameplay.js"></script>
+    <script src="bkcore/hexgl/tracks/Cityscape.js"></script>
+    <script src="bkcore/hexgl/HexGL.js"></script>
+    <script src="race-bridge.js"></script>
+  </body>
+</html>

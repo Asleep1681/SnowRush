@@ -1,18 +1,24 @@
-// 输入抽象层：键盘与手机 WS 输入最终都映射为同一个 InputState，
-// 游戏逻辑不得区分输入来源。
+// 竞速输入抽象层：键盘和手机手柄最终都归一化为同一份车辆输入。
+// steer / airbrake: -1（左）.. +1（右）；throttle / brake: 0..1。
 import { CONFIG } from '../config.js';
+
+const EMPTY_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0, airbrake: 0 });
+
+function clamp(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return n < lo ? lo : n > hi ? hi : n;
+}
 
 export class InputManager {
   constructor() {
-    // 当前帧输入状态（归一化：steer -1..1，tuck/brake 0..1）
-    this.state = { steer: 0, tuck: 0, brake: 0, jump: false, pause: false };
-    // 每帧消费的边沿事件（jump/pause 按下沿）
-    this.events = { jump: false, pause: false, restart: false };
-    // 手机 WS 是否已连接（掉线时键盘仍可玩）
+    this._keyboard = { ...EMPTY_INPUT };
+    this._mobile = { ...EMPTY_INPUT };
+    this._mobileLastActiveAt = 0;
+    this._down = new Set();
+    this.events = { pauseToggle: false, restart: false };
     this.wsConnected = false;
-    // 手机输入原始值（用于调试/UI 显示）
-    this.wsLast = { steer: 0, tuck: 0, brake: 0 };
-    this._keyState = {};
+    this.wsLast = null;
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onKeyUp = this._onKeyUp.bind(this);
     this._onBlur = this._onBlur.bind(this);
@@ -28,73 +34,86 @@ export class InputManager {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
+    this._onBlur();
   }
 
   _onKeyDown(e) {
-    if (this._keyState[e.code]) return; // 忽略按住重复
-    this._keyState[e.code] = true;
-    switch (e.code) {
-      case 'KeyA': case 'ArrowLeft': this.state.steer = -1; break;
-      case 'KeyD': case 'ArrowRight': this.state.steer = 1; break;
-      case 'KeyW': case 'ArrowUp': this.state.tuck = 1; break;
-      case 'KeyS': case 'ArrowDown': this.state.brake = 1; break;
-      case 'Space': this.events.jump = true; e.preventDefault(); break;
-      case 'KeyR': this.events.restart = true; break;
-      case 'Escape': this.events.pause = true; break;
-      default: break;
-    }
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    const racingKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+    if (racingKeys.includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    this._down.add(e.code);
+    if (e.code === 'Escape' || e.code === 'KeyP') this.events.pauseToggle = true;
+    if (e.code === 'KeyR') this.events.restart = true;
+    this._syncKeyboard();
   }
 
   _onKeyUp(e) {
-    this._keyState[e.code] = false;
-    switch (e.code) {
-      case 'KeyA': case 'ArrowLeft':
-        if (this.state.steer < 0) this.state.steer = this._keyState['KeyD'] || this._keyState['ArrowRight'] ? 1 : 0;
-        break;
-      case 'KeyD': case 'ArrowRight':
-        if (this.state.steer > 0) this.state.steer = this._keyState['KeyA'] || this._keyState['ArrowLeft'] ? -1 : 0;
-        break;
-      case 'KeyW': case 'ArrowUp': this.state.tuck = 0; break;
-      case 'KeyS': case 'ArrowDown': this.state.brake = 0; break;
-      default: break;
-    }
+    this._down.delete(e.code);
+    this._syncKeyboard();
   }
 
   _onBlur() {
-    // 失焦时清空所有按键，避免“卡键”
-    this._keyState = {};
-    this.state.steer = 0;
-    this.state.tuck = 0;
-    this.state.brake = 0;
+    this._down.clear();
+    this._syncKeyboard();
   }
 
-  // 手机 WS 输入：steer -1..1，tuck/brake 0..1，与键盘同一结构
+  _syncKeyboard() {
+    const down = this._down;
+    const left = down.has('KeyA') || down.has('ArrowLeft');
+    const right = down.has('KeyD') || down.has('ArrowRight');
+    const airLeft = down.has('KeyQ');
+    const airRight = down.has('KeyE');
+    this._keyboard = {
+      steer: (right ? 1 : 0) - (left ? 1 : 0),
+      throttle: down.has('KeyW') || down.has('ArrowUp') ? 1 : 0,
+      brake: down.has('KeyS') || down.has('ArrowDown') ? 1 : 0,
+      airbrake: (airRight ? 1 : 0) - (airLeft ? 1 : 0),
+    };
+  }
+
+  /** 返回本帧应送入 HexGL 的输入。手机 600ms 内有数据时以手机为准，否则回退键盘。 */
+  getState(now = performance.now()) {
+    return this.isMobileActive(now) ? { ...this._mobile } : { ...this._keyboard };
+  }
+
+  /** 只有手机确实在给出非中立操控时才占用控制权；松手后键盘立即可用。 */
+  isMobileActive(now = performance.now()) {
+    return this.wsConnected && this._mobileLastActiveAt > 0
+      && now - this._mobileLastActiveAt <= CONFIG.net.mobileInputTimeoutMs;
+  }
+
+  setMobileConnected(connected) {
+    this.wsConnected = !!connected;
+    if (!connected) this._mobile = { ...EMPTY_INPUT };
+    if (!connected) this._mobileLastActiveAt = 0;
+  }
+
+  /** 手机 30Hz 输入帧；后端已做范围校验，这里再做一次防御性归一化。 */
   applyMobileInput(msg) {
-    if (msg.type !== 'input') return;
+    if (!msg || msg.type !== 'input') return;
     this.wsConnected = true;
-    this.wsLast = { steer: msg.steer ?? 0, tuck: msg.tuck ?? 0, brake: msg.brake ?? 0 };
-    this.state.steer = clamp(msg.steer ?? 0, -1, 1);
-    this.state.tuck = clamp(msg.tuck ?? 0, 0, 1);
-    this.state.brake = clamp(msg.brake ?? 0, 0, 1);
-    if (msg.jump) this.events.jump = true;
-    if (msg.pause) this.events.pause = true;
+    const next = {
+      steer: clamp(msg.steer, -1, 1),
+      throttle: clamp(msg.throttle, 0, 1),
+      brake: clamp(msg.brake, 0, 1),
+      airbrake: clamp(msg.airbrake, -1, 1),
+    };
+    const active = Math.abs(next.steer) > 0.02 || next.throttle > 0.02 || next.brake > 0.02 || Math.abs(next.airbrake) > 0.02;
+    this._mobileLastActiveAt = active ? performance.now() : 0;
+    this._mobile = next;
+    this.wsLast = { ...next };
   }
 
-  // 手机事件（restart 等）
+  /** 手柄事件：toggle-pause / restart。 */
   applyMobileEvent(msg) {
-    if (msg.type !== 'event') return;
+    if (!msg || msg.type !== 'event') return;
+    if (msg.event === 'toggle-pause' || msg.event === 'pause') this.events.pauseToggle = true;
     if (msg.event === 'restart') this.events.restart = true;
-    if (msg.event === 'pause') this.events.pause = true;
   }
 
-  // 每帧末尾调用：消费边沿事件，避免重复触发
   endFrame() {
-    this.events.jump = false;
-    this.events.pause = false;
+    this.events.pauseToggle = false;
     this.events.restart = false;
   }
-}
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
 }

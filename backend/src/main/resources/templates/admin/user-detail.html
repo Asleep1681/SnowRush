@@ -8,7 +8,7 @@
 <body class="bg-light">
 <nav class="navbar navbar-dark bg-primary mb-4">
   <div class="container-fluid">
-    <span class="navbar-brand">雪境冲线 · 管理端</span>
+    <span class="navbar-brand">HexRush 极速光轨 · 管理端</span>
     <div>
       <a class="btn btn-outline-light btn-sm" href="/admin/users">用户</a>
       <a class="btn btn-outline-light btn-sm" href="/admin/records">对局记录</a>
@@ -42,15 +42,17 @@
     <div class="card-body">
       <h6>该用户最近对局（按用户筛选）</h6>
       <table class="table table-sm">
-        <thead><tr><th>模式</th><th>分数</th><th>用时(ms)</th><th>距离(m)</th><th>金币</th><th>时间</th></tr></thead>
+        <thead><tr><th>赛制</th><th>总用时(ms)</th><th>最快圈(ms)</th><th>圈数</th><th>极速(km/h)</th><th>氮气带</th><th>碰撞</th><th>时间</th></tr></thead>
         <tbody>
-          <tr th:if="${#lists.isEmpty(userRecords)}"><td colspan="6" class="text-muted">暂无记录</td></tr>
+          <tr th:if="${#lists.isEmpty(userRecords)}"><td colspan="8" class="text-muted">暂无记录</td></tr>
           <tr th:each="r : ${userRecords}">
             <td th:text="${r.mode}"></td>
-            <td th:text="${r.score}"></td>
-            <td th:text="${r.timeMs}"></td>
-            <td th:text="${r.distanceM}"></td>
-            <td th:text="${r.coins}"></td>
+            <td th:text="${r.totalMs}"></td>
+            <td th:text="${r.bestLapMs}"></td>
+            <td th:text="${r.laps}"></td>
+            <td th:text="${r.topSpeedKph}"></td>
+            <td th:text="${r.boostCount}"></td>
+            <td th:text="${r.collisions}"></td>
             <td th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
           </tr>
         </tbody>

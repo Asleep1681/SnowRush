@@ -1,5 +1,5 @@
 /*!
- * 雪境冲线 · 手机体感手柄 —— 连接管理（配对流、心跳、看门狗、退避重连、延迟测量）
+ * HexRush 极速光轨 · 手机竞速手柄 —— 连接管理（配对流、心跳、看门狗、退避重连、延迟测量）
  * 浏览器：window.ControllerNet.ControllerConnection；Node：require('./ws-client.js').ControllerConnection
  * 所有依赖（WebSocket 构造函数、定时器、时钟）均可注入，便于单元测试。
  */

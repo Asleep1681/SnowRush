@@ -1,5 +1,5 @@
-// REST API 客户端：登录/注册、配对、排行榜。
-// 后端未就绪时自动降级到本地 mock（tools/mock-api.mjs 逻辑内联在下方）。
+// REST API 客户端：登录/注册、配对、竞速排行榜与个人最佳。
+// 仅前端本地预览时降级到演示数据；正式运行由 Spring Boot 提供真实接口。
 import { CONFIG, deriveEndpoints } from '../config.js';
 
 const TOKEN_KEY = 'snow_rush_token';
@@ -91,7 +91,10 @@ export async function pair() {
 }
 
 export async function getLeaderboard(mode) {
-  return request(`/api/leaderboard?mode=${mode}`);
+  const data = await request(`/api/leaderboard?mode=${mode}`);
+  // 后端与 mock 的返回结构不同：后端返回数组，mock 返回 {entries}；统一成 {entries}
+  if (Array.isArray(data)) return { mode, entries: data };
+  return data;
 }
 
 export async function getPersonalBest(mode) {
@@ -113,22 +116,24 @@ async function mockRequest(path, { method, body }) {
     const code = String(Math.floor(1000 + Math.random() * 9000));
     return {
       code,
-      controllerUrl: `${location.origin}/controller.html`,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      controllerUrl: `${location.origin}/controller?code=${code}`,
+      expiresAt: Date.now() + 10 * 60 * 1000,
     };
   }
   if (path.startsWith('/api/leaderboard')) {
+    const mode = new URLSearchParams(path.split('?')[1] || '').get('mode') || 'circuit';
     return {
-      mode: path.split('=')[1],
+      mode,
       entries: [
-        { username: '雪豹', score: 9820, timeMs: 41200 },
-        { username: '疾风', score: 9410, timeMs: 42900 },
-        { username: '阿雪', score: 8760, timeMs: 44500 },
+        { username: 'NEON_01', totalMs: 198450, bestLapMs: 64120, topSpeedKph: 946 },
+        { username: 'APEX_R', totalMs: 205310, bestLapMs: 66280, topSpeedKph: 921 },
+        { username: 'GLIDER', totalMs: 213880, bestLapMs: 68940, topSpeedKph: 905 },
       ],
     };
   }
   if (path.startsWith('/api/best')) {
-    return { mode: path.split('=')[1], best: null };
+    const mode = new URLSearchParams(path.split('?')[1] || '').get('mode') || 'circuit';
+    return { mode, best: null, bestLapMs: null };
   }
   return {};
 }

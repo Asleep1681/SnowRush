@@ -8,7 +8,7 @@
 <body class="bg-light">
 <nav class="navbar navbar-dark bg-primary mb-4">
   <div class="container-fluid">
-    <span class="navbar-brand">雪境冲线 · 管理端</span>
+    <span class="navbar-brand">HexRush 极速光轨 · 管理端</span>
     <div>
       <a class="btn btn-outline-light btn-sm" href="/admin/users">用户</a>
       <a class="btn btn-outline-light btn-sm" href="/admin/records">对局记录</a>
@@ -24,9 +24,9 @@
         <div class="col-auto">
           <select class="form-select" name="mode">
             <option value="">全部模式</option>
-            <option value="time" th:selected="${mode == 'time'}">计时速降</option>
-            <option value="endless" th:selected="${mode == 'endless'}">无尽滑行</option>
-            <option value="slalom" th:selected="${mode == 'slalom'}">旗门挑战</option>
+            <option value="sprint" th:selected="${mode == 'sprint'}">单圈冲刺</option>
+            <option value="circuit" th:selected="${mode == 'circuit'}">三圈正赛</option>
+            <option value="grandprix" th:selected="${mode == 'grandprix'}">极速大奖赛</option>
           </select>
         </div>
         <div class="col-auto">
@@ -35,19 +35,21 @@
         <div class="col-auto"><button class="btn btn-primary">查询</button></div>
       </form>
       <table class="table table-sm align-middle">
-        <thead><tr><th>ID</th><th>用户ID</th><th>模式</th><th>分数</th><th>用时(ms)</th><th>距离(m)</th><th>金币</th><th>时间</th></tr></thead>
+        <thead><tr><th>ID</th><th>用户ID</th><th>赛制</th><th>总用时(ms)</th><th>最快圈(ms)</th><th>圈数</th><th>极速(km/h)</th><th>氮气带</th><th>碰撞</th><th>时间</th></tr></thead>
         <tbody>
           <tr th:each="r : ${records}">
             <td th:text="${r.id}"></td>
             <td th:text="${r.userId}"></td>
             <td th:text="${r.mode}"></td>
-            <td th:text="${r.score}"></td>
-            <td th:text="${r.timeMs}"></td>
-            <td th:text="${r.distanceM}"></td>
-            <td th:text="${r.coins}"></td>
+            <td th:text="${r.totalMs}"></td>
+            <td th:text="${r.bestLapMs}"></td>
+            <td th:text="${r.laps}"></td>
+            <td th:text="${r.topSpeedKph}"></td>
+            <td th:text="${r.boostCount}"></td>
+            <td th:text="${r.collisions}"></td>
             <td th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
           </tr>
-          <tr th:if="${#lists.isEmpty(records)}"><td colspan="8" class="text-center text-muted">暂无记录</td></tr>
+          <tr th:if="${#lists.isEmpty(records)}"><td colspan="10" class="text-center text-muted">暂无记录</td></tr>
         </tbody>
       </table>
     </div>

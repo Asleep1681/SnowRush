@@ -1,5 +1,5 @@
 /*!
- * 雪境冲线 · 手机体感手柄 —— 核心逻辑
+ * HexRush 极速光轨 · 手机竞速手柄 —— 核心逻辑（协议 v2）
  * 无 DOM 依赖的纯函数 + 小型状态对象，浏览器（window.ControllerCore）与 Node（require）均可使用。
  * 包含：传感器姿态换算（重力向量投影）、校准/死区/范围映射、摇杆映射、输入合成、
  *       协议编解码、重连退避、延迟统计、参数解析。
@@ -10,8 +10,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.0.0';
-  const PROTOCOL_VERSION = 1;
+  const VERSION = '2.0.0';
+  const PROTOCOL_VERSION = 2;
 
   /** 时间约定（毫秒）。与 docs/controller-protocol.md 保持一致。 */
   const TIMING = Object.freeze({
@@ -33,7 +33,7 @@
     deadzoneSteer: 0.07,
     rangeSteer: 0.42,
     deadzonePitch: 0.08,
-    rangeTuck: 0.36,
+    rangeThrottle: 0.36,
     rangeBrake: 0.40,
     smoothing: 0.30
   });
@@ -44,7 +44,7 @@
 
   const TWO_PI = Math.PI * 2;
   const DEG = Math.PI / 180;
-  const ZERO_CONTROL = Object.freeze({ steer: 0, tuck: 0, brake: 0 });
+  const ZERO_CONTROL = Object.freeze({ steer: 0, throttle: 0, brake: 0, airbrake: 0 });
 
   /* ------------------------------------------------------------------ *
    * 基础数学
@@ -153,11 +153,11 @@
    *  - 低通滤波：对设备坐标系中的重力分量做指数平滑，抑制传感器噪声；
    *  - 校准：记录中立姿态的重力向量 n0（设备坐标系），之后按当前屏幕方向把
    *    (g - n0) 投影到屏幕右/上方向得到转向与俯仰量；
-   *  - 死区 + 量程映射到 steer ∈ [-1,1]、tuck ∈ [0,1]、brake ∈ [0,1]。
+   *  - 死区 + 量程映射到 steer ∈ [-1,1]、throttle ∈ [0,1]、brake ∈ [0,1]。
    *
    * 输出符号约定（与屏幕方向无关）：
    *   steer > 0：设备右侧压低（右转）；steer < 0：左侧压低（左转）
-   *   tuck  > 0：设备远侧（屏幕上方）压低（前倾）
+   *   throttle  > 0：设备远侧（屏幕上方）压低（前倾）
    *   brake > 0：设备近侧压低（后仰）
    */
   function createTiltMapper(opts) {
@@ -209,9 +209,9 @@
       const dy = cur.sy - ref.sy; // 屏幕上方向上的倾斜增量（g）
 
       const steer = clamp(softDeadzone(dx, cfg.deadzoneSteer, cfg.rangeSteer), -1, 1);
-      const tuckRaw = softDeadzone(dy, cfg.deadzonePitch, cfg.rangeTuck);
+      const throttleRaw = softDeadzone(dy, cfg.deadzonePitch, cfg.rangeThrottle);
       const brakeRaw = softDeadzone(-dy, cfg.deadzonePitch, cfg.rangeBrake);
-      const tuck = clamp(tuckRaw > 0 ? tuckRaw : 0, 0, 1);
+      const throttle = clamp(throttleRaw > 0 ? throttleRaw : 0, 0, 1);
       const brake = clamp(brakeRaw > 0 ? brakeRaw : 0, 0, 1);
 
       return {
@@ -220,7 +220,7 @@
         deltaX: dx,
         deltaY: dy,
         steer: steer,
-        tuck: tuck,
+        throttle: throttle,
         brake: brake,
         angle: angle,
         calibrated: calibrated,
@@ -259,7 +259,7 @@
         deadzoneSteer: cfg.deadzoneSteer,
         rangeSteer: cfg.rangeSteer,
         deadzonePitch: cfg.deadzonePitch,
-        rangeTuck: cfg.rangeTuck,
+        rangeThrottle: cfg.rangeThrottle,
         rangeBrake: cfg.rangeBrake,
         smoothing: cfg.smoothing,
         calibrated: calibrated,
@@ -278,7 +278,7 @@
 
   /**
    * 摇杆向量 → 控制量。dx ∈ [-1,1] 向右为正；dy ∈ [-1,1] 向下为正（屏幕坐标）。
-   *   左右 → steer；上推（dy<0）→ tuck；下拉（dy>0）→ brake。
+   *   左右 → steer；上推（dy<0）→ throttle；下拉（dy>0）→ brake。
    * 两轴独立做死区，便于斜向推动时仍能保持转向。
    */
   function mapJoystick(dx, dy, deadzone) {
@@ -289,7 +289,7 @@
     const fwd = softDeadzone(-y, dz, 1);
     return {
       steer: clamp(steer, -1, 1),
-      tuck: fwd > 0 ? fwd : 0,
+      throttle: fwd > 0 ? fwd : 0,
       brake: fwd < 0 ? -fwd : 0
     };
   }
@@ -300,23 +300,27 @@
 
   /**
    * 合成最终输入：
-   *  - base：{ steer, tuck, brake }，来自当前激活的控制源（体感 / 摇杆 / 调试）
-   *  - brakeButton：按下刹车大按钮时 brake 强制为 1（不影响转向，支持边转边刹）
-   *  - jump / pause：按钮与开关状态
+   *  - base：{ steer, throttle, brake }，来自当前激活的控制源（体感 / 摇杆 / 调试）
+   *  - throttleButton：按住右侧推进大按钮时 throttle 强制为 1
+   *  - brakeButton：按住刹车时 brake 强制为 1（不影响转向，支持边转边刹）
+   *  - airbrakeLeft / airbrakeRight：可选空气制动（HexGL 的 Q/E 漂移），输出 -1 / +1
    */
   function composeInput(opts) {
     const o = opts || {};
     const base = o.base || ZERO_CONTROL;
     const steer = clamp(base.steer, -1, 1);
-    const tuck = clamp(base.tuck, 0, 1);
+    let throttle = clamp(base.throttle, 0, 1);
     let brake = clamp(base.brake, 0, 1);
+    let airbrake = clamp(base.airbrake == null ? 0 : base.airbrake, -1, 1);
+    if (o.throttleButton) throttle = 1;
     if (o.brakeButton) brake = 1;
+    if (o.airbrakeLeft) airbrake = -1;
+    if (o.airbrakeRight) airbrake = 1;
     return {
       steer: round(steer, 4),
-      tuck: round(tuck, 4),
+      throttle: round(throttle, 4),
       brake: round(brake, 4),
-      jump: !!o.jump,
-      pause: !!o.pause
+      airbrake: round(airbrake, 4)
     };
   }
 
@@ -329,10 +333,9 @@
       type: 'input',
       seq: s,
       steer: clamp(round(p.steer, 4), -1, 1),
-      tuck: clamp(round(p.tuck, 4), 0, 1),
+      throttle: clamp(round(p.throttle, 4), 0, 1),
       brake: clamp(round(p.brake, 4), 0, 1),
-      jump: !!p.jump,
-      pause: !!p.pause
+      airbrake: clamp(round(p.airbrake, 4), -1, 1)
     };
   }
 
@@ -343,6 +346,17 @@
 
   function buildRestartEvent() {
     return { type: 'event', event: 'restart' };
+  }
+
+  /** 暂停/继续采用无状态切换事件，主机与手机各自状态不会因丢帧而要求同步。 */
+  function buildPauseToggleEvent() {
+    return { type: 'event', event: 'toggle-pause' };
+  }
+
+  /** 构造白名单手柄事件；未知事件返回 null，避免把任意字符串发到网关。 */
+  function buildEventMessage(event) {
+    if (event === 'restart' || event === 'toggle-pause') return { type: 'event', event: event };
+    return null;
   }
 
   /** 估算字符串的 UTF-8 字节长度（用于限制入站消息大小）。 */
@@ -422,7 +436,8 @@
     if (!override) {
       const host = String(o.hostname || 'localhost').replace(/^\[|\]$/g, '');
       const hostPart = host.indexOf(':') >= 0 ? '[' + host + ']' : host;
-      base = 'wss://' + hostPart + ':9443/ws';
+      // 生产 HTTPS 页面走 wss://host:9443；本地明文 HTTP 开发 profile 则走 ws://host:9443。
+      base = (o.pageProtocol === 'http:' ? 'ws://' : 'wss://') + hostPart + ':9443/ws';
     } else if (override === 'same' || override === 'auto') {
       const proto = o.pageProtocol === 'https:' ? 'wss://' : 'ws://';
       base = proto + o.pageHost + '/ws';
@@ -559,6 +574,8 @@
     buildInputMessage: buildInputMessage,
     buildPingMessage: buildPingMessage,
     buildRestartEvent: buildRestartEvent,
+    buildPauseToggleEvent: buildPauseToggleEvent,
+    buildEventMessage: buildEventMessage,
     utf8ByteLength: utf8ByteLength,
     parseServerMessage: parseServerMessage,
     normalizeCode: normalizeCode,

@@ -4,7 +4,7 @@ import com.snowrush.common.ApiException;
 import com.snowrush.domain.Announcement;
 import com.snowrush.domain.User;
 import com.snowrush.repository.AnnouncementRepository;
-import com.snowrush.repository.GameRecordRepository;
+import com.snowrush.repository.RaceRecordRepository;
 import com.snowrush.repository.UserRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -22,12 +22,12 @@ public class AdminService {
 
     private final JdbcTemplate jdbc;
     private final UserRepository users;
-    private final GameRecordRepository records;
+    private final RaceRecordRepository records;
     private final AnnouncementRepository announcements;
     private final BCryptPasswordEncoder passwordEncoder;
 
     public AdminService(JdbcTemplate jdbc, UserRepository users,
-                       GameRecordRepository records, AnnouncementRepository announcements) {
+                       RaceRecordRepository records, AnnouncementRepository announcements) {
         this.jdbc = jdbc;
         this.users = users;
         this.records = records;
@@ -78,7 +78,7 @@ public class AdminService {
         return users.updateBanned(userId, banned);
     }
 
-    public List<com.snowrush.domain.GameRecord> listRecords(String mode, Long userId, int limit) {
+    public List<com.snowrush.domain.RaceRecord> listRecords(String mode, Long userId, int limit) {
         if (userId != null) {
             return records.findByUser(userId, mode, limit);
         }

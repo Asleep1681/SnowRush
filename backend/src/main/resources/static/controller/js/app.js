@@ -1,5 +1,5 @@
 /*!
- * 雪境冲线 · 手机体感手柄 —— 页面交互
+ * HexRush 极速光轨 · 手机竞速手柄 —— 页面交互（协议 v2）
  * 依赖：config.js（可选）、js/core.js、js/ws-client.js
  * 负责：DOM 绑定、体感权限与采样、校准、虚拟摇杆、按钮、连接状态、心跳/延迟显示、
  *       重连与后台上台恢复、Wake Lock、桌面调试面板、首次提示与各类遮罩。
@@ -19,19 +19,20 @@
   const params = Core.parseQuery(window.location.search);
   const flagOn = function (v) { return /^(1|true|yes|on)$/i.test(String(v == null ? '' : v)); };
 
-  // 键盘动作映射：W 前进（tuck=1）、A 左转（steer=-1）、S 刹车（brake=1）、D 右转（steer=+1）、空格 跳跃
+  // 无手机时的键盘映射：W/↑ 推进、S/↓ 刹车、A/D 转向、Q/E 左/右空气制动。
   const KEY_ACTIONS = {
     KeyW: 'up', ArrowUp: 'up',
     KeyA: 'left', ArrowLeft: 'left',
     KeyS: 'down', ArrowDown: 'down',
     KeyD: 'right', ArrowRight: 'right',
-    Space: 'jump'
+    KeyQ: 'airLeft',
+    KeyE: 'airRight'
   };
 
   /**
    * 输入方式：
-   *   touch    —— 手机/平板/触屏设备，原虚拟摇杆 + 大按钮 + 体感（保持不改变）
-   *   keyboard —— 无触摸能力的桌面浏览器（无手机时的电脑端调试/替代手柄），W/A/S/D/空格
+   *   touch    —— 手机/平板/触屏设备：虚拟摇杆 + 推进/刹车大按钮 + 体感
+   *   keyboard —— 无触摸能力的桌面浏览器：W/A/S/D/Q/E 替代手柄
    * 可用 URL 参数强制覆盖：?input=keyboard 或 ?input=touch（亦支持 ?kb=1 / ?touch=1）
    */
   function detectInputMode() {
@@ -68,15 +69,15 @@
     joyBase: $('joyBase'),
     joyKnob: $('joyKnob'),
     btnBrake: $('btnBrake'),
-    btnJump: $('btnJump'),
+    btnThrottle: $('btnThrottle'),
     hintBar: $('hintBar'),
     debugPanel: $('debugPanel'),
     dbgActive: $('dbgActive'),
     dbgSteer: $('dbgSteer'),
-    dbgTuck: $('dbgTuck'),
+    dbgThrottle: $('dbgThrottle'),
     dbgBrake: $('dbgBrake'),
     dbgSteerOut: $('dbgSteerOut'),
-    dbgTuckOut: $('dbgTuckOut'),
+    dbgThrottleOut: $('dbgThrottleOut'),
     dbgBrakeOut: $('dbgBrakeOut'),
     dbgStats: $('dbgStats'),
     toast: $('toast'),
@@ -128,10 +129,10 @@
     lastSentAt: 0,
     ticker: null,
     paused: false,
-    buttons: { brake: false, jump: false },
-    keys: { up: false, left: false, down: false, right: false, jump: false },
-    joy: { steer: 0, tuck: 0, brake: 0, x: 0, y: 0 },
-    debugInput: { active: false, steer: 0, tuck: 0, brake: 0, kbSteer: 0, kbTuck: 0, kbBrake: 0, jump: false },
+    buttons: { brake: false, throttle: false },
+    keys: { up: false, left: false, down: false, right: false, airLeft: false, airRight: false },
+    joy: { steer: 0, throttle: 0, brake: 0, x: 0, y: 0 },
+    debugInput: { active: false, steer: 0, throttle: 0, brake: 0, kbSteer: 0, kbThrottle: 0, kbBrake: 0 },
     rtt: null,
     latencySnap: null,
     flash: null,
@@ -256,14 +257,14 @@
     if (state.mode === 'keyboard') {
       text = state.paused
         ? '已暂停 · 按 P 或点击「继续」恢复'
-        : '键盘：W 前进 · A 左转 · S 刹车 · D 右转 · 空格 跳跃';
+        : '键盘：W 推进 · A 左转 · S 刹车 · D 右转 · Q/E 空气制动';
     } else if (state.paused) text = '已暂停 · 点击「继续」恢复';
     else if (state.mode === 'tilt') {
-      if (tilt.status === 'active') text = '左右倾斜转向 · 前倾加速 · 后仰刹车 · 左键刹车 · 右键跳跃';
+      if (tilt.status === 'active') text = '左右倾斜转向 · 前倾推进 · 后仰刹车 · 左键刹车 · 右键推进';
       else if (tilt.status === 'requesting' || tilt.status === 'waiting') text = '正在等待体感权限 / 传感器数据…';
       else text = '体感未启用 · 可点击顶部「启用体感」，或使用虚拟摇杆';
     } else if (state.mode === 'joystick') {
-      text = '左手摇杆：左右转向 · 上推加速 · 下拉刹车 · 右键跳跃';
+      text = '左手摇杆：左右转向 · 上推推进 · 下拉刹车 · 右侧大按钮刹车 / 推进';
     } else {
       text = '横屏握持 · 等待开始';
     }
@@ -353,7 +354,7 @@
     el.joyKnob.style.transform = 'translate3d(' + (dx * maxR).toFixed(1) + 'px,' + (dy * maxR).toFixed(1) + 'px,0)';
     const m = Core.mapJoystick(dx, dy, Core.JOY_DEFAULTS.deadzone);
     state.joy.steer = m.steer;
-    state.joy.tuck = m.tuck;
+    state.joy.throttle = m.throttle;
     state.joy.brake = m.brake;
   }
 
@@ -386,7 +387,7 @@
     state.joy.x = 0;
     state.joy.y = 0;
     state.joy.steer = 0;
-    state.joy.tuck = 0;
+    state.joy.throttle = 0;
     state.joy.brake = 0;
     sendInput(true);
   }
@@ -556,7 +557,7 @@
     if (tilt.status === 'active' && tilt.last) {
       tilt.mapper.calibrate();
       // 立即把输出归零，避免传感器事件暂停时仍沿用旧姿态；后续样本到达后由映射器继续计算
-      tilt.last = Object.assign({}, tilt.last, { steer: 0, tuck: 0, brake: 0, deltaX: 0, deltaY: 0 });
+      tilt.last = Object.assign({}, tilt.last, { steer: 0, throttle: 0, brake: 0, deltaX: 0, deltaY: 0 });
       sendInput(true);
       toast('已校准：当前姿态设为中立位');
       return true;
@@ -795,28 +796,29 @@
     if (dbg.active) {
       base = {
         steer: Core.clamp(dbg.steer + dbg.kbSteer, -1, 1),
-        tuck: Core.clamp(dbg.tuck + dbg.kbTuck, 0, 1),
+        throttle: Core.clamp(dbg.throttle + dbg.kbThrottle, 0, 1),
         brake: Core.clamp(dbg.brake + dbg.kbBrake, 0, 1)
       };
     } else if (state.mode === 'tilt' && tilt.status === 'active' && tilt.last) {
-      base = { steer: tilt.last.steer, tuck: tilt.last.tuck, brake: tilt.last.brake };
+      base = { steer: tilt.last.steer, throttle: tilt.last.throttle, brake: tilt.last.brake };
     } else if (state.mode === 'keyboard') {
       const k = state.keys;
       base = {
         steer: (k.right ? 1 : 0) - (k.left ? 1 : 0),
-        tuck: k.up ? 1 : 0,
+        throttle: k.up ? 1 : 0,
         brake: k.down ? 1 : 0
       };
     } else if (state.mode === 'joystick') {
-      base = { steer: state.joy.steer, tuck: state.joy.tuck, brake: state.joy.brake };
+      base = { steer: state.joy.steer, throttle: state.joy.throttle, brake: state.joy.brake };
     } else {
-      base = { steer: 0, tuck: 0, brake: 0 };
+      base = { steer: 0, throttle: 0, brake: 0 };
     }
     return Core.composeInput({
       base: base,
-      brakeButton: state.buttons.brake,
-      jump: state.buttons.jump || state.keys.jump || dbg.jump,
-      pause: state.paused
+      throttleButton: state.buttons.throttle || state.keys.up,
+      brakeButton: state.buttons.brake || state.keys.down,
+      airbrakeLeft: state.keys.airLeft,
+      airbrakeRight: state.keys.airRight
     });
   }
 
@@ -880,6 +882,8 @@
   function togglePause(force) {
     state.paused = typeof force === 'boolean' ? force : !state.paused;
     updatePauseUI();
+    // 暂停为显式白名单事件，主机据此冻结/恢复 HexGL；输入帧继续以 30Hz 上报操控状态。
+    if (state.conn && state.conn.state === 'paired') state.conn.send(Core.buildPauseToggleEvent());
     sendInput(true);
     return state.paused;
   }
@@ -1035,10 +1039,10 @@
   function syncDebugSliders() {
     const d = state.debugInput;
     d.steer = Number(el.dbgSteer.value) || 0;
-    d.tuck = Number(el.dbgTuck.value) || 0;
+    d.throttle = Number(el.dbgThrottle.value) || 0;
     d.brake = Number(el.dbgBrake.value) || 0;
     el.dbgSteerOut.textContent = d.steer.toFixed(2);
-    el.dbgTuckOut.textContent = d.tuck.toFixed(2);
+    el.dbgThrottleOut.textContent = d.throttle.toFixed(2);
     el.dbgBrakeOut.textContent = d.brake.toFixed(2);
   }
 
@@ -1046,7 +1050,7 @@
     if (!state.debug) return;
     el.debugPanel.hidden = false;
     syncDebugSliders();
-    [el.dbgSteer, el.dbgTuck, el.dbgBrake].forEach(function (r) {
+    [el.dbgSteer, el.dbgThrottle, el.dbgBrake].forEach(function (r) {
       r.addEventListener('input', function () {
         syncDebugSliders();
         if (!state.debugInput.active) setDebugActive(true);
@@ -1062,9 +1066,8 @@
     switch (code) {
       case 'ArrowLeft': case 'KeyA': if (d.kbSteer < 0) d.kbSteer = 0; break;
       case 'ArrowRight': case 'KeyD': if (d.kbSteer > 0) d.kbSteer = 0; break;
-      case 'ArrowUp': case 'KeyW': d.kbTuck = 0; break;
+      case 'ArrowUp': case 'KeyW': d.kbThrottle = 0; break;
       case 'ArrowDown': case 'KeyS': d.kbBrake = 0; break;
-      case 'Space': d.jump = false; break;
       default: break;
     }
   }
@@ -1084,9 +1087,8 @@
       switch (e.code) {
         case 'ArrowLeft': case 'KeyA': d.kbSteer = -1; break;
         case 'ArrowRight': case 'KeyD': d.kbSteer = 1; break;
-        case 'ArrowUp': case 'KeyW': d.kbTuck = 1; break;
+        case 'ArrowUp': case 'KeyW': d.kbThrottle = 1; break;
         case 'ArrowDown': case 'KeyS': d.kbBrake = 1; break;
-        case 'Space': d.jump = true; break;
         case 'KeyP': analog = false; if (!e.repeat) togglePause(); break;
         case 'KeyC': analog = false; if (!e.repeat) calibrateNow(true); break;
         case 'KeyR': analog = false; if (!e.repeat) askRestart(); break;
@@ -1096,12 +1098,11 @@
       if (!handled) return;
       e.preventDefault();
       if (analog && !d.active) setDebugActive(true);
-      if (e.code === 'Space' && isPaired()) sendInput(true);
       return;
     }
     if (state.inputMode !== 'keyboard') return;
 
-    // ---------- 无手机时的键盘控制：W 前进 A 左转 S 刹车 D 右转 空格 跳跃 ----------
+    // ---------- 无手机时的键盘控制：W 推进 A 左转 S 刹车 D 右转 Q/E 空气制动 ----------
     if (e.code === 'Escape') {
       if (!el.overlayConfirm.hidden) {
         e.preventDefault();
@@ -1150,11 +1151,10 @@
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     if (state.debug) {
-      const analog = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'].indexOf(e.code) >= 0;
+      const analog = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS'].indexOf(e.code) >= 0;
       if (!analog) return;
       e.preventDefault();
       resetDebugKey(e.code);
-      if (e.code === 'Space' && isPaired()) sendInput(true);
       return;
     }
     if (state.inputMode !== 'keyboard') return;
@@ -1193,7 +1193,7 @@
       'tilt=' + tilt.status + (tilt.status === 'active' ? '#' + tilt.samples : '')
     ];
     if (li) {
-      parts.push('out={s:' + li.steer.toFixed(2) + ',t:' + li.tuck.toFixed(2) + ',b:' + li.brake.toFixed(2) + ',j:' + (li.jump ? 1 : 0) + ',p:' + (li.pause ? 1 : 0) + '}');
+      parts.push('out={s:' + li.steer.toFixed(2) + ',t:' + li.throttle.toFixed(2) + ',b:' + li.brake.toFixed(2) + ',a:' + li.airbrake.toFixed(2) + '}');
     }
     el.dbgStats.textContent = parts.join(' ');
   }
@@ -1204,7 +1204,7 @@
 
   function bindUI() {
     bindHoldButton(el.btnBrake, function (down) { state.buttons.brake = down; });
-    bindHoldButton(el.btnJump, function (down) { state.buttons.jump = down; });
+    bindHoldButton(el.btnThrottle, function (down) { state.buttons.throttle = down; });
     bindJoystick();
 
     el.btnTilt.addEventListener('click', onTiltButton);
@@ -1296,9 +1296,9 @@
     state.lastAngle = readAngle();
     document.body.dataset.input = state.inputMode;
     if (state.inputMode === 'keyboard') {
-      document.title = '雪境冲线 · 键盘手柄（无手机）';
+      document.title = 'HexRush 极速光轨 · 键盘手柄（无手机）';
       if (el.startTitle) el.startTitle.textContent = '键盘操作说明';
-      if (el.btnStartJoystick) el.btnStartJoystick.textContent = '用键盘开始（W / A / S / D + 空格）';
+      if (el.btnStartJoystick) el.btnStartJoystick.textContent = '用键盘开始（W / A / S / D + Q / E）';
     }
     bindUI();
     bindOrientationEvents();
@@ -1365,7 +1365,7 @@
       debug: state.debug,
       inputMode: state.inputMode,
       mode: state.mode,
-      keys: { up: state.keys.up, left: state.keys.left, down: state.keys.down, right: state.keys.right, jump: state.keys.jump },
+      keys: { up: state.keys.up, left: state.keys.left, down: state.keys.down, right: state.keys.right, airLeft: state.keys.airLeft, airRight: state.keys.airRight },
       started: state.started,
       connState: state.connState,
       connDetail: state.connDetail,
@@ -1375,14 +1375,14 @@
       sendCount: state.sendCount,
       sendRateHz: sendRateHz(),
       paused: state.paused,
-      buttons: { brake: state.buttons.brake, jump: state.buttons.jump },
-      joy: { steer: state.joy.steer, tuck: state.joy.tuck, brake: state.joy.brake, x: state.joy.x, y: state.joy.y },
-      debugInput: { active: state.debugInput.active, steer: state.debugInput.steer, tuck: state.debugInput.tuck, brake: state.debugInput.brake, jump: state.debugInput.jump },
+      buttons: { brake: state.buttons.brake, throttle: state.buttons.throttle },
+      joy: { steer: state.joy.steer, throttle: state.joy.throttle, brake: state.joy.brake, x: state.joy.x, y: state.joy.y },
+      debugInput: { active: state.debugInput.active, steer: state.debugInput.steer, throttle: state.debugInput.throttle, brake: state.debugInput.brake },
       tilt: {
         status: tilt.status,
         samples: tilt.samples,
         lastAt: tilt.lastAt,
-        last: tilt.last ? { steer: tilt.last.steer, tuck: tilt.last.tuck, brake: tilt.last.brake, deltaX: tilt.last.deltaX, deltaY: tilt.last.deltaY, angle: tilt.last.angle } : null
+        last: tilt.last ? { steer: tilt.last.steer, throttle: tilt.last.throttle, brake: tilt.last.brake, deltaX: tilt.last.deltaX, deltaY: tilt.last.deltaY, angle: tilt.last.angle } : null
       },
       angle: readAngle(),
       wakeText: el.wakeText.textContent,

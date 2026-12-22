@@ -1,394 +1,528 @@
-// UI 层：登录/注册、大厅、配对页、游戏 HUD、结算页。
-// 全部为原生 DOM 实现（无 UI 框架依赖），风格为低多边形雪景配色。
+// HexRush UI：登录、赛制大厅、排行榜、手机配对、装载、HUD、暂停与竞速结算。
+// 原生 DOM 实现；不引用任何在线字体、样式或脚本，离线局域网可用。
 import QRCode from 'qrcode';
-import { STORY_TITLE, STORY_PARAGRAPHS } from '../story/story.js';
+
+export function formatTime(ms) {
+  const n = Number(ms);
+  if (ms == null || !Number.isFinite(n) || n < 0) return '--:--.---';
+  const total = Math.floor(n);
+  const m = Math.floor(total / 60000);
+  const s = Math.floor((total % 60000) / 1000);
+  const r = total % 1000;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(r).padStart(3, '0')}`;
+}
+
+export function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const BRAND = `
+  <span class="brand">
+    <span class="brand-mark"></span>
+    <span class="brand-word"><b>HEXRUSH</b><span>极速光轨 · 反重力竞速</span></span>
+  </span>`;
 
 export class UI {
   constructor(root) {
     this.root = root;
-    this._screens = {};
-    this._on = {};   // 事件回调注册表
-    this._buildShell();
-  }
-
-  on(name, fn) {
-    (this._on[name] = this._on[name] || []).push(fn);
-  }
-
-  emit(name, payload) {
-    (this._on[name] || []).forEach((fn) => fn(payload));
-  }
-
-  _buildShell() {
-    this.root.innerHTML = `
-      <div id="ui-root" style="position:fixed;inset:0;pointer-events:none;font-size:15px;color:#123"></div>
-      <div id="ui-modal" class="wb-hidden" style="position:fixed;inset:0;background:rgba(10,25,45,.45);display:flex;align-items:center;justify-content:center;pointer-events:auto;z-index:50"></div>
-    `;
+    this.hud = null;
+    this._pairStatus = null;
+    this._resultEls = null;
+    this.root.innerHTML = '<div id="ui-root"></div><div id="ui-modal" class="hr-hidden"></div>';
     this.screenRoot = this.root.querySelector('#ui-root');
     this.modalRoot = this.root.querySelector('#ui-modal');
+    this.toastHost = document.createElement('div');
+    this.toastHost.className = 'hr-toast-host';
+    document.body.appendChild(this.toastHost);
   }
 
-  showScreen(html) {
+  showScreen(html, { hud = false } = {}) {
     this.screenRoot.innerHTML = html;
-    this.screenRoot.style.pointerEvents = 'auto';
+    this.screenRoot.className = hud ? 'is-hud' : '';
+    if (!hud) this.hud = null;
   }
 
   hideScreen() {
     this.screenRoot.innerHTML = '';
-    this.screenRoot.style.pointerEvents = 'none';
+    this.screenRoot.className = '';
+    this.hud = null;
   }
 
   showModal(html) {
     this.modalRoot.innerHTML = html;
-    this.modalRoot.classList.remove('wb-hidden');
+    this.modalRoot.classList.remove('hr-hidden');
   }
 
   hideModal() {
-    this.modalRoot.classList.add('wb-hidden');
+    this.modalRoot.classList.add('hr-hidden');
     this.modalRoot.innerHTML = '';
   }
 
-  // ---- 登录/注册页 ----
+  toast(text, kind = 'info', ms = 2400) {
+    if (!this.toastHost) return;
+    const el = document.createElement('div');
+    el.className = `hr-toast${kind === 'error' ? ' is-error' : kind === 'ok' ? ' is-ok' : ''}`;
+    el.textContent = text;
+    this.toastHost.appendChild(el);
+    setTimeout(() => { el.classList.add('is-leaving'); }, Math.max(200, ms - 260));
+    setTimeout(() => { el.remove(); }, ms);
+  }
+
+  // ------------------------------ 登录 / 注册 ------------------------------
   showLogin(onSubmit) {
     this.showScreen(`
-      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#bfe3ff,#eaf5ff);">
-        <div style="background:#fff;border-radius:16px;padding:28px 32px;width:340px;box-shadow:0 12px 40px rgba(20,50,90,.18);">
-          <h1 style="margin:0 0 4px;font-size:22px;">雪境冲线</h1>
-          <p style="margin:0 0 18px;color:#5a6b80;font-size:13px;">网络互联版 3D 体感滑雪 · PC 客户端</p>
-          <div style="display:flex;gap:8px;margin-bottom:14px;">
-            <button id="tab-login" style="flex:1;padding:8px;border:none;border-radius:8px;background:#2f6fed;color:#fff;">登录</button>
-            <button id="tab-register" style="flex:1;padding:8px;border:none;border-radius:8px;background:#e6edf5;color:#345;">注册</button>
-          </div>
-          <input id="username" placeholder="用户名" style="width:100%;padding:9px 10px;border:1px solid #c9d6e4;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
-          <input id="password" type="password" placeholder="密码" style="width:100%;padding:9px 10px;border:1px solid #c9d6e4;border-radius:8px;margin-bottom:14px;box-sizing:border-box;" />
-          <form id="login-form" style="display:contents;">
-          <button id="submit-btn" type="submit" style="width:100%;padding:10px;border:none;border-radius:8px;background:#2f6fed;color:#fff;font-size:15px;">进入大厅</button>
-          <p id="login-msg" style="min-height:18px;color:#d6336c;font-size:13px;margin:8px 0 0;"></p>
-          </form>
-          <p style="color:#8aa;font-size:12px;margin:14px 0 0;">后端未就绪时自动降级本地账号（联调用）</p>
+      <div class="hr-screen">
+        <div class="login-screen">
+          <section class="login-hero">
+            <div class="login-hero-top">
+              ${BRAND}
+              <span class="hero-status"><i></i>LOCAL CIRCUIT · ONLINE READY</span>
+            </div>
+            <div class="hero-copy">
+              <p class="hero-kicker">ANTI-GRAVITY RACING LEAGUE // SEASON 26</p>
+              <h1>
+                <span class="hero-outline">HEXRUSH</span>
+                <span class="hero-solid">极速<em>光轨</em></span>
+              </h1>
+              <p class="hero-desc">驾驶 Feisar 反重力赛艇掠过 Cityscape 霓虹赛道。PC 大屏负责竞速，手机浏览器变成方向盘与推进器，用真实轮询延迟一较高下。</p>
+              <div class="hero-stats">
+                <div class="hero-stat"><b>HexGL</b><span>开源 WebGL 竞速内核</span></div>
+                <div class="hero-stat"><b>3 FORMATS</b><span>单圈 / 三圈 / 高难大奖赛</span></div>
+                <div class="hero-stat"><b>PHONE LINK</b><span>倾斜转向 · 虚拟摇杆</span></div>
+              </div>
+            </div>
+            <div class="hero-foot">
+              <span>POWERED BY HEXGL · ORIGINAL ENGINE BY BKCORE</span>
+              <a href="#" id="login-about">引擎与许可</a>
+            </div>
+          </section>
+          <section class="login-panel">
+            <div class="auth-card">
+              <div class="auth-head"><h2>车手登录</h2><span>PILOT ACCESS</span></div>
+              <p class="auth-sub">登录后成绩会写入赛道排行榜；没有账号可直接注册。</p>
+              <div class="auth-tabs" role="tablist">
+                <button class="auth-tab is-active" id="tab-login" type="button">登录</button>
+                <button class="auth-tab" id="tab-register" type="button">注册新车手</button>
+              </div>
+              <form id="login-form" novalidate>
+                <label class="auth-field"><span>车手用户名</span><input id="username" autocomplete="username" maxlength="32" placeholder="3–32 位字母、数字或下划线" /></label>
+                <label class="auth-field"><span>进入许可密码</span><input id="password" type="password" autocomplete="current-password" maxlength="64" placeholder="至少 6 位密码" /></label>
+                <button class="hr-btn primary auth-submit" id="submit-btn" type="submit">进入维修区</button>
+                <p class="auth-msg" id="login-msg" role="alert"></p>
+              </form>
+              <p class="auth-note">演示环境 · 账号与成绩存储在本机后端。首次使用请先注册；配置见 <a href="#" id="login-about2">引擎与许可</a>。</p>
+            </div>
+          </section>
         </div>
-      </div>
-    `);
+      </div>`);
     let mode = 'login';
     const tabLogin = this.screenRoot.querySelector('#tab-login');
     const tabReg = this.screenRoot.querySelector('#tab-register');
     const submit = this.screenRoot.querySelector('#submit-btn');
     const msg = this.screenRoot.querySelector('#login-msg');
-    const doSwitch = (m) => {
-      mode = m;
-      tabLogin.style.background = m === 'login' ? '#2f6fed' : '#e6edf5';
-      tabLogin.style.color = m === 'login' ? '#fff' : '#345';
-      tabReg.style.background = m === 'register' ? '#2f6fed' : '#e6edf5';
-      tabReg.style.color = m === 'register' ? '#fff' : '#345';
-      submit.textContent = m === 'login' ? '进入大厅' : '注册并进入';
+    const switchMode = (next) => {
+      mode = next;
+      tabLogin.classList.toggle('is-active', next === 'login');
+      tabReg.classList.toggle('is-active', next === 'register');
+      submit.textContent = next === 'login' ? '进入维修区' : '注册并进入维修区';
       msg.textContent = '';
     };
-    tabLogin.onclick = () => doSwitch('login');
-    tabReg.onclick = () => doSwitch('register');
-    this.screenRoot.querySelector('#login-form').addEventListener('submit', (ev) => {
+    tabLogin.onclick = () => switchMode('login');
+    tabReg.onclick = () => switchMode('register');
+    this.screenRoot.querySelector('#login-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (submit.disabled) return;
-      submit.click();
-    });
-    submit.onclick = async () => {
-      const username = this.screenRoot.querySelector('#username').value.trim() || 'guest';
-      const password = this.screenRoot.querySelector('#password').value || '123456';
+      const username = this.screenRoot.querySelector('#username').value.trim();
+      const password = this.screenRoot.querySelector('#password').value;
+      if (!username || !password) {
+        msg.textContent = '请输入用户名和密码。';
+        return;
+      }
       submit.disabled = true;
-      submit.textContent = '请稍候…';
+      submit.textContent = '正在校验许可…';
+      msg.textContent = '';
       try {
         await onSubmit(mode, username, password);
       } catch (e) {
-        msg.textContent = `${e.message || '登录失败'}（可先点注册）`;
+        msg.textContent = e.message || '登录失败，请稍后再试。';
         submit.disabled = false;
-        submit.textContent = mode === 'login' ? '进入大厅' : '注册并进入';
+        submit.textContent = mode === 'login' ? '进入维修区' : '注册并进入维修区';
       }
-    };
+    });
+    const openAbout = (ev) => { ev.preventDefault(); this.showAbout(); };
+    this.screenRoot.querySelector('#login-about').onclick = openAbout;
+    this.screenRoot.querySelector('#login-about2').onclick = openAbout;
   }
 
-  // ---- 大厅：游戏名 + 3 个模式卡片 + 每模式排行榜 + 个人最佳 ----
-  async showLobby({ modes, leaderboards, personalBest, onPick, onPair }) {
-    const cards = Object.entries(modes)
-      .map(([key, m]) => {
-        const best = personalBest[key]?.best ?? null;
-        return `
-        <button data-mode="${key}" style="flex:1;min-width:180px;background:#fff;border:none;border-radius:14px;padding:18px;cursor:pointer;box-shadow:0 6px 18px rgba(20,50,90,.10);transition:transform .12s;text-align:left;">
-          <div style="font-size:17px;font-weight:700;color:#123;">${m.label}</div>
-          <div style="font-size:12px;color:#5a6b80;margin:6px 0 10px;line-height:1.5;">${m.desc}</div>
-          <div style="font-size:12px;color:#2f6fed;">个人最佳：${best != null ? (key === 'endless' ? best + ' 分' : formatTime(best)) : '—'}</div>
+  // ------------------------------ 赛制大厅 ------------------------------
+  showLobby({ user, modes, leaderboards, personalBest, onPick, onPair }) {
+    const pilotName = escapeHtml(user?.nickname || user?.username || 'PILOT');
+    const avatar = escapeHtml(String(user?.nickname || user?.username || 'P').slice(0, 1).toUpperCase());
+    const cards = Object.entries(modes).map(([key, m], i) => {
+      const best = personalBest[key]?.best;
+      return `
+        <button class="mode-card" data-mode="${key}" type="button" style="--accent:${m.accent}">
+          <div class="mode-head"><span class="mode-index">0${i + 1} / ${escapeHtml(m.code)}</span><span class="mode-laps">${m.laps} LAP${m.laps > 1 ? 'S' : ''}</span></div>
+          <h2>${escapeHtml(m.label)}</h2>
+          <span class="mode-en">${escapeHtml(m.en)} · ${escapeHtml(m.tune)}</span>
+          <p class="mode-desc">${escapeHtml(m.desc)}</p>
+          <div class="mode-foot">
+            <span class="mode-best"><span>个人最佳总用时</span><b>${best != null ? formatTime(best) : '--:--.---'}</b></span>
+            <span class="mode-go">发车 <i>→</i></span>
+          </div>
         </button>`;
-      })
-      .join('');
+    }).join('');
 
-    const lbBlocks = Object.entries(leaderboards)
-      .map(([key, lb]) => {
-        const rows = (lb?.entries || []).slice(0, 5)
-          .map((e, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(e.username)}</td><td>${key === 'endless' ? e.score : formatTime(e.timeMs)}</td></tr>`)
-          .join('') || '<tr><td colspan="3" style="color:#9aa;">暂无记录</td></tr>';
-        return `
-        <div style="background:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 4px 12px rgba(20,50,90,.08);">
-          <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${modes[key]?.label || key} · 排行榜</div>
-          <table style="width:100%;font-size:12px;border-collapse:collapse;">
-            <tr style="color:#8aa;"><td>#</td><td>玩家</td><td style="text-align:right;">成绩</td></tr>
-            ${rows}
+    const boards = Object.entries(modes).map(([key, m]) => {
+      const rows = (leaderboards[key]?.entries || []).slice(0, 5).map((e, i) => `
+        <tr>
+          <td class="rank">${String(i + 1).padStart(2, '0')}</td>
+          <td>${escapeHtml(e.nickname || e.username || `车手#${e.userId ?? '?'}`)}</td>
+          <td class="time">${formatTime(e.totalMs)}</td>
+        </tr>`).join('');
+      return `
+        <section class="board-card" style="--accent:${m.accent}">
+          <div class="board-title"><b>${escapeHtml(m.label)} · 最快车手</b><span>TOP 5</span></div>
+          <table class="board-table">
+            <thead><tr><th>POS</th><th>PILOT</th><th>TOTAL TIME</th></tr></thead>
+            <tbody>${rows || '<tr><td class="empty" colspan="3">暂无完赛记录，等待首位车手</td></tr>'}</tbody>
           </table>
-        </div>`;
-      })
-      .join('');
+        </section>`;
+    }).join('');
 
     this.showScreen(`
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#cfe8ff,#eef7ff);overflow:auto;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 22px;">
+      <div class="hr-screen lobby-screen">
+        <header class="lobby-nav">
+          ${BRAND}
+          <div class="lobby-actions">
+            <span class="pilot-chip"><i>${avatar}</i>${pilotName}</span>
+            <button class="hr-btn primary sm" id="btn-pair" type="button">连接手机手柄</button>
+            <button class="hr-btn sm" id="btn-rules" type="button">操作说明</button>
+            <button class="hr-btn ghost sm" id="btn-about" type="button">引擎与许可</button>
+            <button class="hr-btn ghost sm" id="btn-logout" type="button">退出</button>
+          </div>
+        </header>
+        <section class="lobby-hero">
           <div>
-            <div style="font-size:20px;font-weight:800;">雪境冲线</div>
-            <div style="font-size:12px;color:#5a6b80;">选择模式开始 · 手机配对后可用手柄操控</div>
+            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // CITYSCAPE</p>
+            <h1>选择赛制，踩下推进器。</h1>
+            <p>所有赛制都在 HexGL 的 Cityscape 环道进行，按完赛总用时从快到慢排名。手机不是必需，但连接后可以倾斜操控。</p>
           </div>
-          <div style="display:flex;gap:8px;">
-            <button id="btn-pair" style="padding:8px 14px;border:none;border-radius:8px;background:#2f6fed;color:#fff;">手机配对</button>
-            <button id="btn-rules" style="padding:8px 14px;border:none;border-radius:8px;background:#e6edf5;color:#345;">规则/操作</button>
-            <button id="btn-story" style="padding:8px 14px;border:none;border-radius:8px;background:#e6edf5;color:#345;">故事</button>
-            <button id="btn-logout" style="padding:8px 14px;border:none;border-radius:8px;background:#e6edf5;color:#345;">退出</button>
-          </div>
-        </div>
-        <div style="display:flex;gap:14px;padding:0 22px 10px;">${cards}</div>
-        <div style="display:flex;gap:10px;padding:0 22px 22px;flex-wrap:wrap;">${lbBlocks}</div>
-      </div>
-    `);
-
+          <div class="track-tag"><b>TRACK 01 · CITYSCAPE</b><span>霓虹都会环道 · 反重力计时赛</span></div>
+        </section>
+        <section class="mode-grid" aria-label="竞速赛制">${cards}</section>
+        <div class="boards-head"><h3>赛道荣誉榜</h3><span>每个账号仅展示个人最佳 · 数据来自后端 /api/leaderboard</span></div>
+        <section class="boards-grid" aria-label="各赛制排行榜">${boards}</section>
+        <footer class="lobby-foot">
+          <span>HEXRUSH · 课程演示项目 · 引擎：HexGL by Thibaut “BKcore” Despoulain</span>
+          <span id="lobby-build">3 FORMATS · 1 TRACK · PC + PHONE</span>
+        </footer>
+      </div>`);
     this.screenRoot.querySelectorAll('[data-mode]').forEach((el) => {
-      el.onclick = () => onPick(el.dataset.mode);
-      el.onmouseenter = () => (el.style.transform = 'translateY(-3px)');
-      el.onmouseleave = () => (el.style.transform = '');
+      el.addEventListener('click', () => onPick(el.dataset.mode));
     });
     this.screenRoot.querySelector('#btn-pair').onclick = () => onPair();
     this.screenRoot.querySelector('#btn-rules').onclick = () => this.showRules();
-    this.screenRoot.querySelector('#btn-story').onclick = () => this.showStory();
-    this.screenRoot.querySelector('#btn-logout').onclick = () => this.emit('logout');
+    this.screenRoot.querySelector('#btn-about').onclick = () => this.showAbout();
+    this.screenRoot.querySelector('#btn-logout').onclick = () => this.emitLogout();
   }
 
-  // ---- 背景故事（docs/story-script.md 的游戏内展示）----
-  showStory() {
-    const paras = STORY_PARAGRAPHS
-      .map((p) => (p === '' ? '<div style="height:10px"></div>' : `<p style="margin:0 0 8px;">${escapeHtml(p)}</p>`))
-      .join('');
-    this.showModal(`
-      <div style="background:#fff;border-radius:14px;padding:22px 26px;width:min(460px,92vw);max-height:80vh;overflow:auto;">
-        <div style="font-size:17px;font-weight:800;margin-bottom:12px;">${escapeHtml(STORY_TITLE)}</div>
-        <div style="font-size:13px;line-height:1.9;color:#345;">${paras}</div>
-        <button id="story-close" style="margin-top:16px;padding:8px 18px;border:none;border-radius:8px;background:#2f6fed;color:#fff;">继续冲线</button>
-      </div>
-    `);
-    this.modalRoot.querySelector('#story-close').onclick = () => this.hideModal();
+  emitLogout() {
+    if (typeof this.onLogout === 'function') this.onLogout();
   }
 
   showRules() {
     this.showModal(`
-      <div style="background:#fff;border-radius:14px;padding:22px 26px;width:min(460px,92vw);max-height:80vh;overflow:auto;">
-        <div style="font-size:17px;font-weight:800;margin-bottom:10px;">规则与操作</div>
-        <div style="font-size:13px;line-height:1.8;color:#345;">
-          <b>键盘：</b>A/D 或 ←/→ 转向 · W/↑ 收身加速 · S/↓ 刹车 · 空格跳跃 · R 重开 · Esc 暂停<br/>
-          <b>手机：</b>手柄页倾斜转向，按钮加速/刹车/跳跃，掉线时键盘仍可玩。<br/>
-          <b>计时速降：</b>固定雪道到终点，撞障碍 +3 秒罚时，按用时排名。<br/>
-          <b>无尽滑行：</b>无限雪道，速度渐快，3 条命，撞障碍扣命；分数 = 距离 + 金币×10。<br/>
-          <b>旗门挑战：</b>30 个左右交替旗门，漏门 +2 秒；按最终用时（含罚时）排名。<br/>
-          <b>金币：</b>滑过即拾取，无尽模式计入分数。<br/>
-          <b>配对：</b>大厅点「手机配对」显示 4 位码与二维码，手机打开手柄页扫码连接。
+      <div class="glass-card modal-card">
+        <p class="modal-kicker">DRIVER BRIEFING</p>
+        <h2>驾驶舱操作说明</h2>
+        <div class="rules-grid">
+          <div class="rule-row"><b>PC 键盘</b><span><kbd>W</kbd>/<kbd>↑</kbd> 推进 · <kbd>S</kbd>/<kbd>↓</kbd> 刹车 · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> 转向<br><kbd>Q</kbd>/<kbd>E</kbd> 左/右空气制动（更急的转向并减速） · <kbd>Esc</kbd>/<kbd>P</kbd> 暂停 · <kbd>R</kbd> 重开</span></div>
+          <div class="rule-row"><b>手机体感</b><span>横屏握持，左右倾斜转向，前倾推进，后仰刹车；顶部可随时校准中立位。</span></div>
+          <div class="rule-row"><b>手机虚拟摇杆</b><span>左手摇杆左右转向、上推推进、下拉刹车；右侧按住「推进」或「刹车」大按钮，可与摇杆同时使用。</span></div>
+          <div class="rule-row"><b>HexGL 赛道规则</b><span>倒计时结束计时开始。驶过蓝色氮气带会获得短时加速；撞墙或擦碰会损失护盾并掉速，护盾归零即未完赛。三圈赛以冲过终点线的总用时排名。</span></div>
+          <div class="rule-row"><b>三种赛制</b><span>单圈冲刺：1 圈新秀调校。三圈正赛：3 圈新秀调校。极速大奖赛：3 圈专业调校，更高极速与更灵敏转向。</span></div>
         </div>
-        <button id="rules-close" style="margin-top:16px;padding:8px 18px;border:none;border-radius:8px;background:#2f6fed;color:#fff;">知道了</button>
-      </div>
-    `);
+        <div class="modal-actions"><button class="hr-btn primary" id="rules-close" type="button">明白，准备发车</button></div>
+      </div>`);
     this.modalRoot.querySelector('#rules-close').onclick = () => this.hideModal();
   }
 
-  // ---- 配对页：4 位码 + 二维码 + 连接状态 ----
-  async showPair({ code, controllerUrl, onStatus, onConnected, onBack }) {
-    this.showScreen(`
-      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#bfe3ff,#eaf5ff);">
-        <div style="background:#fff;border-radius:16px;padding:26px 30px;width:340px;text-align:center;box-shadow:0 12px 40px rgba(20,50,90,.18);">
-          <div style="font-size:16px;font-weight:700;">手机配对</div>
-          <div id="pair-code" style="font-size:44px;font-weight:800;letter-spacing:12px;color:#2f6fed;margin:10px 0;">${code}</div>
-          <div id="pair-qr" style="display:flex;justify-content:center;margin-bottom:10px;"></div>
-          <div style="font-size:12px;color:#5a6b80;margin-bottom:14px;">用手机扫描二维码打开手柄页</div>
-          <div id="pair-status" style="font-size:13px;min-height:20px;margin-bottom:12px;">等待手柄连接…</div>
-          <button id="pair-back" style="padding:8px 18px;border:none;border-radius:8px;background:#e6edf5;color:#345;">返回大厅</button>
+  showAbout() {
+    this.showModal(`
+      <div class="glass-card modal-card">
+        <p class="modal-kicker">OPEN SOURCE CREDITS</p>
+        <h2>HexGL · 开源竞速内核</h2>
+        <p>本项目的竞速玩法来自 <b>HexGL</b>，由 Thibaut “BKcore” Despoulain 创作：Three.js / WebGL 实现的未来反重力赛车。本项目通过公开条目 <b>opensourcegames/entries/hexgl.md</b> 选取并集成该游戏，保留其 Cityscape 赛道、Feisar 赛艇、物理与视觉资源；账号、排行榜、WebSocket 网关与手机手柄由 HexRush 项目补充。</p>
+        <div class="about-links">
+          <a href="https://github.com/BKcore/HexGL" target="_blank" rel="noopener noreferrer">HexGL 上游仓库</a>
+          <a href="https://github.com/Trilarion/opensourcegames/blob/master/entries/hexgl.md" target="_blank" rel="noopener noreferrer">opensourcegames 条目</a>
+          <a href="http://hexgl.bkcore.com/" target="_blank" rel="noopener noreferrer">原作者演示站</a>
         </div>
-      </div>
-    `);
-    // 二维码内容为 controllerUrl
-    try {
-      const qrDataUrl = await QRCode.toDataURL(controllerUrl, { margin: 1, width: 200 });
-      const img = document.createElement('img');
-      img.src = qrDataUrl;
-      img.style.width = '200px';
-      img.style.height = '200px';
-      img.alt = '手柄页二维码';
-      this.screenRoot.querySelector('#pair-qr').appendChild(img);
-    } catch (e) {
-      console.warn('[ui] 二维码生成失败，显示纯文本 URL', e);
-      const pre = document.createElement('pre');
-      pre.textContent = controllerUrl;
-      pre.style.fontSize = '11px';
-      pre.style.wordBreak = 'break-all';
-      this.screenRoot.querySelector('#pair-qr').appendChild(pre);
-    }
+        <p class="license-note">许可提示：HexGL 仓库根许可为 MIT；部分源文件头与图形资源标注 CC BY-NC 3.0（署名-非商业性使用），音频许可见上游 audio/LICENSE。本项目仅用于非商业课程演示，不在游戏内接入任何统计、广告或社交脚本；完整声明随产物保存在 hexgl 目录与 docs/third-party-notices.md。</p>
+        <div class="modal-actions"><button class="hr-btn primary" id="about-close" type="button">返回维修区</button></div>
+      </div>`);
+    this.modalRoot.querySelector('#about-close').onclick = () => this.hideModal();
+  }
+
+  // ------------------------------ 手机配对 ------------------------------
+  async showPair({ code, controllerUrl, onStatus, onBack }) {
+    this.showScreen(`
+      <div class="hr-screen center-screen">
+        <div class="glass-card pair-card">
+          <p class="modal-kicker">REMOTE LINK // 4-DIGIT CODE</p>
+          <h2>把手机变成竞速方向盘</h2>
+          <p class="pair-sub">手机与电脑连接同一局域网或热点，用 <b style="color:var(--mint)">微信扫一扫</b> 扫描二维码即可打开竞速手柄，无需安装 App。</p>
+          <div class="pair-code" id="pair-code">${escapeHtml(code)}</div>
+          <div class="pair-qr" id="pair-qr"><span style="color:var(--dim);font-size:11px">正在生成二维码…</span></div>
+          <div class="pair-link"><code id="pair-url">${escapeHtml(controllerUrl)}</code><button class="hr-btn ghost sm" id="pair-copy" type="button">复制链接</button></div>
+          <p class="pair-warning" id="pair-warning" hidden></p>
+          <div class="pair-status" id="pair-status">正在连接网关，等待手机手柄…</div>
+          <div class="pair-actions">
+            <button class="hr-btn ghost" id="pair-back" type="button">返回大厅</button>
+            <button class="hr-btn primary" id="pair-enter" type="button" disabled>配对后进入大厅</button>
+          </div>
+          <p class="pair-tip">推荐使用「微信扫一扫」或手机相机扫码；如微信提示非官方网页，选择继续访问即可。微信内置浏览器不支持体感权限时会自动改用虚拟摇杆触摸操控。电脑防火墙需允许手柄 HTTP 端口与 WS 网关端口。</p>
+        </div>
+      </div>`);
+    const statusEl = this.screenRoot.querySelector('#pair-status');
+    const enterBtn = this.screenRoot.querySelector('#pair-enter');
     this.screenRoot.querySelector('#pair-back').onclick = () => onBack();
-    this._pairStatusEl = this.screenRoot.querySelector('#pair-status');
+    enterBtn.onclick = () => onBack();
+    const copyBtn = this.screenRoot.querySelector('#pair-copy');
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(controllerUrl);
+        copyBtn.textContent = '已复制 ✓';
+      } catch (e) {
+        const area = document.createElement('textarea');
+        area.value = controllerUrl;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); copyBtn.textContent = '已复制 ✓'; } catch (err) { copyBtn.textContent = '请手动复制'; }
+        area.remove();
+      }
+      setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = '复制链接'; }, 2200);
+    };
+    try {
+      const parsed = new URL(controllerUrl, location.href);
+      if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname)) {
+        const warn = this.screenRoot.querySelector('#pair-warning');
+        warn.hidden = false;
+        warn.textContent = '未检测到手机可访问的局域网 IP：当前链接只在本机有效。请把电脑连接到 Wi-Fi/热点，或设置环境变量 GATEWAY_PUBLIC_HOST 后重新申请配对码。';
+      }
+    } catch (e) { /* URL 异常交给二维码/复制兜底 */ }
     this._pairStatus = (text, cls = '') => {
-      this._pairStatusEl.textContent = text;
-      this._pairStatusEl.style.color = cls === 'ok' ? '#2b8a3e' : cls === 'err' ? '#d6336c' : '#5a6b80';
+      if (!statusEl || !statusEl.isConnected) return;
+      statusEl.textContent = text;
+      statusEl.className = `pair-status${cls ? ' is-' + cls : ''}`;
+      enterBtn.disabled = cls !== 'ok';
+      enterBtn.textContent = cls === 'ok' ? '手柄已连接 · 返回大厅' : '配对后进入大厅';
     };
-    onStatus(this._pairStatus);
-    onConnected(() => this._pairStatus?.('手柄已连接 ✓', 'ok'));
+    if (typeof onStatus === 'function') onStatus(this._pairStatus);
+    try {
+      const qrDataUrl = await QRCode.toDataURL(controllerUrl, { margin: 1, width: 240, color: { dark: '#041020', light: '#ffffff' } });
+      const box = this.screenRoot.querySelector('#pair-qr');
+      if (box) {
+        box.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = qrDataUrl;
+        img.alt = '手机手柄页二维码';
+        box.appendChild(img);
+      }
+    } catch (e) {
+      const box = this.screenRoot.querySelector('#pair-qr');
+      if (box) {
+        box.innerHTML = '';
+        const pre = document.createElement('pre');
+        pre.textContent = controllerUrl;
+        box.appendChild(pre);
+      }
+    }
   }
 
-  // ---- 游戏 HUD ----
-  showHUD() {
+  // ------------------------------ 资源装载 ------------------------------
+  showLoading({ modeKey, mode, percent = 0 }) {
     this.showScreen(`
-      <div style="position:absolute;inset:0;pointer-events:none;">
-        <div style="position:absolute;top:12px;left:14px;background:rgba(255,255,255,.85);border-radius:10px;padding:8px 14px;font-size:14px;line-height:1.7;">
-          <div>速度 <span id="hud-speed" style="font-weight:700;color:#2f6fed;">0</span> km/h</div>
-          <div>用时 <span id="hud-time" style="font-weight:700;">0.0</span> s</div>
+      <div class="hr-screen center-screen">
+        <div class="glass-card load-card">
+          <div class="load-kicker">LOADING CIRCUIT // ${escapeHtml(mode.code)}</div>
+          <h2>${escapeHtml(mode.label)} · 正在装载 Cityscape</h2>
+          <p>HexGL 正在预热反重力引擎并校验霓虹赛道资源。首次进入需加载纹理与几何体，请稍候。</p>
+          <div class="load-bar"><div class="load-fill" id="load-fill" style="width:${Math.max(3, Math.min(100, percent))}%"></div></div>
+          <div class="load-meta"><span id="load-label">初始化 WebGL 渲染器</span><span id="load-percent">${Math.max(0, Math.min(100, Math.round(percent)))}%</span></div>
         </div>
-        <div style="position:absolute;top:12px;right:14px;background:rgba(255,255,255,.85);border-radius:10px;padding:8px 14px;font-size:14px;line-height:1.7;text-align:right;">
-          <div>分数 <span id="hud-score" style="font-weight:700;color:#e8590c;">0</span></div>
-          <div>金币 <span id="hud-coins" style="font-weight:700;color:#b8860b;">0</span></div>
-          <div id="hud-lives-wrap" style="display:none;">生命 <span id="hud-lives" style="font-weight:700;color:#d6336c;">3</span></div>
+      </div>`);
+  }
+
+  updateLoading(percent) {
+    const fill = this.screenRoot.querySelector('#load-fill');
+    const label = this.screenRoot.querySelector('#load-percent');
+    const text = this.screenRoot.querySelector('#load-label');
+    if (fill) fill.style.width = `${Math.max(3, Math.min(100, percent))}%`;
+    if (label) label.textContent = `${Math.round(percent)}%`;
+    if (text && percent >= 95) text.textContent = '赛道就绪 · 等待发车指令';
+    if (text && percent >= 35 && percent < 95) text.textContent = '正在解码赛道纹理与赛艇模型';
+  }
+
+  // ------------------------------ 竞速 HUD ------------------------------
+  showHUD(mode) {
+    this.showScreen(`
+      <div class="hud-layer">
+        <span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span>
+        <div class="hud-brandline">
+          <span class="hud-logo">HEX<em>RUSH</em></span>
+          <span class="hud-mode-pill" style="--accent:${mode.accent}"><i></i>${escapeHtml(mode.label)} · ${mode.laps} 圈</span>
         </div>
-        <div style="position:absolute;bottom:12px;left:14px;font-size:12px;color:#345;background:rgba(255,255,255,.7);border-radius:8px;padding:4px 10px;">
-          A/D 转向 · W 加速 · S 刹车 · 空格跳 · R 重开 · Esc 暂停
+        <div class="hud-clock">
+          <span>RACE TIME</span>
+          <b id="hud-time" class="hr-mono">00:00.000</b>
         </div>
-        <div style="position:absolute;bottom:12px;right:14px;display:flex;gap:8px;pointer-events:auto;">
-          <button id="hud-mute" style="padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,.85);color:#345;">🔊</button>
-          <button id="hud-pause" style="padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,.85);color:#345;">暂停</button>
+        <div class="hud-lapbox">
+          <div class="hud-lap-count"><span>LAP</span><b class="hr-mono"><em id="hud-lap">1</em><small>/<i id="hud-lap-total">${mode.laps}</i></small></b></div>
+          <span class="hud-best" id="hud-best-lap">BEST --:--.---</span>
         </div>
-        <div id="hud-gate-info" style="position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.85);border-radius:10px;padding:6px 14px;font-size:13px;display:none;">
-          旗门 <span id="hud-gates">0/30</span> · 罚时 <span id="hud-penalty">0.0</span>s
+        <div class="hud-cluster">
+          <span class="hud-chip is-off" id="hud-link">键盘模式 · 手机未连接</span>
+          <button class="hud-pause-btn" id="hud-pause" type="button">Ⅱ 暂停 <span style="opacity:.55">ESC</span></button>
         </div>
-        <div id="hud-ws-badge" style="position:absolute;bottom:52px;left:14px;font-size:12px;padding:3px 10px;border-radius:8px;background:rgba(255,255,255,.7);color:#5a6b80;">
-          手柄未连接
-        </div>
-      </div>
-    `);
+        <p class="hud-help"><b>W/↑</b> 推进　<b>S/↓</b> 刹车　<b>A/D</b> 转向　<b>Q/E</b> 空气制动<br>手机：倾斜或摇杆转向 · 大按钮推进 / 刹车</p>
+      </div>`, { hud: true });
     this.hud = {
-      speed: this.screenRoot.querySelector('#hud-speed'),
-      time: this.screenRoot.querySelector('#hud-time'),
-      score: this.screenRoot.querySelector('#hud-score'),
-      coins: this.screenRoot.querySelector('#hud-coins'),
-      livesWrap: this.screenRoot.querySelector('#hud-lives-wrap'),
-      lives: this.screenRoot.querySelector('#hud-lives'),
-      gateInfo: this.screenRoot.querySelector('#hud-gate-info'),
-      gates: this.screenRoot.querySelector('#hud-gates'),
-      penalty: this.screenRoot.querySelector('#hud-penalty'),
-      wsBadge: this.screenRoot.querySelector('#hud-ws-badge'),
-      mute: this.screenRoot.querySelector('#hud-mute'),
+      link: this.screenRoot.querySelector('#hud-link'),
       pause: this.screenRoot.querySelector('#hud-pause'),
+      time: this.screenRoot.querySelector('#hud-time'),
+      lap: this.screenRoot.querySelector('#hud-lap'),
+      lapTotal: this.screenRoot.querySelector('#hud-lap-total'),
+      best: this.screenRoot.querySelector('#hud-best-lap'),
     };
-    this.hud.mute.onclick = () => this.emit('mute');
-    this.hud.pause.onclick = () => this.emit('pause');
+    this.hud.pause.onclick = () => { if (typeof this.onPause === 'function') this.onPause(); };
   }
 
-  updateHUD({ speed, timeMs, score, coins, lives, totalGates, gatesPassed, penaltyMs, wsConnected }) {
+  updateHUD({ mobileActive, wsConnected, dnf = false, telemetry = null }) {
     if (!this.hud) return;
-    this.hud.speed.textContent = Math.round(speed * 3.6);
-    this.hud.time.textContent = (timeMs / 1000).toFixed(1);
-    this.hud.score.textContent = score;
-    this.hud.coins.textContent = coins;
-    if (lives != null) {
-      this.hud.livesWrap.style.display = '';
-      this.hud.lives.textContent = lives;
-    } else {
-      this.hud.livesWrap.style.display = 'none';
+    if (telemetry && telemetry.phase !== 'idle') {
+      this.hud.time.textContent = formatTime(Number(telemetry.timeMs) || 0);
+      this.hud.lap.textContent = String(telemetry.lap || 1);
+      this.hud.lapTotal.textContent = String(telemetry.maxLaps || this.hud.lapTotal.textContent);
+      this.hud.best.textContent = `BEST ${telemetry.bestLapMs ? formatTime(telemetry.bestLapMs) : '--:--.---'}`;
     }
-    if (totalGates != null) {
-      this.hud.gateInfo.style.display = '';
-      this.hud.gates.textContent = `${gatesPassed}/${totalGates}`;
-      this.hud.penalty.textContent = (penaltyMs / 1000).toFixed(1);
+    const el = this.hud.link;
+    if (dnf) {
+      el.textContent = '护盾归零 · 赛艇损毁';
+      el.className = 'hud-chip is-dnf';
+    } else if (mobileActive) {
+      el.textContent = '手机手柄在线 · 实时操控';
+      el.className = 'hud-chip is-on';
+    } else if (wsConnected) {
+      el.textContent = '手柄待输入 · 键盘可用';
+      el.className = 'hud-chip';
     } else {
-      this.hud.gateInfo.style.display = 'none';
+      el.textContent = '键盘模式 · 手机未连接';
+      el.className = 'hud-chip is-off';
     }
-    this.hud.wsBadge.textContent = wsConnected ? '手柄已连接 ✓' : '手柄未连接（键盘可玩）';
-    this.hud.wsBadge.style.color = wsConnected ? '#2b8a3e' : '#5a6b80';
   }
 
-  // ---- 暂停遮罩 ----
+  // ------------------------------ 暂停 ------------------------------
   showPause({ onResume, onRestart, onQuit }) {
     this.showModal(`
-      <div style="background:#fff;border-radius:14px;padding:24px 28px;text-align:center;box-shadow:0 12px 40px rgba(20,50,90,.2);">
-        <div style="font-size:18px;font-weight:800;margin-bottom:16px;">已暂停</div>
-        <div style="display:flex;gap:10px;justify-content:center;">
-          <button id="pause-resume" style="padding:8px 18px;border:none;border-radius:8px;background:#2f6fed;color:#fff;">继续</button>
-          <button id="pause-restart" style="padding:8px 18px;border:none;border-radius:8px;background:#e6edf5;color:#345;">重开</button>
-          <button id="pause-quit" style="padding:8px 18px;border:none;border-radius:8px;background:#e6edf5;color:#345;">退出</button>
+      <div class="glass-card modal-card" style="text-align:center">
+        <p class="modal-kicker">PIT STOP // PAUSED</p>
+        <h2>比赛已暂停</h2>
+        <p>计时器与赛艇都已冻结。继续后从当前圈数和位置接着跑，不会丢失本局进度。</p>
+        <div class="modal-actions">
+          <button class="hr-btn primary" id="pause-resume" type="button">继续比赛</button>
+          <button class="hr-btn" id="pause-restart" type="button">重新发车</button>
+          <button class="hr-btn ghost" id="pause-quit" type="button">退出到大厅</button>
         </div>
-      </div>
-    `);
+      </div>`);
     this.modalRoot.querySelector('#pause-resume').onclick = () => { this.hideModal(); onResume(); };
     this.modalRoot.querySelector('#pause-restart').onclick = () => { this.hideModal(); onRestart(); };
     this.modalRoot.querySelector('#pause-quit').onclick = () => { this.hideModal(); onQuit(); };
   }
 
-  // ---- 结算页 ----
-  showResult({ result, rankInfo, onRetry, onRetryUpload, onLobby }) {
-    const isEndless = result.mode === 'endless';
-    const mainValue = isEndless ? `${result.score} 分` : formatTime(result.timeMs);
-    const extraRows = [
-      ['距离', `${result.distanceM} m`],
-      ['金币', `${result.coins}`],
-      ...(result.mode === 'slalom'
-        ? [['通过旗门', `${result.gatesPassed}/${result.mode ? 30 : 30}`], ['漏门罚时', `${(result.penaltyMs / 1000).toFixed(1)} s`]]
-        : result.mode === 'time'
-          ? [['罚时', `${(result.penaltyMs / 1000).toFixed(1)} s`]]
-          : []),
-    ];
+  // ------------------------------ 结算 ------------------------------
+  showResult({ mode, result, rankInfo, onRetry, onRetryUpload, onLobby }) {
+    const finished = result.finished !== false;
+    const laps = Array.isArray(result.lapTimesMs) ? result.lapTimesMs : [];
+    const best = result.bestLapMs || (laps.length ? Math.min(...laps) : 0);
+    let bestMarked = false;
+    const lapHtml = laps.map((t, i) => {
+      const isBest = finished && !bestMarked && t === best && laps.length > 1;
+      if (isBest) bestMarked = true;
+      return `<span class="result-lap${isBest ? ' is-best' : ''}">L${i + 1} <b>${formatTime(t)}</b>${isBest ? ' ★' : ''}</span>`;
+    }).join('');
+    const cells = finished
+      ? [
+          ['最快单圈', formatTime(best)],
+          ['极速纪录', `${Math.round(result.topSpeedKph || 0)}<small>KM/H</small>`],
+          ['氮气带触发', `${result.boostCount ?? 0}<small>次</small>`],
+          ['碰撞', `${result.collisions ?? 0}<small>次</small>`],
+        ]
+      : [
+          ['极速纪录', `${Math.round(result.topSpeedKph || 0)}<small>KM/H</small>`],
+          ['氮气带触发', `${result.boostCount ?? 0}<small>次</small>`],
+          ['碰撞', `${result.collisions ?? 0}<small>次</small>`],
+          ['完成圈数', `${laps.length}<small>/ ${mode.laps} 圈</small>`],
+        ];
     this.showScreen(`
-      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#bfe3ff,#eaf5ff);">
-        <div style="background:#fff;border-radius:16px;padding:24px 30px;width:min(420px,92vw);text-align:center;box-shadow:0 12px 40px rgba(20,50,90,.18);">
-          <div style="font-size:16px;font-weight:700;color:#5a6b80;">${isEndless ? '滑行结束' : '抵达终点'}</div>
-          <div style="font-size:40px;font-weight:800;color:#2f6fed;margin:6px 0;">${mainValue}</div>
-          <table style="margin:10px auto;font-size:13px;color:#345;border-collapse:collapse;">
-            ${extraRows.map(([k, v]) => `<tr><td style="color:#8aa;padding:2px 10px;">${k}</td><td style="padding:2px 10px;font-weight:600;">${v}</td></tr>`).join('')}
-          </table>
-          <div id="result-rank" style="font-size:13px;margin:10px 0;color:#5a6b80;"></div>
-          <div id="result-upload" style="font-size:12px;min-height:18px;margin-bottom:12px;"></div>
-          <div style="display:flex;gap:10px;justify-content:center;">
-            <button id="result-retry" style="padding:9px 18px;border:none;border-radius:8px;background:#2f6fed;color:#fff;">再来一局</button>
-            <button id="result-upload-btn" style="padding:9px 18px;border:none;border-radius:8px;background:#e6edf5;color:#345;">重传成绩</button>
-            <button id="result-lobby" style="padding:9px 18px;border:none;border-radius:8px;background:#e6edf5;color:#345;">返回大厅</button>
+      <div class="hr-screen center-screen">
+        <div class="glass-card result-card">
+          <div class="result-state${finished ? '' : ' is-dnf'}">${finished ? 'RACE COMPLETE · 已完赛' : 'SHIELD DEPLETED · 未完赛'}</div>
+          <p class="result-mode">${escapeHtml(mode.label)} · ${escapeHtml(mode.en)} · ${mode.laps} 圈</p>
+          <div class="result-time${finished ? '' : ' is-dnf'}">${finished ? formatTime(result.totalMs) : 'DNF · 赛艇损毁'}</div>
+          ${laps.length ? `<div class="result-laps">${lapHtml}</div>` : ''}
+          <div class="result-grid">${cells.map(([k, v]) => `<div class="result-cell"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+          <div class="result-rank" id="result-rank"></div>
+          <div class="result-upload" id="result-upload"></div>
+          <div class="modal-actions">
+            <button class="hr-btn primary" id="result-retry" type="button">${finished ? '再来一局' : '重新发车'}</button>
+            ${finished ? '<button class="hr-btn" id="result-upload-btn" type="button">重传成绩</button>' : ''}
+            <button class="hr-btn ghost" id="result-lobby" type="button">返回大厅</button>
           </div>
         </div>
-      </div>
-    `);
-    const rankEl = this.screenRoot.querySelector('#result-rank');
-    const uploadEl = this.screenRoot.querySelector('#result-upload');
-    if (rankInfo?.ok) {
-      rankEl.innerHTML = `排名 <b style="color:#e8590c;">#${rankInfo.rank ?? '—'}</b> · 历史最佳 ${rankInfo.best != null ? (isEndless ? rankInfo.best + ' 分' : formatTime(rankInfo.best)) : '—'}`;
-      uploadEl.textContent = '成绩已上传 ✓';
-      uploadEl.style.color = '#2b8a3e';
-    } else {
-      rankEl.textContent = '';
-      uploadEl.textContent = `成绩上传失败：${rankInfo?.error || '未知'}`;
-      uploadEl.style.color = '#d6336c';
-    }
+      </div>`);
+    this._resultEls = {
+      rank: this.screenRoot.querySelector('#result-rank'),
+      upload: this.screenRoot.querySelector('#result-upload'),
+      uploadBtn: this.screenRoot.querySelector('#result-upload-btn'),
+      finished,
+    };
+    this.setResultRank(finished ? rankInfo : { ok: false, dnf: true });
     this.screenRoot.querySelector('#result-retry').onclick = () => onRetry();
     this.screenRoot.querySelector('#result-lobby').onclick = () => onLobby();
-    this.screenRoot.querySelector('#result-upload-btn').onclick = () => onRetryUpload();
+    if (this._resultEls.uploadBtn) this._resultEls.uploadBtn.onclick = () => onRetryUpload();
   }
 
-  // ---- 轻提示（toast）----
-  toast(text, ms = 2200) {
-    const t = document.createElement('div');
-    t.textContent = text;
-    t.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,30,45,.85);color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;z-index:99;transition:opacity .3s;';
-    document.body.appendChild(t);
-    setTimeout(() => { t.style.opacity = '0'; }, ms - 300);
-    setTimeout(() => t.remove(), ms);
+  setResultRank(rankInfo) {
+    const els = this._resultEls;
+    if (!els) return;
+    const { rank, upload, uploadBtn, finished } = els;
+    if (!finished) {
+      rank.textContent = '护盾归零，本局不计入排行榜。';
+      upload.textContent = '未完赛 · 调整过弯节奏后再挑战一次';
+      upload.className = 'result-upload';
+      return;
+    }
+    if (rankInfo?.pending) {
+      rank.textContent = '正在核对圈速并写入赛道排行榜…';
+      upload.textContent = '成绩上传中，请稍候';
+      upload.className = 'result-upload';
+      if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = '上传中…'; }
+      return;
+    }
+    if (rankInfo?.ok) {
+      rank.innerHTML = `当前排名 <b>#${rankInfo.rank ?? '—'}</b> · 个人最佳总用时 <b>${formatTime(rankInfo.best)}</b>${rankInfo.bestLapMs ? ` · 最快单圈 ${formatTime(rankInfo.bestLapMs)}` : ''}`;
+      upload.textContent = `成绩已写入赛道排行榜 ✓${rankInfo.pointsAwarded != null ? ` · 车队积分 +${rankInfo.pointsAwarded}` : ''}`;
+      upload.className = 'result-upload is-ok';
+      if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = '成绩已上传'; }
+    } else {
+      rank.textContent = '';
+      upload.textContent = `成绩上传失败：${rankInfo?.error || '未知原因'}，可点击「重传成绩」重试。`;
+      upload.className = 'result-upload is-err';
+      if (uploadBtn) { uploadBtn.disabled = false; uploadBtn.textContent = '重传成绩'; }
+    }
   }
-}
-
-function formatTime(ms) {
-  const s = ms / 1000;
-  return `${Math.floor(s)}.${String(Math.round((s % 1) * 10))}`;
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

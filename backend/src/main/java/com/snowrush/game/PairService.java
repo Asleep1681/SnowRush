@@ -10,6 +10,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,6 +70,7 @@ public class PairService {
 
         public synchronized PairState bindPlayer(Channel ch) {
             Channel old = this.player;
+            if (old != ch) this.pairedSent = false;
             this.player = ch;
             if (old != null) {
                 channelIndex.remove(old);
@@ -75,6 +83,7 @@ public class PairService {
 
         public synchronized PairState bindController(Channel ch) {
             Channel old = this.controller;
+            if (old != ch) this.pairedSent = false;
             this.controller = ch;
             if (old != null) {
                 channelIndex.remove(old);
@@ -87,6 +96,7 @@ public class PairService {
 
         public synchronized void clearPlayer() {
             Channel old = this.player;
+            if (old != null) this.pairedSent = false;
             this.player = null;
             if (old != null) {
                 channelIndex.remove(old);
@@ -95,6 +105,7 @@ public class PairService {
 
         public synchronized void clearController() {
             Channel old = this.controller;
+            if (old != null) this.pairedSent = false;
             this.controller = null;
             if (old != null) {
                 channelIndex.remove(old);
@@ -162,21 +173,109 @@ public class PairService {
     }
 
     /**
-     * 手机手柄页 URL（供 PC 端生成二维码）：
-     *  - 页面地址：https(s)://<PC地址>/controller?code=<4位码>（由 Spring Boot 托管 controller/index.html）
-     *  - 网关地址（wsBase 参数可选追加）：wss://<public-host>:9443/ws
-     * 手机扫码打开页面后，页面会按自身 hostname 推导 wss://<hostname>:9443/ws（config.js 默认行为），
-     * 因此二维码只需包含页面地址；wsBase 覆盖参数用于本地联调（?ws=same）。
+     * 手机手柄页 URL（供 PC/微信扫码）。不能把 PC 请求里的 localhost 写进二维码：
+     *  - 主机：显式 publicHost 优先；请求 Host 是私网 IPv4 则沿用；否则枚举本机 LAN IPv4。
+     *  - HTTPS 自签主站：使用额外明文 LAN 入口（默认 HTTP 8081 + WS 9444），否则微信会拦截证书。
+     *  - HTTP dev 主站：沿用请求端口（默认 8080），WS 使用明文网关端口（默认 9443）。
+     *  - 同时显式带上 ws=...，不依赖不同微信版本对默认端口的推导。
      */
     public String controllerUrl(HttpServletRequest request, String code) {
-        String host = gatewayProps.publicHost();
-        if (host == null || host.isBlank()) {
-            // 页面端口：主服务 HTTPS 8443（dev profile 时为 8080）
-            host = request.getServerName() + ":" + request.getServerPort();
+        String host = advertisedHost(request.getServerName());
+        boolean secureRequest = request.isSecure() || "https".equalsIgnoreCase(request.getScheme());
+        boolean useLanHttp = secureRequest && props.lanHttpPort() > 0 && props.lanWsPort() > 0;
+        String pageScheme;
+        int pagePort;
+        String wsScheme;
+        int wsPort;
+        if (useLanHttp) {
+            pageScheme = "http";
+            pagePort = props.lanHttpPort();
+            wsScheme = "ws";
+            wsPort = props.lanWsPort();
+        } else if (!secureRequest) {
+            pageScheme = "http";
+            pagePort = request.getServerPort() > 0 ? request.getServerPort() : 80;
+            if (gatewayProps.sslEnabled() && props.lanWsPort() > 0) {
+                wsScheme = "ws";
+                wsPort = props.lanWsPort();
+            } else {
+                wsScheme = gatewayProps.sslEnabled() ? "wss" : "ws";
+                wsPort = gatewayProps.port();
+            }
+        } else {
+            // 未启用明文 LAN 入口时退回 HTTPS/WSS（要求手机信任证书）。
+            pageScheme = "https";
+            pagePort = request.getServerPort() > 0 ? request.getServerPort() : 443;
+            wsScheme = "wss";
+            wsPort = gatewayProps.port();
         }
-        String scheme = request.getScheme();
-        if (scheme == null || scheme.isBlank()) scheme = "https";
-        return scheme + "://" + host + "/controller?code=" + code;
+        String pageAuthority = authority(host, pagePort);
+        String wsUrl = wsScheme + "://" + authority(host, wsPort) + "/ws";
+        return pageScheme + "://" + pageAuthority + "/controller?code=" + code
+                + "&ws=" + URLEncoder.encode(wsUrl, StandardCharsets.UTF_8);
+    }
+
+    private String advertisedHost(String requestHost) {
+        String configured = gatewayProps.publicHost();
+        if (configured != null && !configured.isBlank()) return configured.trim();
+        if (isPrivateIpv4Literal(requestHost)) return requestHost;
+        String lan = detectLanIpv4();
+        if (lan != null) return lan;
+        log.warn("未检测到局域网 IPv4，也无 GATEWAY_PUBLIC_HOST 覆盖；二维码主机将回退为 {}", requestHost);
+        return requestHost == null || requestHost.isBlank() ? "127.0.0.1" : requestHost;
+    }
+
+    private static String authority(String host, int port) {
+        String formatted = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+        boolean defaultPort = (port == 80) || (port == 443);
+        return defaultPort ? formatted : formatted + ":" + port;
+    }
+
+    private static boolean isPrivateIpv4Literal(String host) {
+        if (host == null || !host.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return false;
+        try {
+            InetAddress addr = InetAddress.getByName(host);
+            return addr instanceof Inet4Address && !addr.isLoopbackAddress() && addr.isSiteLocalAddress();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 枚举可被同一局域网手机访问的本机 IPv4。优先 Wi-Fi/普通以太网与 192.168/10/172.16 私网，
+     * 排除 loopback、链路本地、点对点 VPN；Docker/虚拟网卡降权。检测失败返回 null。
+     */
+    public static String detectLanIpv4() {
+        String best = null;
+        int bestScore = Integer.MIN_VALUE;
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback() || ni.isPointToPoint()) continue;
+                String name = (ni.getName() + " " + ni.getDisplayName()).toLowerCase(Locale.ROOT);
+                int nameScore = 0;
+                if (name.contains("wlan") || name.contains("wifi") || name.contains("wi-fi") || name.contains("wireless")) nameScore += 30;
+                else if (name.contains("ethernet") || name.contains("以太网") || name.contains("eth") || name.contains("en")) nameScore += 18;
+                if (name.contains("docker") || name.contains("vmware") || name.contains("vbox") || name.contains("virtual")
+                        || name.contains("veth") || name.contains("hyper-v") || name.contains("wsl") || name.contains("loopback")) nameScore -= 35;
+                for (InetAddress addr : Collections.list(ni.getInetAddresses())) {
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) continue;
+                    int score = nameScore;
+                    if (addr.isSiteLocalAddress()) {
+                        String ip = addr.getHostAddress();
+                        if (ip.startsWith("192.168.")) score += 70;
+                        else if (ip.startsWith("10.")) score += 55;
+                        else score += 50;
+                    }
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = addr.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("枚举局域网地址失败: {}", e.getMessage());
+        }
+        return best;
     }
 
     /** 周期性清理过期配对码（防止内存泄漏）；同步清空通道索引避免悬空引用。 */

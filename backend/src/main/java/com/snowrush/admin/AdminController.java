@@ -2,7 +2,6 @@ package com.snowrush.admin;
 
 import com.snowrush.common.ApiException;
 import com.snowrush.domain.Announcement;
-import com.snowrush.domain.GameRecord;
 import com.snowrush.domain.User;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;

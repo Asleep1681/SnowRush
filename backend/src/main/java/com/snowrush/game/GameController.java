@@ -2,11 +2,13 @@ package com.snowrush.game;
 
 import com.snowrush.auth.AuthService;
 import com.snowrush.common.ApiException;
-import com.snowrush.domain.GameRecord;
+import com.snowrush.domain.RaceRecord;
 import com.snowrush.domain.User;
+import com.snowrush.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -20,21 +22,41 @@ public class GameController {
     private final GameService gameService;
     private final PairService pairService;
     private final AuthService authService;
+    private final UserRepository userRepository;
 
-    public GameController(GameService gameService, PairService pairService, AuthService authService) {
+    public GameController(GameService gameService, PairService pairService,
+                          AuthService authService, UserRepository userRepository) {
         this.gameService = gameService;
         this.pairService = pairService;
         this.authService = authService;
+        this.userRepository = userRepository;
     }
 
     @GetMapping("/leaderboard")
-    public List<GameRecord> leaderboard(@RequestParam(required = false) String mode,
-                                        @RequestParam(defaultValue = "20") int limit) {
-        return gameService.leaderboard(mode, limit);
+    public List<Map<String, Object>> leaderboard(@RequestParam(required = false) String mode,
+                                                 @RequestParam(defaultValue = "20") int limit) {
+        return gameService.leaderboard(mode, limit).stream().map(r -> {
+            // 排行榜按契约额外带 username/nickname，避免前端只能显示 userId
+            User u = userRepository.findById(r.getUserId()).orElse(null);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", r.getId());
+            row.put("userId", r.getUserId());
+            row.put("username", u == null ? null : u.getUsername());
+            row.put("nickname", u == null ? null : u.getNickname());
+            row.put("mode", r.getMode());
+            row.put("totalMs", r.getTotalMs());
+            row.put("bestLapMs", r.getBestLapMs());
+            row.put("laps", r.getLaps());
+            row.put("topSpeedKph", r.getTopSpeedKph());
+            row.put("boostCount", r.getBoostCount());
+            row.put("collisions", r.getCollisions());
+            row.put("createdAt", r.getCreatedAt());
+            return row;
+        }).toList();
     }
 
     @GetMapping("/me/records")
-    public List<GameRecord> myRecords(HttpServletRequest request,
+    public List<RaceRecord> myRecords(HttpServletRequest request,
                                       @RequestParam(required = false) String mode,
                                       @RequestParam(defaultValue = "20") int limit) {
         User user = authService.requireUser(request);
@@ -42,22 +64,32 @@ public class GameController {
     }
 
     /**
-     * 个人最佳（前端 /api/best 调用）：返回 { mode, best }。
-     * time/slalom 的 best 为最小 time_ms；endless 为最大 score；无记录时 best=null。
+     * 个人最佳（前端 /api/best 调用）：best 为最小完赛总用时 totalMs，附最快单圈。
+     * 无记录时 best / bestLapMs 均为 null，供大厅显示占位符。
      */
     @GetMapping("/best")
     public Map<String, Object> best(HttpServletRequest request,
                                     @RequestParam String mode) {
         User user = authService.requireUser(request);
-        if (!GameService.MODES.contains(mode)) {
-            throw ApiException.badRequest("非法游戏模式: " + mode);
+        if (!GameService.MODES.containsKey(mode)) {
+            throw ApiException.badRequest("非法竞速赛制: " + mode);
         }
         try {
-            GameRecord record = gameService.personalBest(user.getId(), mode);
-            Object best = "endless".equals(mode) ? record.getScore() : record.getTimeMs();
-            return Map.of("mode", mode, "best", best);
+            RaceRecord record = gameService.personalBest(user.getId(), mode);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("mode", mode);
+            result.put("best", record.getTotalMs());
+            result.put("bestLapMs", record.getBestLapMs());
+            result.put("laps", record.getLaps());
+            return result;
         } catch (ApiException e) {
-            return Map.of("mode", mode, "best", null);
+            // 暂无最佳成绩：Map.of 不接受 null 值，使用可变 Map。
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("mode", mode);
+            empty.put("best", null);
+            empty.put("bestLapMs", null);
+            empty.put("laps", GameService.MODES.get(mode).laps());
+            return empty;
         }
     }
 

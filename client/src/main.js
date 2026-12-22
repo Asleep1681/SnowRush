@@ -1,361 +1,421 @@
-// 入口：登录 → 大厅 → 配对 → 游戏 → 结算 的完整流程编排。
-import { CONFIG, deriveEndpoints } from './config.js';
+// HexRush 入口：登录 → 大厅 → 手机配对 → 装载 HexGL → 竞速 → 结算上传。
+import './styles.css';
+import { CONFIG, getModeConfig } from './config.js';
 import { InputManager } from './input/input.js';
-import { AudioManager } from './audio/audio.js';
-import { GameScene } from './scene/scene.js';
-import { TimeMode, EndlessMode, SlalomMode } from './modes/modes.js';
 import { UI } from './ui/ui.js';
-import { NetClient, dispatchAck } from './net/ws.js';
+import { NetClient } from './net/ws.js';
+import { buildScorePayload } from './race.js';
 import * as api from './net/api.js';
 
-const MODE_FACTORIES = {
-  time: (scene, ev) => new TimeMode(scene, ev),
-  endless: (scene, ev) => new EndlessMode(scene, ev),
-  slalom: (scene, ev) => new SlalomMode(scene, ev),
-};
+const ZERO_INPUT = { steer: 0, throttle: 0, brake: 0, airbrake: 0 };
+const ACTIVE_STATES = new Set(['countdown', 'racing', 'paused']);
 
 class App {
   constructor() {
     this.root = document.getElementById('app');
     this.input = new InputManager();
-    this.audio = new AudioManager();
     this.ui = new UI(this.root);
-    this.scene = null;
-    this.mode = null;        // 当前 GameMode 实例
-    this.modeKey = null;
-    this.running = false;
-    this.paused = false;
+    this.frame = null;
+    this.frameReady = false;
+    this._frameLoaded = false;
+    this._booting = false;
+    this._pendingStart = null;
+    this._inputAttached = false;
     this.net = null;
-    this.lastResult = null;
-    this._rafId = null;
-    this._lastT = 0;
+    this.modeKey = null;
+    this.mode = null;
+    this.raceState = 'idle'; // idle | loading | countdown | racing | paused | finished
+    this.paused = false;
+    this._prePauseState = 'racing';
+    this._finishing = false;
+    this._lastPayload = null;
+    this._rafId = 0;
+    this._pairStatusFn = null;
 
-    this.ui.on('logout', () => this._logout());
-    this.ui.on('mute', () => {
-      const muted = this.audio.toggleMute();
-      if (this.ui.hud) this.ui.hud.mute.textContent = muted ? '🔇' : '🔊';
-    });
-    this.ui.on('pause', () => this._togglePause());
+    this.ui.onLogout = () => this._logout();
+    this.ui.onPause = () => this._togglePause();
+    window.addEventListener('message', (event) => this._onFrameMessage(event));
   }
 
-  async start() {
-    // 预加载音频（本地文件优先，失败合成兜底）
-    await this.audio.preload([
-      ['bgm_main', './assets/audio/bgm_main.ogg'],
-      ['wind_loop', './assets/audio/wind_loop.ogg'],
-      ['snow_surface_loop', './assets/audio/snow_surface_loop.ogg'],
-      ['coin_pickup', './assets/audio/coin_pickup.ogg'],
-      ['crash', './assets/audio/crash.ogg'],
-      ['gate_pass', './assets/audio/gate_pass.ogg'],
-    ]);
-    if (api.getToken()) {
-      // 已有 token，直接进大厅
-      this._enterLobby();
-    } else {
-      this._showLogin();
-    }
+  start() {
+    if (api.getToken()) this._enterLobby();
+    else this._showLogin();
   }
 
+  // ------------------------------ 账号与大厅 ------------------------------
   _showLogin() {
+    this.ui.hideModal();
     this.ui.showLogin(async (mode, username, password) => {
-      if (mode === 'login') {
-        await api.login(username, password);
-      } else {
-        await api.register(username, password);
-      }
-      this.audio.unlock();
-      this._enterLobby();
+      if (mode === 'login') await api.login(username, password);
+      else await api.register(username, password);
+      await this._enterLobby();
     });
   }
 
   async _enterLobby() {
-    const user = api.getUser();
+    this._stopHostLoop();
+    this.inRace = false;
+    this.ui.hideModal();
+    if (this.frame) this.frame.classList.remove('is-live');
+    this._abortEngine();
+    this.input.detach();
+    this._inputAttached = false;
+    this.raceState = 'idle';
+    this.modeKey = null;
+    this.mode = null;
+    this.paused = false;
+
     const modes = CONFIG.modes;
+    const keys = Object.keys(modes);
     const leaderboards = {};
     const personalBest = {};
-    for (const key of Object.keys(modes)) {
-      try {
-        leaderboards[key] = await api.getLeaderboard(key);
-        personalBest[key] = await api.getPersonalBest(key);
-      } catch (e) {
-        leaderboards[key] = { entries: [] };
-        personalBest[key] = { best: null };
-      }
-    }
+    await Promise.all(keys.map(async (key) => {
+      try { leaderboards[key] = await api.getLeaderboard(key); } catch (e) { leaderboards[key] = { entries: [] }; }
+      try { personalBest[key] = await api.getPersonalBest(key); } catch (e) { personalBest[key] = { best: null }; }
+    }));
     this.ui.showLobby({
+      user: api.getUser(),
       modes,
       leaderboards,
       personalBest,
-      onPick: (key) => this._startGame(key),
+      onPick: (key) => this._requestRace(key),
       onPair: () => this._startPair(),
     });
-  }
-
-  async _startPair() {
-    let pairInfo;
-    try {
-      pairInfo = await api.pair();
-    } catch (e) {
-      this.ui.toast(`配对请求失败：${e.message}`);
-      return;
-    }
-    this.net = new NetClient(
-      (msg) => this._onNetMessage(msg),
-      (status) => this._onNetStatus(status)
-    );
-    this.ui.showPair({
-      code: pairInfo.code,
-      controllerUrl: pairInfo.controllerUrl,
-      onStatus: (fn) => { this._pairStatusFn = fn; },
-      onConnected: () => {},
-      onBack: () => this._enterLobby(),
-    });
-    try {
-      await this.net.connect({ role: 'player', code: pairInfo.code });
-      this._pairStatusFn?.('已连接，等待手柄…');
-    } catch (e) {
-      this._pairStatusFn?.('连接失败：' + e.message, 'err');
-    }
-  }
-
-  _onNetStatus(status) {
-    if (status === 'paired') {
-      this._pairStatusFn?.('手柄已连接 ✓', 'ok');
-    } else if (status === 'closed') {
-      this._pairStatusFn?.('连接已断开（可返回大厅）', 'err');
-    }
-  }
-
-  _onNetMessage(msg) {
-    dispatchAck(this.net, msg);
-    if (msg.type === 'input') {
-      // 手机输入 → InputState（游戏逻辑不区分来源）
-      this.input.applyMobileInput(msg);
-    } else if (msg.type === 'event') {
-      this.input.applyMobileEvent(msg);
-    } else if (msg.type === 'error') {
-      this.ui.toast(`服务端错误：${msg.message}`);
-    }
-  }
-
-  // ---- 游戏 ----
-
-  _startGame(modeKey) {
-    this.modeKey = modeKey;
-    try {
-      if (!this.scene) {
-        this.scene = new GameScene(this.root.querySelector('canvas') || this._createCanvas());
-        this._loadSceneAssets();
-      } else {
-        this._resetScene();
-      }
-      this.mode = MODE_FACTORIES[modeKey](this.scene, (name, payload) => this._onGameEvent(name, payload));
-      this.mode.start();
-      this.running = true;
-      this.paused = false;
-      this.ui.hideScreen();
-      this.ui.showHUD();
-
-      // 音频
-      this.audio.unlock();
-      this.audio.playBgm();
-      this.audio.startAmbient('wind_loop', { gain: 0.35 });
-      this.audio.startAmbient('snow_surface_loop', { gain: 0.25, filterFrom: 1400, filterTo: 500 });
-
-      // 键盘输入挂载（进入游戏才挂，避免菜单误触）
-      this.input.attach();
-      this._lastT = performance.now();
-      this._loop();
-    } catch (e) {
-      console.error('[app] 启动游戏失败', e);
-      this.ui.toast(`启动游戏失败：${e?.message || e}（请截图反馈）`);
-      this._enterLobby();
-    }
-  }
-
-  _createCanvas() {
-    const c = document.createElement('canvas');
-    this.root.appendChild(c);
-    return c;
-  }
-
-  async _loadSceneAssets() {
-    await this.scene.loadTextures();
-  }
-
-  _resetScene() {
-    // 清空上一局的装饰物与角色
-    for (const d of [...this.scene.activeDecor]) {
-      this.scene.scene.remove(d.mesh);
-      const pool = d.kind === 'tree' ? this.scene.treePool : d.kind === 'rock' ? this.scene.rockPool : d.kind === 'coin' ? this.scene.coinPool : this.scene.gatePool;
-      if (pool) pool.push(d.mesh);
-    }
-    this.scene.activeDecor = [];
-    if (this.scene.player) this.scene.scene.remove(this.scene.player);
-  }
-
-  _onGameEvent(name, payload) {
-    switch (name) {
-      case 'coin':
-        this.audio.playSfx('coin_pickup');
-        break;
-      case 'crash':
-        this.audio.playSfx('crash');
-        if (this.mode.cfg.lives !== Infinity) {
-          this.ui.toast(`撞上障碍！剩余生命 ${this.mode.lives}`);
-        } else {
-          this.ui.toast('撞上障碍！+3 秒罚时');
-        }
-        break;
-      case 'gate':
-        this.audio.playSfx('gate_pass');
-        this.ui.toast(`过门 ${payload.gatesPassed}/${payload.total}`, 1200);
-        break;
-      case 'gate_missed':
-        this.ui.toast(`漏门！+2 秒罚时`, 1400);
-        break;
-      case 'finish':
-      case 'gameover':
-        this._finishGame();
-        break;
-      default:
-        break;
-    }
-  }
-
-  _loop = () => {
-    if (!this.running) return;
-    const now = performance.now();
-    let dt = (now - this._lastT) / 1000;
-    this._lastT = now;
-    if (dt > 0.05) dt = 0.05; // 防止切页后大跳帧
-
-    if (!this.paused && this.mode) {
-      this.mode.tick(dt, this.input.state);
-      this.scene.update(dt, this.mode.skier.z);
-      this.scene.updateCamera(this.mode.skier.position || { x: this.mode.skier.x, y: this.mode.skier.y, z: this.mode.skier.z }, dt);
-      this._updateAmbient();
-      this._updateHud();
-      // 手机输入转发（手柄已连接时）
-      if (this.net?.connected) {
-        this.net.sendInput(this.input.state);
-      }
-      // 手机事件（restart/pause）
-      if (this.input.events.restart) this._restart();
-      if (this.input.events.pause) this._togglePause();
-      this.input.endFrame();
-    }
-    this.scene.render();
-    this._rafId = requestAnimationFrame(this._loop);
-  };
-
-  _updateAmbient() {
-    if (!this.mode) return;
-    const ratio = Math.min(1, this.mode.skier.speed / 40);
-    this.audio.setAmbientIntensity('wind_loop', ratio);
-    this.audio.setAmbientIntensity('snow_surface_loop', ratio);
-  }
-
-  _updateHud() {
-    const m = this.mode;
-    this.ui.updateHUD({
-      speed: m.skier.speed,
-      timeMs: m.timeMs + m.penaltyMs,
-      score: m.score,
-      coins: m.coins,
-      lives: m.cfg.lives === Infinity ? null : m.lives,
-      totalGates: m.cfg.gateCount || null,
-      gatesPassed: m.gatesPassed,
-      penaltyMs: m.penaltyMs,
-      wsConnected: this.net?.connected || this.input.wsConnected,
-    });
-  }
-
-  _togglePause() {
-    if (!this.running || this.paused) return;
-    this.paused = true;
-    this.ui.showPause({
-      onResume: () => { this.paused = false; this._lastT = performance.now(); },
-      onRestart: () => { this.ui.hideModal(); this._restart(); },
-      onQuit: () => { this.ui.hideModal(); this._quitToLobby(); },
-    });
-  }
-
-  _restart() {
-    if (!this.mode) return;
-    this._resetScene();
-    this.mode = MODE_FACTORIES[this.modeKey](this.scene, (n, p) => this._onGameEvent(n, p));
-    this.mode.cfg = CONFIG.modes[this.modeKey];
-    this.mode.start();
-    this.paused = false;
-    this._lastT = performance.now();
-    this.ui.toast('重新开始');
-  }
-
-  _quitToLobby() {
-    this.running = false;
-    cancelAnimationFrame(this._rafId);
-    this.input.detach();
-    this.audio.stopBgm();
-    this.audio.stopAmbient('wind_loop');
-    this.audio.stopAmbient('snow_surface_loop');
-    this._resetScene();
-    this.mode = null;
-    this._enterLobby();
-  }
-
-  async _finishGame() {
-    this.running = false;
-    cancelAnimationFrame(this._rafId);
-    this.input.detach();
-    this.audio.stopBgm();
-    this.audio.stopAmbient('wind_loop');
-    this.audio.stopAmbient('snow_surface_loop');
-
-    const result = this.mode.getResult();
-    this.lastResult = result;
-
-    // 成绩提交（失败可重试，不卡死）
-    let rankInfo = { ok: false, error: '未连接' };
-    if (this.net?.connected) {
-      rankInfo = await this._submitScore(result);
-    }
-
-    this.ui.showResult({
-      result,
-      rankInfo,
-      onRetry: () => this._startGame(this.modeKey),
-      onRetryUpload: () => this._submitScore(result, true),
-      onLobby: () => this._quitToLobby(),
-    });
-  }
-
-  async _submitScore(result, isRetry = false) {
-    if (!this.net?.connected) {
-      this.ui.toast('未连接服务端，成绩仅保存在本地');
-      return { ok: false, error: '未连接' };
-    }
-    try {
-      const res = await this.net.submitScore(result);
-      if (res.ok) {
-        this.ui.toast('成绩上传成功 ✓');
-        // 更新个人最佳（本地展示）
-        return { ok: true, recordId: res.recordId, best: res.best, rank: res.rank };
-      }
-      this.ui.toast(`上传失败：${res.error}，可点「重传成绩」`, 2600);
-      return res;
-    } catch (e) {
-      this.ui.toast(`上传异常：${e.message}`, 2600);
-      return { ok: false, error: e.message };
-    }
   }
 
   _logout() {
     api.setToken(null);
     api.setUser(null);
-    this.net?.close();
-    this.net = null;
+    this._closeNet();
+    this._stopHostLoop();
+    this.inRace = false;
+    this.input.detach();
+    this._inputAttached = false;
+    this._abortEngine();
+    if (this.frame) this.frame.classList.remove('is-live');
+    this.mode = null;
+    this.modeKey = null;
+    this.ui.hideModal();
     this._showLogin();
+  }
+
+  // ------------------------------ 手机配对与网关 ------------------------------
+  async _startPair() {
+    if (this.inRace) return;
+    let pairInfo;
+    try {
+      pairInfo = await api.pair();
+    } catch (e) {
+      this.ui.toast(`配对请求失败：${e.message}`, 'error', 3800);
+      return;
+    }
+    this._closeNet();
+    this.net = new NetClient(
+      (msg) => this._onNetMessage(msg),
+      (status) => this._onNetStatus(status),
+    );
+    this._pairStatusFn = null;
+    await this.ui.showPair({
+      code: pairInfo.code,
+      controllerUrl: pairInfo.controllerUrl,
+      onStatus: (fn) => { this._pairStatusFn = fn; },
+      onBack: () => this._enterLobby(),
+    });
+    try {
+      this.net.connect({ role: 'player', code: pairInfo.code });
+    } catch (e) {
+      this._pairStatusFn?.('无法创建 WebSocket 连接', 'err');
+    }
+  }
+
+  _onNetStatus(status) {
+    if (status === 'connecting') {
+      this._pairStatusFn?.('正在连接竞速网关…');
+    } else if (status === 'open') {
+      if (!this.net?.paired) this._pairStatusFn?.('网关已连接，等待手机手柄扫描二维码…');
+    } else if (status === 'paired') {
+      this.input.setMobileConnected(true);
+      this._pairStatusFn?.('手机手柄已连接 ✓ 可以返回大厅选择赛制', 'ok');
+      this.ui.toast('手机手柄已连接，可倾斜或摇杆操控', 'ok');
+    } else if (status === 'closed') {
+      this.input.setMobileConnected(false);
+      this._pairStatusFn?.('网关连接已断开，请返回大厅重新配对', 'err');
+      if (this.inRace) this.ui.toast('手机网关已断开，可继续用键盘完成比赛', 'error', 3600);
+      this.net = null;
+    }
+  }
+
+  _onNetMessage(msg) {
+    if (msg.type === 'input') {
+      this.input.applyMobileInput(msg);
+    } else if (msg.type === 'event') {
+      this.input.applyMobileEvent(msg);
+    } else if (msg.type === 'error') {
+      this.ui.toast(`网关：${msg.message || '未知错误'}`, 'error', 3200);
+    }
+  }
+
+  _closeNet() {
+    if (this.net) this.net.close();
+    this.net = null;
+    this.input.setMobileConnected(false);
+  }
+
+  // ------------------------------ HexGL iframe ------------------------------
+  _ensureFrame() {
+    if (this.frame) return;
+    const frame = document.createElement('iframe');
+    frame.id = 'race-frame';
+    frame.title = 'HexGL racing runtime';
+    frame.allow = 'autoplay';
+    frame.addEventListener('load', () => {
+      this._frameLoaded = true;
+      this._bootEngine();
+    });
+    frame.src = CONFIG.engine.page;
+    document.body.appendChild(frame);
+    this.frame = frame;
+  }
+
+  _postFrame(message) {
+    if (!this.frame || !this.frame.contentWindow) return;
+    this.frame.contentWindow.postMessage({ source: 'hexrush-host', ...message }, '*');
+  }
+
+  _bootEngine() {
+    if (this.frameReady || this._booting || !this._frameLoaded) return;
+    this._booting = true;
+    const fromQuery = Number(new URLSearchParams(location.search).get('quality'));
+    const quality = Number.isFinite(fromQuery) && fromQuery >= 0 ? fromQuery : CONFIG.engine.quality;
+    this._postFrame({ type: 'boot', quality });
+  }
+
+  _abortEngine() {
+    if (this.frame && this.frameReady) this._postFrame({ type: 'abort' });
+  }
+
+  _requestRace(modeKey) {
+    this.modeKey = modeKey;
+    this.mode = getModeConfig(modeKey);
+    this.paused = false;
+    this._finishing = false;
+    this.raceState = 'loading';
+    this.ui.showLoading({ modeKey, mode: this.mode, percent: this.frameReady ? 100 : 0 });
+    this._ensureFrame();
+    this.frame.classList.add('is-live');
+    if (this.frameReady) {
+      this._launchEngine();
+    } else {
+      this._pendingStart = modeKey;
+      if (this._frameLoaded) this._bootEngine();
+    }
+  }
+
+  _launchEngine() {
+    if (!this.mode || !this.frameReady) return;
+    this.ui.hideModal();
+    this.ui.showHUD(this.mode);
+    this.paused = false;
+    this._finishing = false;
+    this.raceState = 'countdown';
+    this._lastPayload = null;
+    this.inRace = true;
+    if (!this._inputAttached) {
+      this.input.attach();
+      this._inputAttached = true;
+    }
+    this._postFrame({ type: 'start', config: { laps: this.mode.laps, difficulty: this.mode.difficulty } });
+    this.ui.updateHUD({ mobileActive: this.input.isMobileActive(), wsConnected: !!this.net?.paired });
+    this._startHostLoop();
+  }
+
+  _onFrameMessage(event) {
+    if (!this.frame || event.source !== this.frame.contentWindow) return;
+    const msg = event.data;
+    if (!msg || msg.source !== 'hexgl-frame') return;
+    if (msg.type === 'loading') {
+      if (this.mode && this.raceState === 'loading') this.ui.updateLoading(Number(msg.data?.percent) || 0);
+      return;
+    }
+    if (msg.type === 'ready') {
+      this._booting = false;
+      this.frameReady = true;
+      if (this._pendingStart && this.modeKey) {
+        const modeKey = this._pendingStart;
+        this._pendingStart = null;
+        if (modeKey === this.modeKey) this._launchEngine();
+      }
+      return;
+    }
+    if (msg.type === 'error') {
+      this._failEngine(msg.data?.message || 'HexGL 引擎无法启动');
+      return;
+    }
+    if (msg.type === 'telemetry') {
+      const telemetry = msg.data || {};
+      if (this.inRace) {
+        if (!this.paused && telemetry.phase === 'racing' && this.raceState === 'countdown') this.raceState = 'racing';
+        this.ui.updateHUD({
+          mobileActive: this.input.isMobileActive(),
+          wsConnected: !!this.net?.paired,
+          dnf: telemetry.phase === 'finishing' && telemetry.shieldRatio === 0,
+          telemetry,
+        });
+      }
+      this._lastTelemetry = telemetry;
+      return;
+    }
+    if (msg.type === 'finish') {
+      if (this._finishing) return;
+      this._finishing = true;
+      this.raceState = 'finished';
+      this._finishRace(msg.data || {});
+    }
+  }
+
+  _failEngine(message) {
+    this._booting = false;
+    this.frameReady = false;
+    this._pendingStart = null;
+    console.error('[HexRush] engine error:', message);
+    this.ui.toast(`${message}。请确认浏览器已启用 WebGL / 硬件加速。`, 'error', 5200);
+    if (this.frame) {
+      this.frame.remove();
+      this.frame = null;
+      this._frameLoaded = false;
+    }
+    if (this.inRace || this.raceState === 'loading') {
+      this._stopHostLoop();
+      this.inRace = false;
+      this.raceState = 'idle';
+      this.input.detach();
+      this._inputAttached = false;
+      if (api.getToken()) this._enterLobby();
+      else this._showLogin();
+    }
+  }
+
+  // ------------------------------ 本地输入循环 ------------------------------
+  _startHostLoop() {
+    this._stopHostLoop();
+    const tick = () => {
+      if (!this.inRace) return;
+      const events = this.input.events;
+      if (events.restart && ['countdown', 'racing', 'paused', 'finished'].includes(this.raceState)) {
+        this.input.endFrame();
+        this._restartRace();
+        return;
+      }
+      if (events.pauseToggle) this._togglePause();
+      let state;
+      if (this.paused || this.raceState !== 'countdown' && this.raceState !== 'racing') {
+        state = ZERO_INPUT;
+      } else {
+        state = this.input.getState();
+      }
+      // 倒计时期间也允许把转向/推进状态送给孩子帧，HexGL 在 GO 前不会应用。
+      if (!this.paused && this.raceState === 'countdown') state = this.input.getState();
+      this._postFrame({ type: 'input', ...state });
+      this.ui.updateHUD({ mobileActive: this.input.isMobileActive(), wsConnected: !!this.net?.paired });
+      this.input.endFrame();
+      this._rafId = requestAnimationFrame(tick);
+    };
+    this._rafId = requestAnimationFrame(tick);
+  }
+
+  _stopHostLoop() {
+    if (this._rafId) cancelAnimationFrame(this._rafId);
+    this._rafId = 0;
+  }
+
+  _togglePause() {
+    if (!this.inRace || !ACTIVE_STATES.has(this.raceState)) return;
+    if (!this.paused) {
+      this._prePauseState = this.raceState === 'paused' ? 'racing' : this.raceState;
+      this.paused = true;
+      this.raceState = 'paused';
+      this._postFrame({ type: 'pause', paused: true });
+      this.ui.showPause({
+        onResume: () => this._resumeRace(),
+        onRestart: () => this._restartRace(),
+        onQuit: () => this._quitToLobby(),
+      });
+    } else {
+      this._resumeRace();
+    }
+  }
+
+  _resumeRace() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.raceState = this._prePauseState === 'countdown' ? 'countdown' : 'racing';
+    this.ui.hideModal();
+    this._postFrame({ type: 'pause', paused: false });
+  }
+
+  _restartRace() {
+    if (!this.mode || !this.frameReady) return;
+    this.ui.hideModal();
+    this._launchEngine();
+    this.ui.toast('重新发车 · 倒计时开始', 'info', 1600);
+  }
+
+  _quitToLobby() {
+    this._enterLobby();
+  }
+
+  // ------------------------------ 结算与成绩上传 ------------------------------
+  _buildPayload(result) {
+    return buildScorePayload(this.modeKey, this.mode, result);
+  }
+
+  async _finishRace(result) {
+    const finished = result.finished !== false;
+    let payload = null;
+    if (finished) {
+      payload = this._buildPayload(result);
+      this._lastPayload = payload;
+      this.ui.showResult({
+        mode: this.mode,
+        result,
+        rankInfo: { pending: true },
+        onRetry: () => this._restartRace(),
+        onRetryUpload: async () => {
+          const res = await this._submitScore(this._lastPayload, true);
+          this.ui.setResultRank(res);
+        },
+        onLobby: () => this._quitToLobby(),
+      });
+      this.ui.updateHUD({ mobileActive: false, wsConnected: !!this.net?.paired, dnf: false });
+      const rankInfo = await this._submitScore(payload);
+      this.ui.setResultRank(rankInfo);
+    } else {
+      this.ui.showResult({
+        mode: this.mode,
+        result: { ...result, finished: false },
+        rankInfo: { ok: false, dnf: true },
+        onRetry: () => this._restartRace(),
+        onRetryUpload: () => {},
+        onLobby: () => this._quitToLobby(),
+      });
+      this.ui.updateHUD({ mobileActive: false, wsConnected: !!this.net?.paired, dnf: true });
+    }
+  }
+
+  async _submitScore(payload, isRetry = false) {
+    if (!payload) return { ok: false, error: '成绩数据不完整' };
+    if (!this.net?.connected) {
+      if (isRetry) this.ui.toast('尚未连接竞速网关，请返回大厅重新配对手机', 'error', 3000);
+      return { ok: false, error: '网关未连接，成绩未上传' };
+    }
+    try {
+      const res = await this.net.submitScore(payload);
+      if (res.ok) this.ui.toast(`成绩已上传 · 当前第 ${res.rank} 名`, 'ok', 2600);
+      else this.ui.toast(`成绩上传失败：${res.error}`, 'error', 3200);
+      return res;
+    } catch (e) {
+      return { ok: false, error: e.message || '成绩上传异常' };
+    }
   }
 }
 

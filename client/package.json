@@ -1,18 +1,17 @@
 {
-  "name": "snow-rush-client",
+  "name": "hexrush-client",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "雪境冲线 —— 网络互联版 3D 体感滑雪游戏 PC 客户端（Three.js + Vite）",
+  "description": "HexRush 极速光轨 —— 集成开源 HexGL 引擎的体感竞速游戏 PC 客户端（Vite）",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "mock-ws": "node tools/mock-ws.mjs"
+    "test": "node --test tests/race.test.mjs"
   },
   "dependencies": {
-    "qrcode": "^1.5.4",
-    "three": "^0.170.0"
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "vite": "^5.4.11"

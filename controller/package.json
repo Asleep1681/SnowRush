@@ -1,15 +1,14 @@
 {
-  "name": "snowline-controller",
+  "name": "hexrush-controller",
   "version": "1.0.0",
   "private": true,
-  "description": "《雪境冲线》手机浏览器体感手柄页（纯静态 HTML/CSS/JS）+ 零依赖 mock 网关 + 自动化测试",
+  "description": "HexRush 极速光轨手机竞速手柄：倾斜/摇杆转向、推进/刹车、空气制动映射与断线重连",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "serve": "node tools/mock-ws-server.mjs --port 8080 --codes 1234",
     "serve:https": "node tools/mock-ws-server.mjs --port 8443 --codes 1234 --cert certs/dev-cert.pem --key certs/dev-key.pem",
-    "test": "node --test tests/core.test.mjs tests/ws-client.test.mjs tests/mock-server.test.mjs",
-    "test:e2e": "node tests/e2e.browser.mjs"
+    "test": "node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs"
   }
 }

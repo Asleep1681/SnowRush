@@ -1,104 +1,141 @@
 package com.snowrush.game;
 
 import com.snowrush.common.ApiException;
-import com.snowrush.domain.GameRecord;
+import com.snowrush.domain.RaceRecord;
 import com.snowrush.domain.User;
-import com.snowrush.repository.GameRecordRepository;
+import com.snowrush.repository.RaceRecordRepository;
 import com.snowrush.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
- * 游戏数据：分数提交（校验+入库+积分累加）、个人战绩、排行榜。
+ * HexGL 竞速数据：校验完赛遥测、写入成绩、发放车队积分、计算个人最佳与排行榜。
+ *
+ * 三个赛制均按 totalMs 升序排名；laps 由服务端按赛制确定，不信任客户端上报。
+ * 积分由服务端按赛制基础分、相对标准圈速的加成以及碰撞扣分计算。
  */
 @Service
 public class GameService {
 
-    public static final Set<String> MODES = Set.of("time", "endless", "slalom");
+    public record ModeRule(String name, int laps, long parMs, int basePoints, int pointsPerSecond, int collisionPenalty) {}
 
-    private final GameRecordRepository records;
+    public static final Map<String, ModeRule> MODES = Map.of(
+            "sprint", new ModeRule("单圈冲刺", 1, 80_000L, 150, 2, 5),
+            "circuit", new ModeRule("三圈正赛", 3, 240_000L, 350, 1, 5),
+            "grandprix", new ModeRule("极速大奖赛", 3, 240_000L, 500, 1, 8)
+    );
+    public static final String DEFAULT_MODE = "circuit";
+    public static final long MIN_TOTAL_MS = 5_000L;
+    public static final long MAX_TOTAL_MS = 3_600_000L;
+    public static final long MIN_LAP_MS = 2_000L;
+
+    private final RaceRecordRepository records;
     private final UserRepository users;
 
-    public GameService(GameRecordRepository records, UserRepository users) {
+    public GameService(RaceRecordRepository records, UserRepository users) {
         this.records = records;
         this.users = users;
     }
 
     /**
-     * 校验并入库一局成绩，同时把 score 累加到用户积分。
-     * 排行榜最佳值：time/slalom 用 time_ms，endless 用 score。
+     * 校验并入库一场已完成的 HexGL 竞速，同时发放车队积分。
+     * 遥测合理性校验：单圈下限、最快圈不慢于平均圈、总时长上限、极速与事件计数范围。
      */
     @Transactional
-    public SubmitResult submitScore(User user, String mode, int score, long timeMs,
-                                   int distanceM, int coins) {
-        if (!MODES.contains(mode)) {
-            throw ApiException.badRequest("非法游戏模式: " + mode);
+    public SubmitResult submitScore(User user, String mode, long totalMs, long bestLapMs,
+                                   int topSpeedKph, int boostCount, int collisions) {
+        ModeRule rule = MODES.get(mode);
+        if (rule == null) {
+            throw ApiException.badRequest("非法竞速赛制: " + mode);
         }
-        if (score < 0 || score > 1_000_000) {
-            throw ApiException.badRequest("score 须在 0..1000000");
+        if (totalMs < MIN_TOTAL_MS || totalMs > MAX_TOTAL_MS) {
+            throw ApiException.badRequest("totalMs 须在 " + MIN_TOTAL_MS + ".." + MAX_TOTAL_MS + "（仅接受完赛成绩）");
         }
-        if (timeMs < 0 || timeMs > 3_600_000L) {
-            throw ApiException.badRequest("timeMs 须在 0..3600000");
+        if (bestLapMs < MIN_LAP_MS || bestLapMs > totalMs) {
+            throw ApiException.badRequest("bestLapMs 须在 " + MIN_LAP_MS + "..totalMs");
         }
-        if (distanceM < 0 || distanceM > 100_000) {
-            throw ApiException.badRequest("distanceM 须在 0..100000");
+        // 最快单圈不可能慢于平均圈：bestLapMs * laps 必须不超过总用时。
+        if (bestLapMs * rule.laps() > totalMs) {
+            throw ApiException.badRequest("最快单圈与总用时矛盾：该赛制应为 " + rule.laps() + " 圈");
         }
-        if (coins < 0 || coins > 100_000) {
-            throw ApiException.badRequest("coins 须在 0..100000");
+        if (topSpeedKph < 1 || topSpeedKph > 2_000) {
+            throw ApiException.badRequest("topSpeedKph 须在 1..2000");
+        }
+        if (boostCount < 0 || boostCount > 10_000) {
+            throw ApiException.badRequest("boostCount 须在 0..10000");
+        }
+        if (collisions < 0 || collisions > 100_000) {
+            throw ApiException.badRequest("collisions 须在 0..100000");
         }
 
-        GameRecord record = new GameRecord();
+        RaceRecord record = new RaceRecord();
         record.setUserId(user.getId());
         record.setMode(mode);
-        record.setScore(score);
-        record.setTimeMs(timeMs);
-        record.setDistanceM(distanceM);
-        record.setCoins(coins);
+        record.setTotalMs(totalMs);
+        record.setBestLapMs(bestLapMs);
+        record.setLaps(rule.laps());
+        record.setTopSpeedKph(topSpeedKph);
+        record.setBoostCount(boostCount);
+        record.setCollisions(collisions);
         records.insert(record);
 
-        // 每条记录的 score 都累加到积分（提示词约定）
-        users.addPoints(user.getId(), score);
+        int points = pointsFor(rule, totalMs, collisions);
+        users.addPoints(user.getId(), points);
 
-        GameRecord best = personalBest(user.getId(), mode);
-        int rank = rankOf(user.getId(), mode, best);
-        return new SubmitResult(record.getId(), best.getScore(), best.getTimeMs(), rank);
+        RaceRecord best = personalBest(user.getId(), mode);
+        int rank = rankOf(user.getId(), mode);
+        return new SubmitResult(record.getId(), best.getTotalMs(), best.getBestLapMs(), rank, points);
     }
 
-    public List<GameRecord> myRecords(User user, String mode, int limit) {
-        return records.findByUser(user.getId(), mode, limit);
+    /** 可解释的积分规则：基础分 + 每快于标准用时 1 秒的加成（封顶 ±），再扣碰撞分。 */
+    public static int pointsFor(ModeRule rule, long totalMs, int collisions) {
+        long savedSeconds = Math.floorDiv(rule.parMs() - totalMs, 1000L);
+        long bonus = savedSeconds * rule.pointsPerSecond();
+        bonus = Math.max(-rule.basePoints() / 2L, Math.min(500L, bonus));
+        long penalty = Math.min(200L, (long) collisions * rule.collisionPenalty());
+        return (int) Math.max(0L, rule.basePoints() + bonus - penalty);
     }
 
-    public List<GameRecord> leaderboard(String mode, int limit) {
-        if (mode != null && !MODES.contains(mode)) {
-            throw ApiException.badRequest("非法游戏模式: " + mode);
+    public List<RaceRecord> myRecords(User user, String mode, int limit) {
+        if (mode != null && !mode.isBlank() && !MODES.containsKey(mode)) {
+            throw ApiException.badRequest("非法竞速赛制: " + mode);
         }
-        int safeLimit = Math.max(1, Math.min(limit, 100));
-        return records.leaderboard(mode == null ? "time" : mode, safeLimit);
+        return records.findByUser(user.getId(), mode, clampLimit(limit));
     }
 
-    /** 用户某模式的个人最佳记录（time/slalom 取 time_ms 最小，endless 取 score 最大）。 */
-    public GameRecord personalBest(Long userId, String mode) {
-        return records.leaderboard(mode, Integer.MAX_VALUE).stream()
-                .filter(r -> r.getUserId().equals(userId))
-                .findFirst()
-                .orElseThrow(() -> ApiException.notFound("尚无该模式记录"));
+    public List<RaceRecord> leaderboard(String mode, int limit) {
+        String selected = (mode == null || mode.isBlank()) ? DEFAULT_MODE : mode;
+        if (!MODES.containsKey(selected)) {
+            throw ApiException.badRequest("非法竞速赛制: " + selected);
+        }
+        return records.leaderboard(selected, clampLimit(limit));
     }
 
-    /** 用户在指定模式排行榜中的名次（1 起）。 */
-    public int rankOf(Long userId, String mode, GameRecord best) {
-        List<GameRecord> board = records.leaderboard(mode, Integer.MAX_VALUE);
-        int rank = 0;
+    /** 用户某赛制的个人最佳记录；没有记录时抛 404。 */
+    public RaceRecord personalBest(Long userId, String mode) {
+        if (!MODES.containsKey(mode)) {
+            throw ApiException.badRequest("非法竞速赛制: " + mode);
+        }
+        RaceRecord best = records.findBestByUser(userId, mode);
+        if (best == null) throw ApiException.notFound("尚无该赛制记录");
+        return best;
+    }
+
+    /** 用户在指定赛制排行榜中的名次（1 起）；有待提交记录时必存在。 */
+    public int rankOf(Long userId, String mode) {
+        List<RaceRecord> board = records.leaderboard(mode, Integer.MAX_VALUE);
         for (int i = 0; i < board.size(); i++) {
-            if (board.get(i).getUserId().equals(userId)) {
-                rank = i + 1;
-                break;
-            }
+            if (board.get(i).getUserId().equals(userId)) return i + 1;
         }
-        return rank;
+        return 0;
     }
 
-    public record SubmitResult(long recordId, int bestScore, long bestTimeMs, int rank) {}
+    private static int clampLimit(int limit) {
+        return Math.max(1, Math.min(limit, 100));
+    }
+
+    public record SubmitResult(long recordId, long bestTotalMs, long bestLapMs, int rank, int pointsAwarded) {}
 }

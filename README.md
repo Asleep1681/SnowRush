@@ -1,6 +1,6 @@
 # HexRush 极速光轨（SnowRush 仓库）
 
-基于开源项目的 **PC × 手机双端反重力竞速游戏**（课程演示项目）。原项目中的滑雪速降玩法已整体替换为 [opensourcegames](https://github.com/Trilarion/opensourcegames) 目录收录的竞速游戏 **HexGL**：驾驶 Feisar 赛艇在 Cityscape 霓虹环道比赛，后端成绩、排行榜、网关协议与手机手柄也全部改成竞速语义。
+基于开源项目的 **PC × 手机双端反重力竞速游戏**（课程演示项目）。原项目中的滑雪速降玩法已整体替换为 [opensourcegames](https://github.com/Trilarion/opensourcegames) 目录收录的竞速游戏 **HexGL**；v3 在 Cityscape 上叠加原创 **Aurora Vertigo 极光回旋** 升级层：更高的山脊与更深低槽、四条窄到 13→24 世界单位的高难近道、可充能 mini-boost 的漂移物理、Feisar Aero Kit、极光/行星/能量门场景，以及手机陀螺仪专属方向操控 + 漂移按钮 + 撞击振动反馈。
 
 - 仓库内部包名、目录名与数据库表沿用了课程原有的 `SnowRush / snowrush` 标识，游戏显示名为 **HexRush 极速光轨**。
 - 游戏内核来源条目：[opensourcegames/entries/hexgl.md](https://github.com/Trilarion/opensourcegames/blob/master/entries/hexgl.md)，上游：[BKcore/HexGL](https://github.com/BKcore/HexGL)。
@@ -12,8 +12,20 @@
 |---|---|---|
 | `client/` | PC 竞速端：账号、赛制大厅、配对、HUD、结算；通过内嵌 iframe 运行 HexGL | Vite、原生 JS/CSS、vendored HexGL（Three.js r53 / WebGL） |
 | `backend/` | Spring Boot REST + Netty WebSocket 网关 + H2/MySQL + 管理端；托管 `game/` 与 `controller/` 静态产物 | Java 17、Spring Boot 3.5、Netty、JdbcTemplate、Thymeleaf |
-| `controller/` | 手机竞速手柄（微信/手机浏览器即用）：倾斜或虚拟摇杆转向，推进/刹车大按钮，断线重连，Wake Lock | 零依赖 HTML/CSS/JS、WebSocket |
+| `controller/` | 手机竞速手柄（手机浏览器即用）：**只有陀螺仪体感转向，无虚拟摇杆**；推进/刹车/漂移大按钮、实时遥测、撞击振动，断线重连，Wake Lock | 零依赖 HTML/CSS/JS、WebSocket，协议 v3 |
 | `tools/sync-static.mjs` | 将 PC 构建与手柄源文件同步进后端静态目录 | Node.js |
+
+### 界面预览（v3 无头浏览器实测截图）
+
+| 手机陀螺仪手柄（无摇杆） | 极光针道 · 窄口贴图桥 |
+|---|---|
+| ![手机手柄](docs/screenshots/mobile-gyro-drift-hud.jpg) | ![极光针道](docs/screenshots/aurora-needle-bridge.jpg) |
+
+| 极光山脊与能量门 | 泰坦深谷 · 橙色高架桥 |
+|---|---|
+| ![极光山脊](docs/screenshots/aurora-ridge-frost-crown.jpg) | ![泰坦深谷](docs/screenshots/titan-trench-sky.jpg) |
+
+完整说明：手机端只使用陀螺仪/方向传感器控制方向，不提供虚拟摇杆；推进、刹车、漂移为屏幕大按钮，撞击反馈由真实 PC 碰撞遥测驱动。
 
 ## 快速启动（无需 MySQL）
 
@@ -24,7 +36,7 @@ cd backend
 bash scripts/run-h2.sh --dev
 ```
 
-打开 `http://<PC-IP>:8080/`：注册/登录 → 选择赛制或用键盘直接比赛。大厅点「连接手机手柄」得到 4 位配对码和二维码；手机与电脑在同一局域网时扫码打开手柄页，选择「启用体感并开始」或「不用体感，用虚拟摇杆」，然后回到 PC 选择赛制。H2 数据保存在 `backend/data/`。
+打开 `http://<PC-IP>:8080/`：注册/登录 → 选择赛制或用键盘直接比赛。大厅点「连接手机手柄」得到 4 位配对码和二维码；手机与电脑在同一局域网时扫码打开手柄页，点「启用体感并开始」并允许动作与方向访问，然后回到 PC 选择赛制。手机端不提供虚拟摇杆：若浏览器无 `DeviceOrientationEvent`、权限被拒绝或收不到传感器数据，页面会提示改用系统浏览器或 PC 键盘。Android Chrome / Edge 等支持 Vibration API 的浏览器收到撞击遥测时会振动；iOS Safari 通常不支持 Web 振动，此时以闪红和遥测提示为兜底。H2 数据保存在 `backend/data/`。
 
 生产/HTTPS 演示：`bash scripts/run-h2.sh` 的 PC 端为 `https://<PC-IP>:8443/`，WSS 网关默认 `wss://<PC-IP>:9443/ws`。为了微信扫码，HTTPS 模式下后端会自动多开两个**仅面向局域网手机的明文入口**：手柄页 `http://<PC-LAN-IP>:8081/controller` 与明文 WS `ws://<PC-LAN-IP>:9444/ws`（8081 端口过滤器只允许 `/controller/**`，API/管理端/PC 页面仍只走 HTTPS）。因此自签证书不再阻挡微信打开手柄；如网络只允许 HTTPS，可设 `LAN_HTTP_PORT=0 LAN_WS_PORT=0` 关闭，再配置可信证书。
 
@@ -34,7 +46,7 @@ MySQL 8 配置见 [backend/README.md](backend/README.md)。
 
 1. 手机和电脑连接**同一个 Wi-Fi 或手机热点**（手机通过 USB 仅充电/文件传输不构成局域网；请开热点让电脑连接，或使用同一路由器）。
 2. PC 打开游戏 →「连接手机手柄」→ 用 **微信「扫一扫」** 扫描二维码。后端会自动把二维码从 `localhost` 改写成电脑的局域网 IPv4（如 `192.168.x.x` / `10.x.x.x`），并显式携带手机要连的 WS 地址；配对码 URL 重定向会保留查询串。
-3. 微信内打开后选「不用体感，用虚拟摇杆」或允许体感并开始。WeChat 内置浏览器通常没有体感授权/传感器，会自动降级为虚拟摇杆触摸操控；PC 键盘仍可用。若显示「非微信官方网页」提示，继续访问即可（纯局域网 HTTP，无公网域名）。
+3. 微信内打开后点「启用体感并开始」并允许权限。WeChat 内置浏览器通常没有体感授权/传感器，此时手柄不会降级为摇杆，而是显示陀螺仪不可用；请改用系统浏览器打开同一链接，或让 PC 用键盘继续。若显示「非微信官方网页」提示，继续访问即可（纯局域网 HTTP，无公网域名）。
 4. 手机打不开时：确认 Windows/macOS 防火墙允许 Java 监听 `8081`、`9444`（开发 profile 是 `8080`、`9443`），确认路由器没有开启「AP 隔离/访客网络隔离」，并核对页面下方显示的局域网 URL。多网卡/虚拟网卡误选时设置 `GATEWAY_PUBLIC_HOST=<PC的LAN IP>` 后重启后端重新申请配对码。
 
 无需安装手机 App：竞速手柄是免安装的手机网页/PWA（可添加到主屏幕），微信扫码打开的是同一套功能。仓库环境没有 Android SDK，因此本次未产出原生 APK；如课程要求必须提交原生软件，可用 WebView 封装此手柄 URL，连接协议与页面无需改动。
@@ -57,7 +69,7 @@ node ../tools/sync-static.mjs
 
 ## 赛制与排名
 
-三种赛制共用 HexGL 的 Cityscape 环道与 timeattack 完赛规则，数据由后端 `GameService.MODES` 统一定义，圈数由服务端按赛制写入：
+三种赛制共用 Aurora Vertigo（Cityscape 升级版）环道与 timeattack 完赛规则，数据由后端 `GameService.MODES` 统一定义，圈数由服务端按赛制写入：
 
 | mode | 显示名 | 圈数 | 车辆调校 | 排名 |
 |---|---|---|---|---|
@@ -65,32 +77,47 @@ node ../tools/sync-static.mjs
 | `circuit` | 三圈正赛 | 3 | 新秀 | `totalMs` 升序 |
 | `grandprix` | 极速大奖赛 | 3 | 专业（HexGL difficulty 1：更高极速、更敏捷转向、更低护盾损伤） | `totalMs` 升序 |
 
-每个用户在每赛制只取个人最佳一次；总用时相同按最快单圈、再按提交顺序排序。撞墙/擦碰会掉护盾和速度，护盾归零则该局 DNF，不写入排行榜；正式成绩须完成全部圈数。
+每个用户在每赛制只取个人最佳一次；总用时相同按最快单圈、再按提交顺序排序。撞墙/擦碰会掉护盾和速度，护盾归零则该局 DNF，不写入排行榜；正式成绩须完成全部圈数。赛道和近道的设计见下方“赛道与车辆升级”。
 
 ## 操作
 
-| 动作 | PC 键盘 | 手机体感 | 手机虚拟摇杆 |
-|---|---|---|---|
-| 转向 | `A/D` 或 `←/→` | 左右倾斜 | 左手摇杆左右 |
-| 推进 | `W` 或 `↑` | 前倾 | 摇杆上推，或按住右侧「推进」大按钮 |
-| 刹车 | `S` 或 `↓` | 后仰 | 摇杆下拉，或按住「刹车」大按钮 |
-| 空气制动 | `Q` / `E`（左/右，急转并减速） | — | — |
-| 暂停/继续 | `Esc` 或 `P` | 顶部「暂停 / 继续」 | 顶部「暂停 / 继续」 |
-| 重新发车 | `R` | 顶部「重开」并确认 | 顶部「重开」并确认 |
+| 动作 | PC 键盘 | 手机（陀螺仪 + 大按钮，无摇杆） |
+|---|---|---|
+| 转向 | `A/D` 或 `←/→` | 左右倾斜；顶部「校准」可重设中立位 |
+| 推进 | `W` 或 `↑` | 前倾，或按住右下蓝色「推进」按钮 |
+| 刹车 | `S` 或 `↓` | 后仰，或按住左下橙色「刹车」按钮 |
+| 漂移 | 按住 `Space` 并配合 `A/D` 转向；松开 `Space` 释放 mini-boost | 按住中间紫色「漂移」按钮并保持倾斜转向；松开按钮释放 mini-boost |
+| 空气制动 | `Q` / `E`（左/右，急转并减速） | —（字段兼容保留，UI 不暴露） |
+| 暂停/继续 | `Esc` 或 `P` | 顶部「暂停 / 继续」 |
+| 重新发车 | `R` | 顶部「重开」并确认 |
 
-手机当前以摇杆或体感为主，推进/刹车按钮可与转向同时多点触控；`airbrake` 字段已在前端、网关与手柄核心中预留，手机界面暂未放置空气制动按钮。手机关闭/断线后 PC 键盘仍可继续；手机处于中立输入时不会锁住键盘。HexGL 的氮气带为赛道自动触发，无独立按键。
+漂移只有在按住且正在转向、速度 > 0.8 时生效：转向角速度显著增大，尾部向外侧滑，少量掉速并积累充能；满充能或有效充能后松开/打直方向可释放短促加速。直线按住 Space 或漂移按钮不会蓄力也不会加速。撞墙立即取消充能且不给奖励。手机关闭/断线后 PC 键盘仍可继续；手机为全中立输入时不会锁住键盘。HexGL 的氮气带为赛道自动触发，无独立按键。
 
-## 通信协议速查（v2，竞速）
+## 赛道与车辆升级（v3）
+
+- **Aurora Vertigo 极光回旋**：运行时升级层 `client/public/hexgl/hexrush-arena.js` + 数据 `.../data/aurora-vertigo.js`；原 Cityscape 几何与 PNG 保留，应用启动时同步重塑渲染网格与 24-bit 高度图。
+- **高低差与坡度**：新增 `FROST CROWN 霜冠天脊`（顶部直线 +230）、`AURORA RIDGE 极光山脊`（中部高地 +220，把原峰推到约 1040）、`NEON TROUGH 霓虹低槽`（东北 -65）、`TITAN CREST 泰坦高台`（西南 +55）。沿路物理高度范围约由 40–868 扩展到 4–1065，相对落差提升约 28%；高台上桥面变窄、坡度明显。
+- **四条近道**（入口喉管仅 13 世界单位，之后 24；主线宽约 80–105，入口切角约 80°–115°，建议刹车或漂移切入）：
+  - `极光针道 AURORA NEEDLE`（青色）：切掉中央东侧大回环，约 863→610，中段 +85 拱桥。
+  - `泰坦深谷 TITAN TRENCH`（橙色）：跨越西南灯泡区，约 382→823，中段先下潜 -110 再陡升。
+  - `极地裂隙 POLAR RIFT`（紫色）：穿西北内场，约 585→220，中段 +110 鞍桥。
+  - `天顶近道 ZENITH CUT`（绿色）：越过东北低槽上空的回钩，约 43→362，中段 +180 陡坡。
+  每条近道有独立贴图合金桥面、双霓虹边轨、入口针环与全息标牌，中间碰撞/高度图与渲染严格对齐；偏离窄桥会掉下重新发车。它们不改变检查点/完赛计圈规则，因此失误或成功都不会绕过圈数要求。
+- **场景**：4 条柔色极光帷幕、带云带纹理的环状行星、150 颗合并网格星点、8 座旋转能量门（双环 + 4 卫星）随赛道高度起伏；保留原 Cityscape 天际线与起始门。
+- **Feisar Aero Kit**：在保留原机体和法线贴图的前提下，加装后掠刀锋翼及发光嵌条、下稳定翼、散热槽、双引擎橙青环、宽后扰流翼/端板/支柱、背脊能量条与座舱光环条；漂移充能时彩条呼吸，漂移时双引擎拖尾光粒，松开 mini-boost 有环形脉冲。完整技术细节与测试夹具见 [docs/hexgl-integration.md](docs/hexgl-integration.md)。
+
+## 通信协议速查（v3，竞速）
 
 - 配对：`POST /api/pair`（JWT）→ `{code, controllerUrl, expiresAt}`；`controllerUrl` 自动使用 LAN IP，形如 `http://<PC-LAN-IP>:8081/controller?code=<码>&ws=ws%3A%2F%2F<PC-LAN-IP>%3A9444%2Fws`。手机打开 `/controller?code=<4位码>`，重定向保留查询串。
 - WebSocket：PC 玩家用 `wss://<PC-IP>:9443/ws?role=player&token=<JWT>&code=<码>`；HTTPS 模式下手机走 `ws://<PC-LAN-IP>:9444/ws?role=controller&code=<码>`。开发 profile 两者分别为 `ws://<PC-IP>:9443/ws`，由二维码 `ws` 参数显式指定。配对重连（任一端重新绑定）会重置通知标记并再次下发 `paired`。
 - 手柄输入（30Hz）：
 
   ```json
-  {"type":"input","seq":12,"steer":-0.35,"throttle":0.8,"brake":0,"airbrake":0}
+  {"type":"input","seq":12,"steer":-0.35,"throttle":0.8,"brake":0,"airbrake":0,"drift":1}
   ```
 
-  `steer`、`airbrake` 范围 `-1..1`（左负右正），`throttle`、`brake` 范围 `0..1`。Netty 网关会钳制越界值、丢弃旧滑雪字段 `tuck/jump/pause` 后再转发。
+  `steer`、`airbrake` 范围 `-1..1`（左负右正），`throttle`、`brake`、`drift` 范围 `0..1`。Netty 网关会钳制越界值、以白名单重建七字段并丢弃旧滑雪字段 `tuck/jump/pause` 后再转发。
+- 遥测/触觉下行（仅玩家可发→配对手机）：PC 约 10Hz 发 `{"type":"race_state","phase":"racing","lap":2,"maxLaps":3,"speed":941,"shield":72,"driftActive":true,"driftCharge":0.84,"impact":false,"impactId":0,"intensity":0}`；真实碰撞计数上升沿立即发 `impact:true, impactId:<碰撞序号>, intensity:<速度比>`。真实网关钳制/白名单 10 字段后只发给配对 controller；手机去重后按强度调用 `navigator.vibrate(pattern)` 并闪红、更新速度/圈数/护盾/漂移条。旧手柄缺省 `drift` 仍兼容按 0 处理。
 - 手柄事件：`{"type":"event","event":"toggle-pause"}` 或 `{"type":"event","event":"restart"}`；其它事件被拒绝。心跳为 `ping/pong`。
 - 成绩提交（仅玩家，完成比赛后）：
 
@@ -105,15 +132,15 @@ node ../tools/sync-static.mjs
 ## 验证
 
 ```bash
-cd backend    && mvn test                         # 30 个 Java 测试：鉴权/管理端/竞速排行榜/遥测校验/网关/重连/二维码 URL
-cd client     && npm test                         # 5 个成绩载荷纯逻辑测试
+cd backend    && mvn test                         # 30 个 Java 测试：鉴权/管理端/竞速排行榜/遥测校验/网关（含 drift 转发、race_state 白名单/伪造拒绝）/重连/二维码 URL
+cd client     && npm test                         # 8 个测试：成绩载荷纯逻辑 + PC 空格漂移/失焦/手机 drift 归一化
 cd client     && npm run build                    # Vite 生产构建
-cd controller && npm test                         # 53 个手柄核心、重连与 mock 网关测试
+cd controller && npm test                         # 54 个手柄核心、协议 v3、触觉波形/去重、重连与 mock 网关测试
 ```
 
-已在 Chrome 136（软件 WebGL）上实测开发链路与 HTTPS 链路：真实 Spring Boot 注册登录 → 配对二维码 → 真实 Netty 网关 → 手机触摸驱动转向/推进 → HUD 遥测 → 手机端暂停/恢复 → 玩家帧完赛回调 → 网关 `score_ack` → 后端排行榜与积分更新。HTTPS 模式还验证了二维码为 `http://<LAN-IP>:8081/...&ws=ws://<LAN-IP>:9444/ws`、手机由明文 LAN WS 接入、PC 由自签 WSS 接入、8081 的 `/api/**` 被 404 拦截。回归测试实测：结算后「再来一局」重新倒计时并加速到 113；暂停后「重新发车」恢复计时；退出大厅再进另一赛制同样正常。
+已在 Chrome 136（软件 WebGL）上实测：真实 Spring Boot（隔离测试端口 18080/19443、内存 H2）注册 → 配对二维码 → 真实 Netty 网关 → PC 冲刺赛加载升级后的 iframe（`components.arena`、4 条近道就绪）→ PC 按 Space+D 漂移 HUD 显示充能 → 手机 WS 经真实网关发 `steer/throttle/drift`，PC 帧内 `drifting=true`、HUD 显示 32%，松开后 `stats.driftBoosts=1` → 撞墙计数上升沿由主机转成 `race_state.impact=true` 下发到手机连接。独立手机页在模拟 844×390 横屏和方向传感器事件下：无 joystick DOM、陀螺仪映射 steer≈0.87、按漂移大按钮输入变 `drift:1`、松开归0、撞击帧调用振动模式 `[81,36,117]`、HUD 撞击计数与遥测更新。无头截图核对四条近道、山脊坡度、极光/行星/能量门与 Aero Kit。既有后端 30 / 手柄 54 / 客户端 8 个自动测试全部通过。
 
-自动化测试未实现整圈 AI 驾驶：在运行中的 HexGL 里设置合理的 3 圈圈速与计时后调用真实完赛 `end(FINISH)` 回调完成结算夹具；真人完整跑完三圈的难度/平衡仍需在带 GPU 的桌面浏览器与真机上人工验收。微信扫码链路的服务器行为、二维码内容、HTTP 页面与 WS 连通已在真实 HTTPS 服务 + 浏览器测试，但本项目环境无法代替用户用实际微信客户端扫屏和真实手机触摸屏验收；微信若对局域网 HTTP 弹安全提示，需要用户选择继续访问。课程演示采用「客户端上报 + 服务端合理性校验」，不等同于强反作弊。
+自动化测试未实现整圈 AI 驾驶：四条近道通过中心线像素/高度/宽度探针与确定性物理夹具验证，未让机器人完整跑完三圈；极窄近道的实际通过率、充能节奏、手工平衡仍需带真实 GPU 的桌面浏览器与真机人工验收。手机端使用模拟传感器事件与页面内指针事件验证，不是实际陀螺仪硬件/真实振动马达测试；微信/系统浏览器若对局域网 HTTP 或体感 API 有限制，需真机确认。iOS Safari 不支持 Web Vibration API，只会有视觉/遥测反馈。课程演示采用「客户端上报 + 服务端合理性校验」，不等同于强反作弊。
 
 ## 目录
 

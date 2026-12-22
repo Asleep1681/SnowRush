@@ -15,7 +15,7 @@
   <link rel="manifest" href="/controller/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/controller/assets/icon.svg">
   <link rel="apple-touch-icon" href="/controller/assets/icon.svg">
-  <link rel="stylesheet" href="/controller/css/controller.css?v=2.0.0">
+  <link rel="stylesheet" href="/controller/css/controller.css?v=3.0.0">
 </head>
 <body data-mode="idle">
   <div id="app" class="app">
@@ -26,6 +26,7 @@
         <span class="pill status" id="statusPill" data-state="idle" aria-live="polite"><i class="dot"></i><span id="statusText">未连接</span></span>
         <span class="pill metric" id="rttPill" data-quality="none" title="WebSocket 往返延迟"><span>延迟</span><b id="rttText">--</b><span class="unit">ms</span></span>
         <span class="pill metric optional" id="tiltPill" data-on="false"><span>体感</span><b id="tiltText">关</b></span>
+        <span class="pill metric optional" id="hapticPill" data-on="false" title="撞击振动：由 PC 端真实碰撞遥测触发"><span>撞击振动</span><b id="hapticText">--</b></span>
         <span class="pill metric optional" id="wakePill" data-on="false"><span>常亮</span><b id="wakeText">--</b></span>
       </div>
       <div class="topbar-right">
@@ -38,20 +39,27 @@
 
     <div id="banner" class="banner" role="status" hidden></div>
 
-    <!-- 主舞台：左手转向 + 右手推进/刹车 -->
+    <!-- 主舞台：陀螺仪转向（无虚拟摇杆）+ 大按钮推进 / 刹车 / 漂移 -->
     <main class="stage" id="stage">
-      <div id="joystick" class="joystick" role="application" aria-label="虚拟摇杆：左右转向，上推推进，下拉刹车">
-        <div class="joy-base" id="joyBase">
-          <span class="joy-label u">▲ 推进</span>
-          <span class="joy-label d">▼ 刹车</span>
-          <span class="joy-label l">◀ 左转</span>
-          <span class="joy-label r">右转 ▶</span>
+      <section id="gyroHud" class="gyro-hud" aria-label="陀螺仪姿态指示，仅显示不接收触摸">
+        <div class="gyro-head"><span class="gyro-link-dot"></span><span>GYRO LINK</span><b id="gyroLinkText">等待体感</b><em id="gyroAngle">0°</em></div>
+        <div class="gyro-axis">
+          <i class="gyro-tick t1"></i><i class="gyro-tick t2"></i><i class="gyro-tick t3"></i><i class="gyro-tick t4"></i>
+          <span class="gyro-center"></span>
+          <span class="gyro-dot" id="gyroDot"></span>
         </div>
-        <div class="joy-knob" id="joyKnob"></div>
-      </div>
+        <div class="gyro-foot"><span>◀ 左倾转向</span><span class="gyro-hint">不需要摇杆</span><span>右倾转向 ▶</span></div>
+      </section>
+
+      <section id="raceReadout" class="race-readout" aria-label="来自电脑端的实时遥测">
+        <div class="ro-speed"><b id="raceSpeed">---</b><span>KM/H</span></div>
+        <div class="ro-row"><span>LAP <b id="raceLap">- / -</b></span><span id="racePhase">待发车</span></div>
+        <div class="ro-shield"><i id="raceShieldFill"></i></div>
+        <div class="ro-drift" id="raceDrift"><span>DRIFT</span><i><b id="raceDriftFill"></b></i></div>
+      </section>
 
       <div id="keypad" class="keypad" role="group" aria-label="键盘控制：W 推进，A 左转，S 刹车，D 右转，Q/E 空气制动">
-        <div class="keypad-head">无手机 · 键盘竞速手柄</div>
+        <div class="keypad-head">无手机 · 键盘竞速手柄 · 空格漂移</div>
         <div class="keypad-grid">
           <span class="keycap" data-key="up" role="button" aria-pressed="false"><b>W</b><span>推进</span></span>
           <span class="keycap" data-key="left" role="button" aria-pressed="false"><b>A</b><span>左转</span></span>
@@ -59,6 +67,7 @@
           <span class="keycap" data-key="right" role="button" aria-pressed="false"><b>D</b><span>右转</span></span>
           <span class="keycap" data-key="airLeft" role="button" aria-pressed="false"><b>Q</b><span>左空气制动</span></span>
           <span class="keycap" data-key="airRight" role="button" aria-pressed="false"><b>E</b><span>右空气制动</span></span>
+          <span class="keycap drift-key" data-key="drift" role="button" aria-pressed="false"><b>SPACE</b><span>漂移 · 松开喷射</span></span>
         </div>
         <div class="keypad-foot">按住生效 · P 暂停 · R 重开 · Enter 确认 / Esc 取消</div>
       </div>
@@ -66,6 +75,12 @@
       <button class="bigbtn brake" id="btnBrake" type="button" aria-label="刹车（按住）">
         <span class="bigbtn-title">刹车</span>
         <span class="bigbtn-sub">按住减速</span>
+      </button>
+
+      <button class="bigbtn drift" id="btnDrift" type="button" aria-label="漂移（按住并配合倾斜方向）">
+        <span class="drift-glyph">⟲</span>
+        <span class="bigbtn-title">漂移</span>
+        <span class="bigbtn-sub">按住过弯 · 松开喷射</span>
       </button>
 
       <button class="bigbtn throttle" id="btnThrottle" type="button" aria-label="推进（按住）">
@@ -85,7 +100,8 @@
       <div class="debug-row"><span>steer</span><input id="dbgSteer" type="range" min="-1" max="1" step="0.01" value="0" aria-label="steer"><output id="dbgSteerOut">0.00</output></div>
       <div class="debug-row"><span>throttle</span><input id="dbgThrottle" type="range" min="0" max="1" step="0.01" value="0" aria-label="throttle"><output id="dbgThrottleOut">0.00</output></div>
       <div class="debug-row"><span>brake</span><input id="dbgBrake" type="range" min="0" max="1" step="0.01" value="0" aria-label="brake"><output id="dbgBrakeOut">0.00</output></div>
-      <div class="debug-hint">键盘：←/→ 转向 · ↑ 推进 · ↓ 刹车 · P 暂停 · C 校准 · R 重开（需确认）</div>
+      <div class="debug-head" style="margin-top:4px"><label><input type="checkbox" id="dbgDrift"> 按住漂移（Space）</label></div>
+      <div class="debug-hint">键盘：←/→ 转向 · ↑ 推进 · ↓ 刹车 · Space 漂移 · P 暂停 · C 校准 · R 重开（需确认）</div>
       <div class="debug-stats" id="dbgStats">--</div>
     </div>
 
@@ -95,21 +111,21 @@
     <div class="overlay" id="overlayStart" hidden>
       <div class="card">
         <div class="card-brand"><img src="/controller/assets/icon.svg" alt=""><span>HexRush</span>竞速手柄</div>
-        <h2 id="startTitle">开始之前</h2>
+        <h2 id="startTitle">陀螺仪竞速手柄</h2>
         <ol class="steps guide-touch">
-          <li><b>横屏握持</b>：双手握住手机两端，屏幕朝向自己或略微上倾。</li>
-          <li><b>选择操控</b>：启用体感后左右倾斜转向、前倾推进、后仰刹车；也可只用左侧虚拟摇杆。顶部「校准」可随时重设中立位。</li>
-          <li><b>右手按钮</b>：按住「推进」强制全油门，按住「刹车」减速。撞墙会掉护盾与速度，护盾归零即未完赛。</li>
+          <li><b>陀螺仪转向</b>：横屏握持，左右倾斜控制方向，前倾推进、后仰刹车。本手柄<b>没有虚拟摇杆</b>，顶部「校准」可随时重设中立位。</li>
+          <li><b>体感权限</b>：点击下方按钮并允许动作与方向访问。若系统浏览器不提供方向传感器数据，本页会明确提示；请改用支持体感的浏览器或电脑键盘。</li>
+          <li><b>按键漂移</b>：右侧按住「推进」，左侧按住「刹车」；过弯时按住紫色「漂移」，松开即可释放 mini-boost。撞墙时手机会振动（需浏览器支持振动 API）。</li>
         </ol>
         <ol class="steps guide-keyboard">
-          <li><b>无需手机</b>：当前电脑浏览器可当作键盘竞速手柄，直接用键盘替代手机体感与虚拟摇杆。</li>
-          <li><b>驾驶</b>：<b>W/↑</b> 推进、<b>S/↓</b> 刹车、<b>A/D 或 ←/→</b> 转向、<b>Q/E</b> 左/右空气制动。</li>
+          <li><b>无需手机</b>：当前电脑浏览器可当作键盘竞速手柄，直接用键盘替代手机陀螺仪。</li>
+          <li><b>驾驶</b>：<b>W/↑</b> 推进、<b>S/↓</b> 刹车、<b>A/D 或 ←/→</b> 转向、<b>Space + 方向</b> 漂移、<b>Q/E</b> 空气制动。</li>
           <li><b>其他</b>：<b>P</b> 暂停 / 继续、<b>R</b> 重开（Enter 确认、Esc 取消）；键盘失焦时自动松开全部按键。</li>
         </ol>
         <p class="card-note">当前配对码 <b id="startCode">----</b> · 点击开始后将连接电脑端网关。</p>
         <div class="card-actions">
           <button class="btn-primary" id="btnStartTilt" type="button">启用体感并开始</button>
-          <button class="btn-ghost" id="btnStartJoystick" type="button">不用体感，用虚拟摇杆</button>
+          <button class="btn-ghost" id="btnStartKeyboard" type="button">用键盘开始（W / A / S / D）</button>
         </div>
       </div>
     </div>
@@ -159,7 +175,7 @@
   <div class="rotate-overlay" id="rotateOverlay" aria-hidden="true">
     <div class="phone-icon"></div>
     <h2>请横屏使用竞速手柄</h2>
-    <p>将手机旋转为横向后即可继续；横屏下左右倾斜转向、前倾推进、后仰刹车。</p>
+    <p>将手机旋转为横向后即可继续；横屏下由陀螺仪读取左右倾角控制方向，无需虚拟摇杆。</p>
   </div>
 
   <noscript>
@@ -168,9 +184,9 @@
     </div>
   </noscript>
 
-  <script src="/controller/config.js?v=2.0.0"></script>
-  <script src="/controller/js/core.js?v=2.0.0"></script>
-  <script src="/controller/js/ws-client.js?v=2.0.0"></script>
-  <script src="/controller/js/app.js?v=2.0.0"></script>
+  <script src="/controller/config.js?v=3.0.0"></script>
+  <script src="/controller/js/core.js?v=3.0.0"></script>
+  <script src="/controller/js/ws-client.js?v=3.0.0"></script>
+  <script src="/controller/js/app.js?v=3.0.0"></script>
 </body>
 </html>

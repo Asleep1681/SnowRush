@@ -87,6 +87,28 @@ export class NetClient {
   }
 
   /**
+   * 向手柄转发竞速遥测 / 撞击脉冲。网关只接受 player 角色，并会再次钳制字段；
+   * 未配对或未连接时静默返回 false，绝不影响键盘比赛。
+   */
+  sendRaceState(state) {
+    if (!this.paired) return false;
+    const s = state || {};
+    return this._sendRaw({
+      type: 'race_state',
+      phase: s.phase || 'racing',
+      lap: Math.max(0, Math.round(Number(s.lap) || 0)),
+      maxLaps: Math.max(1, Math.round(Number(s.maxLaps) || 3)),
+      speed: Math.max(0, Math.round(Number(s.speed) || 0)),
+      shield: Math.max(0, Math.min(100, Math.round(Number(s.shield) || 0))),
+      driftActive: !!s.driftActive,
+      driftCharge: Math.max(0, Math.min(1, Number(s.driftCharge) || 0)),
+      impact: !!s.impact,
+      impactId: Math.max(0, Math.round(Number(s.impactId) || 0)),
+      intensity: Math.max(0, Math.min(1, Number(s.intensity) || 0)),
+    });
+  }
+
+  /**
    * 提交竞速成绩，字段与后端 RaceRecord 契约一致。
    * 一次只允许一笔在途请求；服务端 ack 会带 recordId / best / bestLapMs / rank / pointsAwarded。
    */

@@ -98,7 +98,7 @@ function createStats() {
 
 /* ------------------------------------------------------------------ *
  * 演示看板数据（/demo 与 /api/demo 使用）：
- *   samples: 最近最多 15 秒 / 600 条赛车输入（steer/throttle/brake/airbrake），只保留作调试统计
+ *   samples: 最近最多 15 秒 / 600 条赛车输入（steer/throttle/brake/airbrake/drift），只保留作调试统计
  *   events : 最近 20 条事件（重开等）
  * ------------------------------------------------------------------ */
 const DEMO_SAMPLES_MAX = 600;
@@ -113,7 +113,8 @@ function recordDemoSample(stats, input, at) {
     steer: input.steer,
     throttle: input.throttle,
     brake: input.brake,
-    airbrake: input.airbrake
+    airbrake: input.airbrake,
+    drift: input.drift
   });
   if (demo.samples.length > DEMO_SAMPLES_MAX) {
     demo.samples.splice(0, demo.samples.length - DEMO_SAMPLES_MAX);
@@ -426,9 +427,10 @@ function attachConnection(socket, url, opts, stats, ctx) {
     const throttleRaw = Number(msg.throttle);
     const brakeRaw = Number(msg.brake);
     const airbrakeRaw = msg.airbrake == null ? 0 : Number(msg.airbrake);
-    if (!Number.isFinite(steerRaw) || !Number.isFinite(throttleRaw) || !Number.isFinite(brakeRaw) || !Number.isFinite(airbrakeRaw)) {
+    const driftRaw = msg.drift == null ? 0 : Number(msg.drift);
+    if (!Number.isFinite(steerRaw) || !Number.isFinite(throttleRaw) || !Number.isFinite(brakeRaw) || !Number.isFinite(airbrakeRaw) || !Number.isFinite(driftRaw)) {
       stats.invalidFields += 1;
-      sendJson({ type: 'error', message: 'input.steer/throttle/brake/airbrake 必须为数字' });
+      sendJson({ type: 'error', message: 'input.steer/throttle/brake/airbrake/drift 必须为数字' });
       return;
     }
     const normalized = {
@@ -437,13 +439,15 @@ function attachConnection(socket, url, opts, stats, ctx) {
       steer: clampNum(steerRaw, -1, 1),
       throttle: clampNum(throttleRaw, 0, 1),
       brake: clampNum(brakeRaw, 0, 1),
-      airbrake: clampNum(airbrakeRaw, -1, 1)
+      airbrake: clampNum(airbrakeRaw, -1, 1),
+      drift: clampNum(driftRaw, 0, 1)
     };
     let outOfRange = 0;
     if (normalized.steer !== steerRaw) outOfRange += 1;
     if (normalized.throttle !== throttleRaw) outOfRange += 1;
     if (normalized.brake !== brakeRaw) outOfRange += 1;
     if (normalized.airbrake !== airbrakeRaw) outOfRange += 1;
+    if (normalized.drift !== driftRaw) outOfRange += 1;
     stats.invalidFields += outOfRange; // 超范围值：逐个字段计数并钳制
 
     const at = nowMs();
@@ -470,7 +474,7 @@ function attachConnection(socket, url, opts, stats, ctx) {
     recordDemoSample(stats, normalized, at);
 
     if (stats.inputs % 30 === 0) {
-      logLine(opts, '[mock] 输入 #' + stats.inputs + ' seq=' + seq + ' steer=' + normalized.steer + ' throttle=' + normalized.throttle + ' brake=' + normalized.brake + ' airbrake=' + normalized.airbrake);
+      logLine(opts, '[mock] 输入 #' + stats.inputs + ' seq=' + seq + ' steer=' + normalized.steer + ' throttle=' + normalized.throttle + ' brake=' + normalized.brake + ' airbrake=' + normalized.airbrake + ' drift=' + normalized.drift);
     }
 
     // 主动断开模拟：收到指定数量输入后断开当前连接（仅一次），用于验证客户端自动重连

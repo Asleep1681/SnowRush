@@ -268,46 +268,39 @@ test('TiltMapper：reset 后重新校准', () => {
   assert.equal(m.getConfig().calibrated, true);
 });
 
-/* ------------------------------ 摇杆 / 输入合成 ------------------------------ */
+/* ------------------------------ 输入合成（手机只保留陀螺仪 + 按钮） ------------------------------ */
 
-test('mapJoystick：死区、各方向与斜向映射', () => {
-  let r = Core.mapJoystick(0, 0);
-  assert.deepEqual(r, { steer: 0, throttle: 0, brake: 0 });
-  r = Core.mapJoystick(0.05, 0.05);
-  assert.deepEqual(r, { steer: 0, throttle: 0, brake: 0 });
-  r = Core.mapJoystick(1, 0);
-  assert.equal(r.steer, 1); assert.equal(r.throttle, 0); assert.equal(r.brake, 0);
-  r = Core.mapJoystick(-0.5, 0, 0.12);
-  approx(r.steer, -(0.5 - 0.12) / (1 - 0.12));
-  r = Core.mapJoystick(0, -1); // 上推 → 加速
-  assert.equal(r.throttle, 1); assert.equal(r.brake, 0); assert.equal(r.steer, 0);
-  r = Core.mapJoystick(0, 1); // 下拉 → 刹车
-  assert.equal(r.brake, 1); assert.equal(r.throttle, 0);
-  r = Core.mapJoystick(0.7071, -0.7071);
-  approx(r.steer, (0.7071 - 0.12) / 0.88, 1e-3);
-  approx(r.throttle, (0.7071 - 0.12) / 0.88, 1e-3);
-  assert.equal(r.brake, 0);
-  r = Core.mapJoystick(5, -5); // 超范围钳制
-  assert.equal(r.steer, 1); assert.equal(r.throttle, 1);
-  assert.ok(!(r.throttle > 0 && r.brake > 0));
+test('手机控制器不再导出虚拟摇杆映射', () => {
+  assert.equal(Core.mapJoystick, undefined);
+  assert.equal(Core.JOY_DEFAULTS, undefined);
+  const noJoyKeys = Object.keys(Core).filter((k) => /joystick|^joy/i.test(k));
+  assert.deepEqual(noJoyKeys, []);
 });
 
-test('composeInput：竞速按钮强制推进/刹车但不影响转向；字段钳制与舍入', () => {
+test('composeInput：竞速按钮强制推进/刹车/漂移但不影响转向；字段钳制与舍入', () => {
   const r = Core.composeInput({ base: { steer: 0.45678, throttle: 0.123456, brake: 0 }, throttleButton: true, brakeButton: true });
-  assert.deepEqual(r, { steer: 0.4568, throttle: 1, brake: 1, airbrake: 0 });
+  assert.deepEqual(r, { steer: 0.4568, throttle: 1, brake: 1, airbrake: 0, drift: 0 });
   const r2 = Core.composeInput({ base: { steer: 9, throttle: -3, brake: 7 } });
-  assert.deepEqual(r2, { steer: 1, throttle: 0, brake: 1, airbrake: 0 });
+  assert.deepEqual(r2, { steer: 1, throttle: 0, brake: 1, airbrake: 0, drift: 0 });
   const r3 = Core.composeInput({});
-  assert.deepEqual(r3, { steer: 0, throttle: 0, brake: 0, airbrake: 0 });
+  assert.deepEqual(r3, { steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 });
   assert.equal(Core.composeInput({ airbrakeRight: true }).airbrake, 1, '右空气制动为 +1');
   assert.equal(Core.composeInput({ airbrakeLeft: true }).airbrake, -1, '左空气制动为 -1');
+  assert.equal(Core.composeInput({ driftButton: true }).drift, 1, '按住漂移按钮输出 drift=1');
+  assert.equal(Core.composeInput({ base: { steer: 0.3, drift: 0.75 } }).drift, 0.75, '保留模拟压力');
+  assert.equal(Core.composeInput({ base: { drift: 9 } }).drift, 1, '漂移量钳制到 1');
+  const r4 = Core.composeInput({ base: { steer: -0.6, throttle: 0.5, brake: 0.2, drift: 1 }, throttleButton: true });
+  assert.deepEqual(r4, { steer: -0.6, throttle: 1, brake: 0.2, airbrake: 0, drift: 1 });
 });
 
-test('buildInputMessage：协议 v2 只含竞速字段，顺序固定', () => {
+test('buildInputMessage：协议 v3 含按住漂移字段，顺序固定', () => {
   const msg = Core.buildInputMessage(123, { steer: -0.35, throttle: 0, brake: 0, airbrake: 0 });
-  assert.equal(JSON.stringify(msg), '{"type":"input","seq":123,"steer":-0.35,"throttle":0,"brake":0,"airbrake":0}');
+  assert.equal(JSON.stringify(msg), '{"type":"input","seq":123,"steer":-0.35,"throttle":0,"brake":0,"airbrake":0,"drift":0}');
   const msg2 = Core.buildInputMessage('5', { steer: 2, throttle: 2, brake: -1, airbrake: -2 });
-  assert.equal(JSON.stringify(msg2), '{"type":"input","seq":5,"steer":1,"throttle":1,"brake":0,"airbrake":-1}');
+  assert.equal(JSON.stringify(msg2), '{"type":"input","seq":5,"steer":1,"throttle":1,"brake":0,"airbrake":-1,"drift":0}');
+  const msg3 = Core.buildInputMessage(7, { steer: 0.5, throttle: 1, brake: 0, airbrake: 0, drift: 1.7 });
+  assert.equal(msg3.drift, 1, '漂移按钮压力钳制到 1');
+  assert.equal(JSON.stringify(Core.buildInputMessage(8, { drift: -0.2 })).includes('"drift":0'), true, '负漂移量归零');
   assert.equal(Core.buildInputMessage(-3, {}).seq, 0, '非法 seq 归零');
   assert.equal(Core.buildInputMessage(1.5, {}).seq, 0, '非整数 seq 归零');
   assert.deepEqual(Core.buildPingMessage(1700000000123), { type: 'ping', t: 1700000000123 });
@@ -315,6 +308,28 @@ test('buildInputMessage：协议 v2 只含竞速字段，顺序固定', () => {
   assert.equal(JSON.stringify(Core.buildPauseToggleEvent()), '{"type":"event","event":"toggle-pause"}');
   assert.deepEqual(Core.buildEventMessage('toggle-pause'), { type: 'event', event: 'toggle-pause' });
   assert.equal(Core.buildEventMessage('jump'), null, '旧滑雪事件不应再构造');
+});
+
+test('撞击触觉：轻擦/重撞输出不同振动波形，同一撞击计数不重复触发', () => {
+  const light = Core.buildHapticPattern(0.2);
+  const heavy = Core.buildHapticPattern(0.95);
+  assert.equal(light.length, 3);
+  assert.equal(heavy.length, 3);
+  assert.ok(heavy[0] > light[0], '重撞第一段应更长');
+  assert.ok(heavy[2] > light[2], '重撞尾段应更长');
+  assert.ok(light.every((v) => Number.isInteger(v) && v > 0), '波形必须是正整数毫秒');
+  assert.deepEqual(Core.buildHapticPattern(9), Core.buildHapticPattern(1));
+  assert.deepEqual(Core.buildHapticPattern(-3), Core.buildHapticPattern(0));
+
+  const gate = Core.createHapticGate();
+  assert.equal(gate.accept({ type: 'race_state', impact: false, impactId: 1 }, 1000), null, '普通遥测不振动');
+  const first = gate.accept({ type: 'race_state', impact: true, impactId: 1, intensity: 0.9 }, 1000);
+  assert.deepEqual(first, Core.buildHapticPattern(0.9));
+  assert.equal(gate.accept({ type: 'race_state', impact: true, impactId: 1, intensity: 0.9 }, 1400), null, '同一撞击重复下发应去重');
+  const second = gate.accept({ type: 'race_state', impact: true, impactId: 2, intensity: 0.3 }, 1600);
+  assert.deepEqual(second, Core.buildHapticPattern(0.3), '新的撞击计数应再次振动');
+  gate.reset();
+  assert.ok(gate.accept({ type: 'race_state', impact: true, impactId: 1, intensity: 0.7 }, 1700), '重开后可再次接受撞击');
 });
 
 test('parseServerMessage：合法消息与各类非法输入', () => {
@@ -449,13 +464,13 @@ test('createLatencyEstimator：EMA、极值与质量分级', () => {
 });
 
 test('常量与协议版本', () => {
-  assert.equal(Core.VERSION, '2.0.0');
-  assert.equal(Core.PROTOCOL_VERSION, 2);
+  assert.equal(Core.VERSION, '3.0.0');
+  assert.equal(Core.PROTOCOL_VERSION, 3);
   assert.equal(Core.TIMING.inputHz, 30);
   assert.equal(Core.TIMING.heartbeatMs, 5000);
   assert.equal(Core.TIMING.offlineMs, 20000);
   assert.equal(Core.LIMITS.maxMessageBytes, 4096);
-  for (const d of [Core.TIMING, Core.LIMITS, Core.TILT_DEFAULTS, Core.JOY_DEFAULTS]) {
+  for (const d of [Core.TIMING, Core.LIMITS, Core.TILT_DEFAULTS]) {
     assert.ok(Object.isFrozen(d), '默认配置应冻结防止运行时被意外修改');
   }
 });

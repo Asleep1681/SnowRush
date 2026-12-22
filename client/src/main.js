@@ -7,7 +7,7 @@ import { NetClient } from './net/ws.js';
 import { buildScorePayload } from './race.js';
 import * as api from './net/api.js';
 
-const ZERO_INPUT = { steer: 0, throttle: 0, brake: 0, airbrake: 0 };
+const ZERO_INPUT = { steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 };
 const ACTIVE_STATES = new Set(['countdown', 'racing', 'paused']);
 
 class App {
@@ -31,6 +31,9 @@ class App {
     this._lastPayload = null;
     this._rafId = 0;
     this._pairStatusFn = null;
+    this._lastCollisionCount = 0;
+    this._lastRaceStateAt = 0;
+    this._raceStateArmedAt = 0;
 
     this.ui.onLogout = () => this._logout();
     this.ui.onPause = () => this._togglePause();
@@ -136,7 +139,7 @@ class App {
     } else if (status === 'paired') {
       this.input.setMobileConnected(true);
       this._pairStatusFn?.('手机手柄已连接 ✓ 可以返回大厅选择赛制', 'ok');
-      this.ui.toast('手机手柄已连接，可倾斜或摇杆操控', 'ok');
+      this.ui.toast('手机手柄已连接 · 陀螺仪转向 / 按键漂移', 'ok');
     } else if (status === 'closed') {
       this.input.setMobileConnected(false);
       this._pairStatusFn?.('网关连接已断开，请返回大厅重新配对', 'err');
@@ -219,6 +222,9 @@ class App {
     this._finishing = false;
     this.raceState = 'countdown';
     this._lastPayload = null;
+    this._lastCollisionCount = 0;
+    this._lastRaceStateAt = 0;
+    this._raceStateArmedAt = performance.now() + 180;
     this.inRace = true;
     if (!this._inputAttached) {
       this.input.attach();
@@ -261,6 +267,7 @@ class App {
           dnf: telemetry.phase === 'finishing' && telemetry.shieldRatio === 0,
           telemetry,
         });
+        this._relayRaceState(telemetry);
       }
       this._lastTelemetry = telemetry;
       return;
@@ -326,6 +333,34 @@ class App {
   _stopHostLoop() {
     if (this._rafId) cancelAnimationFrame(this._rafId);
     this._rafId = 0;
+  }
+
+  /** 把遥测按 10Hz 同步到手机；碰撞计数上升沿立即发一帧撞击脉冲。 */
+  _relayRaceState(telemetry) {
+    const now = performance.now();
+    const collisions = Math.max(0, Math.round(Number(telemetry.collisions) || 0));
+    if (now < this._raceStateArmedAt) {
+      this._lastCollisionCount = collisions;
+      return;
+    }
+    const impact = collisions > this._lastCollisionCount;
+    this._lastCollisionCount = collisions;
+    if (!impact && now - this._lastRaceStateAt < 100) return;
+    if (!this.net || !this.net.paired) return;
+    const intensity = impact ? Math.max(0.25, Math.min(1, Number(telemetry.speedRatio) || 0)) : 0;
+    const sent = this.net.sendRaceState({
+      phase: telemetry.phase === 'countdown' ? 'countdown' : telemetry.phase === 'paused' ? 'paused' : telemetry.phase === 'finishing' ? 'finished' : 'racing',
+      lap: telemetry.lap,
+      maxLaps: telemetry.maxLaps,
+      speed: telemetry.speed,
+      shield: telemetry.shield,
+      driftActive: telemetry.drifting,
+      driftCharge: telemetry.driftCharge,
+      impact,
+      impactId: collisions,
+      intensity,
+    });
+    if (sent) this._lastRaceStateAt = now;
   }
 
   _togglePause() {

@@ -1,8 +1,8 @@
 // 竞速输入抽象层：键盘和手机手柄最终都归一化为同一份车辆输入。
-// steer / airbrake: -1（左）.. +1（右）；throttle / brake: 0..1。
+// steer / airbrake: -1（左）.. +1（右）；throttle / brake / drift: 0..1。
 import { CONFIG } from '../config.js';
 
-const EMPTY_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0, airbrake: 0 });
+const EMPTY_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 });
 
 function clamp(v, lo, hi) {
   const n = Number(v);
@@ -69,6 +69,7 @@ export class InputManager {
       throttle: down.has('KeyW') || down.has('ArrowUp') ? 1 : 0,
       brake: down.has('KeyS') || down.has('ArrowDown') ? 1 : 0,
       airbrake: (airRight ? 1 : 0) - (airLeft ? 1 : 0),
+      drift: down.has('Space') ? 1 : 0,
     };
   }
 
@@ -98,8 +99,9 @@ export class InputManager {
       throttle: clamp(msg.throttle, 0, 1),
       brake: clamp(msg.brake, 0, 1),
       airbrake: clamp(msg.airbrake, -1, 1),
+      drift: clamp(msg.drift == null ? 0 : msg.drift, 0, 1),
     };
-    const active = Math.abs(next.steer) > 0.02 || next.throttle > 0.02 || next.brake > 0.02 || Math.abs(next.airbrake) > 0.02;
+    const active = Math.abs(next.steer) > 0.02 || next.throttle > 0.02 || next.brake > 0.02 || Math.abs(next.airbrake) > 0.02 || next.drift > 0.02;
     this._mobileLastActiveAt = active ? performance.now() : 0;
     this._mobile = next;
     this.wsLast = { ...next };

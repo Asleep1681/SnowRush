@@ -464,6 +464,16 @@ bkcore.hexgl.tracks.Cityscape = {
 		var startbanner = ctx.createMesh(scene, this.lib.get("geometries", "track.cityscape.start.banner"), 0, -5, 0, this.materials.startBanner);
 		startbanner.doubleSided = true;
 
+		// HexRush original upgrade layer: elevated Aurora Vertigo circuit,
+		// drift shortcuts, Feisar Aero Kit and atmospheric scenery. The hook is
+		// optional so the stock Cityscape still works when the file is absent.
+		var arenaUpdate = null;
+		if(typeof bkcore.hexgl.applyHexRushUpgrade === 'function')
+			arenaUpdate = bkcore.hexgl.applyHexRushUpgrade(ctx, {
+				scene: scene, ship: ship, track: track, start: start,
+				startbanner: startbanner, quality: quality
+			});
+
 		// CAMERA
 		ctx.components.cameraChase = new bkcore.hexgl.CameraChase({
 			target: ship,
@@ -484,6 +494,9 @@ bkcore.hexgl.tracks.Cityscape = {
 			this.objects.components.shipControls.update(dt);
 
 			this.objects.components.shipEffects.update(dt);
+
+			if(typeof arenaUpdate === 'function')
+				arenaUpdate(dt);
 
 			this.objects.components.cameraChase.update(dt, this.objects.components.shipControls.getSpeedRatio());
 			/*this.objects.time += 0.002;

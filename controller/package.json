@@ -1,8 +1,8 @@
 {
   "name": "hexrush-controller",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "HexRush 极速光轨手机竞速手柄：倾斜/摇杆转向、推进/刹车、空气制动映射与断线重连",
+  "description": "HexRush 极速光轨手机竞速手柄 v3：仅陀螺仪体感转向、推进/刹车/漂移大按钮、撞击振动反馈与断线重连",
   "engines": {
     "node": ">=22"
   },

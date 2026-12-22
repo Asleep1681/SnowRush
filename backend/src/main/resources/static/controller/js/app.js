@@ -1,8 +1,8 @@
 /*!
- * HexRush 极速光轨 · 手机竞速手柄 —— 页面交互（协议 v2）
+ * HexRush 极速光轨 · 手机竞速手柄 —— 页面交互（协议 v3）
  * 依赖：config.js（可选）、js/core.js、js/ws-client.js
- * 负责：DOM 绑定、体感权限与采样、校准、虚拟摇杆、按钮、连接状态、心跳/延迟显示、
- *       重连与后台上台恢复、Wake Lock、桌面调试面板、首次提示与各类遮罩。
+ * 负责：DOM 绑定、陀螺仪体感权限与采样、校准、无摇杆的大按钮（推进/刹车/漂移）、
+ *       连接状态、响应电脑端遥测并在撞击时振动、重连恢复、Wake Lock、调试面板与遮罩。
  */
 (function () {
   'use strict';
@@ -19,26 +19,27 @@
   const params = Core.parseQuery(window.location.search);
   const flagOn = function (v) { return /^(1|true|yes|on)$/i.test(String(v == null ? '' : v)); };
 
-  // 无手机时的键盘映射：W/↑ 推进、S/↓ 刹车、A/D 转向、Q/E 左/右空气制动。
+  // 无手机时的键盘映射：W/↑ 推进、S/↓ 刹车、A/D 转向、Space 漂移、Q/E 空气制动。
   const KEY_ACTIONS = {
     KeyW: 'up', ArrowUp: 'up',
     KeyA: 'left', ArrowLeft: 'left',
     KeyS: 'down', ArrowDown: 'down',
     KeyD: 'right', ArrowRight: 'right',
+    Space: 'drift',
     KeyQ: 'airLeft',
     KeyE: 'airRight'
   };
 
   /**
    * 输入方式：
-   *   touch    —— 手机/平板/触屏设备：虚拟摇杆 + 推进/刹车大按钮 + 体感
+   *   touch    —— 手机/平板/触屏设备：仅陀螺仪体感转向 + 推进/刹车/漂移大按钮
    *   keyboard —— 无触摸能力的桌面浏览器：W/A/S/D/Q/E 替代手柄
    * 可用 URL 参数强制覆盖：?input=keyboard 或 ?input=touch（亦支持 ?kb=1 / ?touch=1）
    */
   function detectInputMode() {
     const forced = String(params.input || '').toLowerCase();
     if (forced === 'keyboard' || forced === 'key' || forced === 'kb') return 'keyboard';
-    if (forced === 'touch' || forced === 'joystick' || forced === 'phone') return 'touch';
+    if (forced === 'touch' || forced === 'phone') return 'touch';
     if (flagOn(params.keyboard) || flagOn(params.kb)) return 'keyboard';
     if (flagOn(params.touch)) return 'touch';
     const touchPoints = (typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0) || Number(navigator.msMaxTouchPoints) || 0;
@@ -57,6 +58,8 @@
     rttText: $('rttText'),
     tiltPill: $('tiltPill'),
     tiltText: $('tiltText'),
+    hapticPill: $('hapticPill'),
+    hapticText: $('hapticText'),
     wakePill: $('wakePill'),
     wakeText: $('wakeText'),
     btnTilt: $('btnTilt'),
@@ -65,10 +68,19 @@
     btnRestart: $('btnRestart'),
     banner: $('banner'),
     stage: $('stage'),
-    joystick: $('joystick'),
-    joyBase: $('joyBase'),
-    joyKnob: $('joyKnob'),
+    gyroHud: $('gyroHud'),
+    gyroLinkText: $('gyroLinkText'),
+    gyroAngle: $('gyroAngle'),
+    gyroDot: $('gyroDot'),
+    raceReadout: $('raceReadout'),
+    raceSpeed: $('raceSpeed'),
+    raceLap: $('raceLap'),
+    racePhase: $('racePhase'),
+    raceShieldFill: $('raceShieldFill'),
+    raceDrift: $('raceDrift'),
+    raceDriftFill: $('raceDriftFill'),
     btnBrake: $('btnBrake'),
+    btnDrift: $('btnDrift'),
     btnThrottle: $('btnThrottle'),
     hintBar: $('hintBar'),
     debugPanel: $('debugPanel'),
@@ -79,6 +91,7 @@
     dbgSteerOut: $('dbgSteerOut'),
     dbgThrottleOut: $('dbgThrottleOut'),
     dbgBrakeOut: $('dbgBrakeOut'),
+    dbgDrift: $('dbgDrift'),
     dbgStats: $('dbgStats'),
     toast: $('toast'),
     overlayStart: $('overlayStart'),
@@ -89,7 +102,7 @@
     startTitle: $('startTitle'),
     keypad: $('keypad'),
     btnStartTilt: $('btnStartTilt'),
-    btnStartJoystick: $('btnStartJoystick'),
+    btnStartKeyboard: $('btnStartKeyboard'),
     codeHint: $('codeHint'),
     codeInput: $('codeInput'),
     codeGo: $('codeGo'),
@@ -116,7 +129,7 @@
     started: false,
     starting: false,
     inputMode: detectInputMode(), // touch | keyboard
-    mode: 'idle', // idle | tilt | joystick | keyboard
+    mode: 'idle', // idle | tilt | keyboard
     connState: 'idle',
     connDetail: {},
     conn: null,
@@ -129,10 +142,9 @@
     lastSentAt: 0,
     ticker: null,
     paused: false,
-    buttons: { brake: false, throttle: false },
-    keys: { up: false, left: false, down: false, right: false, airLeft: false, airRight: false },
-    joy: { steer: 0, throttle: 0, brake: 0, x: 0, y: 0 },
-    debugInput: { active: false, steer: 0, throttle: 0, brake: 0, kbSteer: 0, kbThrottle: 0, kbBrake: 0 },
+    buttons: { brake: false, throttle: false, drift: false },
+    keys: { up: false, left: false, down: false, right: false, airLeft: false, airRight: false, drift: false },
+    debugInput: { active: false, steer: 0, throttle: 0, brake: 0, drift: false, kbSteer: 0, kbThrottle: 0, kbBrake: 0 },
     rtt: null,
     latencySnap: null,
     flash: null,
@@ -141,7 +153,14 @@
     wakeEnabled: true,
     hiddenAt: 0,
     recalTimer: null,
-    lastAngle: null
+    lastAngle: null,
+    telemetry: null,
+    hapticGate: Core.createHapticGate(),
+    hapticsSupported: typeof navigator.vibrate === 'function',
+    hapticCount: 0,
+    lastHapticPattern: null,
+    lastHapticAt: 0,
+    hapticFlashUntil: 0
   };
 
   /* ==================================================================== *
@@ -257,14 +276,12 @@
     if (state.mode === 'keyboard') {
       text = state.paused
         ? '已暂停 · 按 P 或点击「继续」恢复'
-        : '键盘：W 推进 · A 左转 · S 刹车 · D 右转 · Q/E 空气制动';
+        : '键盘：W 推进 · A/D 转向 · S 刹车 · Space 漂移 · Q/E 空气制动';
     } else if (state.paused) text = '已暂停 · 点击「继续」恢复';
     else if (state.mode === 'tilt') {
-      if (tilt.status === 'active') text = '左右倾斜转向 · 前倾推进 · 后仰刹车 · 左键刹车 · 右键推进';
+      if (tilt.status === 'active') text = '陀螺仪转向 · 前倾推进 · 后仰刹车 · 按住漂移过弯 · 松开喷射';
       else if (tilt.status === 'requesting' || tilt.status === 'waiting') text = '正在等待体感权限 / 传感器数据…';
-      else text = '体感未启用 · 可点击顶部「启用体感」，或使用虚拟摇杆';
-    } else if (state.mode === 'joystick') {
-      text = '左手摇杆：左右转向 · 上推推进 · 下拉刹车 · 右侧大按钮刹车 / 推进';
+      else text = '陀螺仪不可用 · 请改用支持体感的浏览器或电脑键盘（不提供摇杆）';
     } else {
       text = '横屏握持 · 等待开始';
     }
@@ -272,12 +289,8 @@
     el.hintBar.textContent = text;
   }
 
-  function fallbackMode() {
-    return state.inputMode === 'keyboard' ? 'keyboard' : 'joystick';
-  }
-
   function applyModeUI() {
-    const mode = (state.mode === 'joystick' || state.mode === 'tilt' || state.mode === 'keyboard') ? state.mode : 'idle';
+    const mode = (state.mode === 'tilt' || state.mode === 'keyboard') ? state.mode : 'idle';
     document.body.dataset.mode = mode;
     updateHint();
   }
@@ -290,7 +303,11 @@
     const activeish = status === 'active' || status === 'waiting' || status === 'requesting';
     el.btnTilt.setAttribute('aria-pressed', activeish ? 'true' : 'false');
     el.btnTilt.classList.toggle('on', status === 'active');
-    el.btnTilt.textContent = status === 'active' ? '关闭体感' : (activeish ? '请求体感…' : '启用体感');
+    el.btnTilt.textContent = status === 'active' ? '陀螺仪已启用' : (activeish ? '请求体感…' : '启用体感');
+    if (el.gyroHud) {
+      el.gyroHud.dataset.state = status;
+      el.gyroLinkText.textContent = status === 'active' ? '已锁定 · 倾斜即可转向' : (labels[status] || status);
+    }
     updateHint();
   }
 
@@ -300,13 +317,16 @@
   }
 
   /* ==================================================================== *
-   * 虚拟摇杆与按钮
+   * 触觉反馈与大按钮
    * ==================================================================== */
 
-  function vibrate(ms) {
+  function vibrate(pattern) {
+    if (!state.hapticsSupported) return false;
     try {
-      if (navigator.vibrate) navigator.vibrate(ms);
-    } catch (e) { /* 部分浏览器不支持，忽略 */ }
+      return navigator.vibrate(pattern) !== false;
+    } catch (e) {
+      return false;
+    }
   }
 
   function bindHoldButton(elm, onChange) {
@@ -320,7 +340,6 @@
       elm.classList.add('pressed');
       onChange(true);
       sendInput(true);
-      vibrate(8);
     };
     const up = function (e) {
       if (activePointer === null) return;
@@ -335,70 +354,6 @@
     elm.addEventListener('pointercancel', up);
     elm.addEventListener('lostpointercapture', up);
     elm.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  }
-
-  const joyGesture = { pointerId: null, rect: null };
-
-  function joyMove(e) {
-    const rect = joyGesture.rect;
-    if (!rect) return;
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxR = rect.width * 0.30;
-    let dx = (e.clientX - cx) / maxR;
-    let dy = (e.clientY - cy) / maxR;
-    const len = Math.hypot(dx, dy);
-    if (len > 1) { dx /= len; dy /= len; }
-    state.joy.x = dx;
-    state.joy.y = dy;
-    el.joyKnob.style.transform = 'translate3d(' + (dx * maxR).toFixed(1) + 'px,' + (dy * maxR).toFixed(1) + 'px,0)';
-    const m = Core.mapJoystick(dx, dy, Core.JOY_DEFAULTS.deadzone);
-    state.joy.steer = m.steer;
-    state.joy.throttle = m.throttle;
-    state.joy.brake = m.brake;
-  }
-
-  function joyStart(e) {
-    if (joyGesture.pointerId !== null) return;
-    e.preventDefault();
-    joyGesture.pointerId = e.pointerId != null ? e.pointerId : 0;
-    joyGesture.rect = el.joyBase.getBoundingClientRect();
-    try { el.joystick.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    el.joystick.classList.add('active');
-    joyMove(e);
-    sendInput(true);
-    vibrate(5);
-  }
-
-  function joyDrag(e) {
-    if (joyGesture.pointerId === null) return;
-    if (e.pointerId != null && e.pointerId !== joyGesture.pointerId) return;
-    e.preventDefault();
-    joyMove(e);
-  }
-
-  function joyEnd(e) {
-    if (joyGesture.pointerId === null) return;
-    if (e && e.pointerId != null && e.pointerId !== joyGesture.pointerId) return;
-    joyGesture.pointerId = null;
-    joyGesture.rect = null;
-    el.joystick.classList.remove('active');
-    el.joyKnob.style.transform = 'translate3d(0px,0px,0)';
-    state.joy.x = 0;
-    state.joy.y = 0;
-    state.joy.steer = 0;
-    state.joy.throttle = 0;
-    state.joy.brake = 0;
-    sendInput(true);
-  }
-
-  function bindJoystick() {
-    el.joystick.addEventListener('pointerdown', joyStart);
-    el.joystick.addEventListener('pointermove', joyDrag);
-    el.joystick.addEventListener('pointerup', joyEnd);
-    el.joystick.addEventListener('pointercancel', joyEnd);
-    el.joystick.addEventListener('lostpointercapture', joyEnd);
-    el.joystick.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
 
   /* ==================================================================== *
@@ -486,11 +441,9 @@
     tilt.last = null;
     tilt.samples = 0;
     setTiltStatus(status);
-    if (state.mode === 'tilt' || state.mode === 'idle') {
-      state.mode = fallbackMode();
-      if (state.started) applyModeUI();
-    }
-    if (message) toast(message, { kind: 'warn', ms: 2800 });
+    // 手机端没有虚拟摇杆可降级：保留 tilt 模式、方向输入归零，等待用户重试传感器。
+    if (state.started) applyModeUI();
+    if (message) toast(message, { kind: 'warn', ms: 3200 });
   }
 
   function disableTilt(message) {
@@ -501,11 +454,8 @@
     tilt.last = null;
     tilt.samples = 0;
     setTiltStatus('off');
-    if (state.mode === 'tilt') {
-      state.mode = fallbackMode();
-      applyModeUI();
-    }
-    if (message !== false) toast(message || '已关闭体感，切换为虚拟摇杆', { ms: 2000 });
+    updateHint();
+    if (message !== false) toast(message || '陀螺仪已停用', { ms: 2000 });
   }
 
   /**
@@ -519,7 +469,7 @@
     }
     tilt.want = true;
     if (typeof window.DeviceOrientationEvent === 'undefined') {
-      failTilt('unavailable', '此浏览器不支持体感（无 DeviceOrientationEvent），已切换为虚拟摇杆');
+      failTilt('unavailable', '此浏览器不提供陀螺仪体感接口，请改用系统浏览器或电脑键盘');
       return false;
     }
     setTiltStatus('requesting');
@@ -534,8 +484,8 @@
     }
     if (!tilt.want) { setTiltStatus('off'); return false; }
     if (permission !== 'granted') {
-      if (permission === 'denied') failTilt('denied', '体感权限被拒绝，已切换为虚拟摇杆模式');
-      else failTilt('error', '无法获取体感权限（需要 HTTPS 与用户点击），已切换为虚拟摇杆模式');
+      if (permission === 'denied') failTilt('denied', '体感权限被拒绝，请在浏览器设置中允许后重试，或改用电脑键盘');
+      else failTilt('error', '无法获取体感权限（需要 HTTPS 与用户点击），请用系统浏览器重试或改用电脑键盘');
       return false;
     }
     tilt.samples = 0;
@@ -547,7 +497,7 @@
     tilt.watchTimer = setTimeout(function () {
       tilt.watchTimer = null;
       if (tilt.want && tilt.status === 'waiting' && tilt.samples === 0) {
-        failTilt('unavailable', '未检测到传感器数据（设备无陀螺仪或浏览器限制），已切换为虚拟摇杆模式');
+        failTilt('unavailable', '未检测到陀螺仪数据（设备无传感器或浏览器限制），请改用系统浏览器或电脑键盘');
       }
     }, 1800);
     return true;
@@ -766,6 +716,27 @@
       }
       return;
     }
+    if (msg.type === 'race_state') {
+      state.telemetry = msg;
+      // 新一局倒计时：清除上一局撞击计数门控。
+      if (msg.phase === 'countdown' && Number(msg.lap) <= 1) {
+        state.hapticGate.reset();
+        el.raceReadout.classList.remove('is-impact');
+      }
+      if (msg.impact === true) {
+        const now = performance.now();
+        const pattern = state.hapticGate.accept(msg, now);
+        if (pattern) {
+          vibrate(pattern);
+          state.hapticCount += 1;
+          state.lastHapticPattern = pattern;
+          state.lastHapticAt = Date.now();
+          state.hapticFlashUntil = now + 320;
+        }
+      }
+      updateLiveUI();
+      return;
+    }
     if (msg.type === 'event' || msg.type === 'ack' || msg.type === 'state') {
       if (state.debug) console.log('[server]', msg);
     }
@@ -797,7 +768,8 @@
       base = {
         steer: Core.clamp(dbg.steer + dbg.kbSteer, -1, 1),
         throttle: Core.clamp(dbg.throttle + dbg.kbThrottle, 0, 1),
-        brake: Core.clamp(dbg.brake + dbg.kbBrake, 0, 1)
+        brake: Core.clamp(dbg.brake + dbg.kbBrake, 0, 1),
+        drift: dbg.drift ? 1 : 0
       };
     } else if (state.mode === 'tilt' && tilt.status === 'active' && tilt.last) {
       base = { steer: tilt.last.steer, throttle: tilt.last.throttle, brake: tilt.last.brake };
@@ -808,8 +780,6 @@
         throttle: k.up ? 1 : 0,
         brake: k.down ? 1 : 0
       };
-    } else if (state.mode === 'joystick') {
-      base = { steer: state.joy.steer, throttle: state.joy.throttle, brake: state.joy.brake };
     } else {
       base = { steer: 0, throttle: 0, brake: 0 };
     }
@@ -817,6 +787,7 @@
       base: base,
       throttleButton: state.buttons.throttle || state.keys.up,
       brakeButton: state.buttons.brake || state.keys.down,
+      driftButton: state.buttons.drift || state.keys.drift,
       airbrakeLeft: state.keys.airLeft,
       airbrakeRight: state.keys.airRight
     });
@@ -918,15 +889,19 @@
   }
 
   function onTiltButton() {
-    if (tilt.status === 'active' || tilt.status === 'waiting' || tilt.status === 'requesting') {
-      disableTilt();
+    if (tilt.status === 'active') {
+      calibrateNow(true);
+      return;
+    }
+    if (tilt.status === 'waiting' || tilt.status === 'requesting') {
+      toast('正在等待陀螺仪数据，请稍候', { ms: 1400 });
       return;
     }
     enableTilt().then(function (ok) {
       if (!ok) return;
       if (tilt.status === 'waiting') toast('正在等待传感器数据…', { ms: 1400 });
     }).catch(function () {
-      failTilt('error', '启用体感失败，已切换为虚拟摇杆模式');
+      failTilt('error', '启用陀螺仪失败，请改用支持体感的系统浏览器或电脑键盘');
     });
   }
 
@@ -958,11 +933,11 @@
       state.starting = false;
     }).catch(function () {
       state.starting = false;
-      failTilt('error', '启用体感失败，已切换为虚拟摇杆模式');
+      failTilt('error', '启用陀螺仪失败，请改用支持体感的系统浏览器或电脑键盘');
     });
   }
 
-  function onStartJoystick() {
+  function onStartKeyboard() {
     if (state.started) return;
     if (state.inputMode === 'keyboard') {
       // 桌面无手机：不进入全屏/横屏锁定，直接进入键盘控制
@@ -973,13 +948,14 @@
     }
     requestFullscreenSafe();
     lockLandscapeSafe();
-    state.mode = 'joystick';
-    beginSession();
+    // 手机端只允许陀螺仪操控，不存在虚拟摇杆分支。
+    onStartTilt();
   }
 
   function autostartGo() {
-    state.mode = fallbackMode();
+    state.mode = state.inputMode === 'keyboard' ? 'keyboard' : 'tilt';
     beginSession();
+    if (state.mode === 'tilt') enableTilt().catch(function () { failTilt('error', '启用陀螺仪失败'); });
   }
 
   /* ==================================================================== *
@@ -1041,6 +1017,7 @@
     d.steer = Number(el.dbgSteer.value) || 0;
     d.throttle = Number(el.dbgThrottle.value) || 0;
     d.brake = Number(el.dbgBrake.value) || 0;
+    d.drift = !!(el.dbgDrift && el.dbgDrift.checked);
     el.dbgSteerOut.textContent = d.steer.toFixed(2);
     el.dbgThrottleOut.textContent = d.throttle.toFixed(2);
     el.dbgBrakeOut.textContent = d.brake.toFixed(2);
@@ -1059,6 +1036,13 @@
     el.dbgActive.addEventListener('change', function () {
       setDebugActive(el.dbgActive.checked);
     });
+    if (el.dbgDrift) {
+      el.dbgDrift.addEventListener('change', function () {
+        state.debugInput.drift = el.dbgDrift.checked;
+        if (el.dbgDrift.checked && !state.debugInput.active) setDebugActive(true);
+        sendInput(true);
+      });
+    }
   }
 
   function resetDebugKey(code) {
@@ -1068,6 +1052,7 @@
       case 'ArrowRight': case 'KeyD': if (d.kbSteer > 0) d.kbSteer = 0; break;
       case 'ArrowUp': case 'KeyW': d.kbThrottle = 0; break;
       case 'ArrowDown': case 'KeyS': d.kbBrake = 0; break;
+      case 'Space': d.drift = false; break;
       default: break;
     }
   }
@@ -1089,6 +1074,7 @@
         case 'ArrowRight': case 'KeyD': d.kbSteer = 1; break;
         case 'ArrowUp': case 'KeyW': d.kbThrottle = 1; break;
         case 'ArrowDown': case 'KeyS': d.kbBrake = 1; break;
+        case 'Space': d.drift = true; break;
         case 'KeyP': analog = false; if (!e.repeat) togglePause(); break;
         case 'KeyC': analog = false; if (!e.repeat) calibrateNow(true); break;
         case 'KeyR': analog = false; if (!e.repeat) askRestart(); break;
@@ -1102,7 +1088,7 @@
     }
     if (state.inputMode !== 'keyboard') return;
 
-    // ---------- 无手机时的键盘控制：W 推进 A 左转 S 刹车 D 右转 Q/E 空气制动 ----------
+    // ---------- 无手机时的键盘控制：W 推进 A/D 转向 S 刹车 Space 漂移 Q/E 空气制动 ----------
     if (e.code === 'Escape') {
       if (!el.overlayConfirm.hidden) {
         e.preventDefault();
@@ -1114,7 +1100,7 @@
       // 开始说明页：Enter 直接开始（与点击「用键盘开始」等价）
       if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !el.overlayStart.hidden && !e.repeat) {
         e.preventDefault();
-        onStartJoystick();
+        onStartKeyboard();
       }
       return;
     }
@@ -1151,7 +1137,7 @@
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     if (state.debug) {
-      const analog = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS'].indexOf(e.code) >= 0;
+      const analog = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'].indexOf(e.code) >= 0;
       if (!analog) return;
       e.preventDefault();
       resetDebugKey(e.code);
@@ -1182,6 +1168,36 @@
 
   function updateLiveUI() {
     if (state.flash) updateBanner();
+    const now = performance.now();
+
+    // 陀螺仪姿态仪只做可视化，不接收任何触摸输入。
+    const steer = (tilt.status === 'active' && tilt.last) ? Core.clamp(tilt.last.steer, -1, 1) : 0;
+    if (el.gyroDot) el.gyroDot.style.left = (50 + steer * 39).toFixed(1) + '%';
+    if (el.gyroAngle) {
+      const degrees = (tilt.status === 'active' && tilt.last) ? Math.asin(Core.clamp(tilt.last.deltaX, -1, 1)) * 180 / Math.PI : 0;
+      el.gyroAngle.textContent = (degrees > 0 ? '+' : '') + Math.round(degrees) + '°';
+    }
+
+    // 电脑端遥测：速度 / 圈数 / 护盾 / 漂移充能 / 撞击反馈。
+    const tm = state.telemetry;
+    if (tm) {
+      el.raceSpeed.textContent = String(Math.max(0, Math.round(Number(tm.speed) || 0)));
+      el.raceLap.textContent = (Number(tm.lap) || 1) + ' / ' + (Number(tm.maxLaps) || 3);
+      const phaseNames = { countdown: '倒计时', racing: '竞速中', paused: '已暂停', finished: '已冲线' };
+      el.racePhase.textContent = phaseNames[tm.phase] || '竞速中';
+      el.raceShieldFill.style.width = Math.round(Core.clamp(Number(tm.shield) == null ? 100 : Number(tm.shield), 0, 100)) + '%';
+      el.raceShieldFill.style.background = Number(tm.shield) < 30 ? 'linear-gradient(90deg,#ff634f,#ffb547)' : '';
+      const charge = Core.clamp(Number(tm.driftCharge) || 0, 0, 1);
+      el.raceDriftFill.style.width = Math.round(charge * 100) + '%';
+      el.raceDrift.classList.toggle('active', tm.driftActive === true);
+    }
+    const impact = now < state.hapticFlashUntil;
+    el.app.classList.toggle('impact-flash', impact);
+    el.raceReadout.classList.toggle('is-impact', impact);
+    if (el.hapticPill) {
+      el.hapticPill.dataset.on = state.hapticsSupported ? 'true' : 'false';
+      el.hapticText.textContent = state.hapticsSupported ? (state.hapticCount > 0 ? '已触发 ' + state.hapticCount : '就绪') : '不支持';
+    }
     if (!state.debug) return;
     const li = state.lastInput;
     const parts = [
@@ -1190,10 +1206,11 @@
       'tx=' + sendRateHz() + 'Hz',
       'rtt=' + (state.rtt == null ? '--' : Math.round(state.rtt) + 'ms'),
       'mode=' + state.mode,
-      'tilt=' + tilt.status + (tilt.status === 'active' ? '#' + tilt.samples : '')
+      'tilt=' + tilt.status + (tilt.status === 'active' ? '#' + tilt.samples : ''),
+      'haptic=' + state.hapticCount + (state.hapticsSupported ? '' : '(unsupported)')
     ];
     if (li) {
-      parts.push('out={s:' + li.steer.toFixed(2) + ',t:' + li.throttle.toFixed(2) + ',b:' + li.brake.toFixed(2) + ',a:' + li.airbrake.toFixed(2) + '}');
+      parts.push('out={s:' + li.steer.toFixed(2) + ',t:' + li.throttle.toFixed(2) + ',b:' + li.brake.toFixed(2) + ',a:' + li.airbrake.toFixed(2) + ',d:' + li.drift.toFixed(2) + '}');
     }
     el.dbgStats.textContent = parts.join(' ');
   }
@@ -1205,7 +1222,7 @@
   function bindUI() {
     bindHoldButton(el.btnBrake, function (down) { state.buttons.brake = down; });
     bindHoldButton(el.btnThrottle, function (down) { state.buttons.throttle = down; });
-    bindJoystick();
+    bindHoldButton(el.btnDrift, function (down) { state.buttons.drift = down; });
 
     el.btnTilt.addEventListener('click', onTiltButton);
     el.btnCalibrate.addEventListener('click', function () { calibrateNow(true); });
@@ -1213,7 +1230,7 @@
     el.btnRestart.addEventListener('click', function () { askRestart(); });
 
     el.btnStartTilt.addEventListener('click', onStartTilt);
-    el.btnStartJoystick.addEventListener('click', onStartJoystick);
+    el.btnStartKeyboard.addEventListener('click', onStartKeyboard);
 
     el.codeGo.addEventListener('click', submitCode);
     el.codeInput.addEventListener('input', function () {
@@ -1298,7 +1315,7 @@
     if (state.inputMode === 'keyboard') {
       document.title = 'HexRush 极速光轨 · 键盘手柄（无手机）';
       if (el.startTitle) el.startTitle.textContent = '键盘操作说明';
-      if (el.btnStartJoystick) el.btnStartJoystick.textContent = '用键盘开始（W / A / S / D + Q / E）';
+      if (el.btnStartKeyboard) el.btnStartKeyboard.textContent = '用键盘开始（W / A / S / D + Space）';
     }
     bindUI();
     bindOrientationEvents();
@@ -1309,6 +1326,7 @@
     setWake('off', '--');
     updatePauseUI();
     updateHint();
+    updateLiveUI();
 
     const v = Core.validateCode(params.code);
     if (v.ok) {
@@ -1337,6 +1355,8 @@
       askRestart: askRestart,
       doRestart: doRestart,
       sendInput: sendInput,
+      /** 仅用于离线页面/自动化：将一条真实的网关 race_state 下发行送入同一业务处理函数。 */
+      simulateRaceState: function (msg) { onServerMessage(msg); },
       feedOrientation: function (beta, gamma, angle) {
         // 合成传感器事件（桌面无传感器时用于验证映射逻辑，真机不需要）
         const Ctor = window.DeviceOrientationEvent;
@@ -1365,7 +1385,7 @@
       debug: state.debug,
       inputMode: state.inputMode,
       mode: state.mode,
-      keys: { up: state.keys.up, left: state.keys.left, down: state.keys.down, right: state.keys.right, airLeft: state.keys.airLeft, airRight: state.keys.airRight },
+      keys: { up: state.keys.up, left: state.keys.left, down: state.keys.down, right: state.keys.right, airLeft: state.keys.airLeft, airRight: state.keys.airRight, drift: state.keys.drift },
       started: state.started,
       connState: state.connState,
       connDetail: state.connDetail,
@@ -1375,9 +1395,18 @@
       sendCount: state.sendCount,
       sendRateHz: sendRateHz(),
       paused: state.paused,
-      buttons: { brake: state.buttons.brake, throttle: state.buttons.throttle },
-      joy: { steer: state.joy.steer, throttle: state.joy.throttle, brake: state.joy.brake, x: state.joy.x, y: state.joy.y },
-      debugInput: { active: state.debugInput.active, steer: state.debugInput.steer, throttle: state.debugInput.throttle, brake: state.debugInput.brake },
+      buttons: { brake: state.buttons.brake, throttle: state.buttons.throttle, drift: state.buttons.drift },
+      hasVirtualJoystick: false,
+      debugInput: { active: state.debugInput.active, steer: state.debugInput.steer, throttle: state.debugInput.throttle, brake: state.debugInput.brake, drift: state.debugInput.drift },
+      telemetry: state.telemetry,
+      haptics: {
+        supported: state.hapticsSupported,
+        count: state.hapticCount,
+        lastPattern: state.lastHapticPattern,
+        lastAt: state.lastHapticAt,
+        flashUntil: state.hapticFlashUntil
+      },
+      gyroHud: { steer: tilt.last ? tilt.last.steer : 0, dotLeft: el.gyroDot ? el.gyroDot.style.left : '' },
       tilt: {
         status: tilt.status,
         samples: tilt.samples,

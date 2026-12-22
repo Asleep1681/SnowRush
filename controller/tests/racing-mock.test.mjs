@@ -78,6 +78,10 @@ test('HTTP：托管 HexRush 竞速手柄页，不再包含滑雪控件', async (
   assert.match(html, /HexRush/);
   assert.match(html, /id="btnThrottle"/);
   assert.match(html, /id="btnBrake"/);
+  assert.match(html, /id="btnDrift"/);
+  assert.match(html, /id="gyroHud"/);
+  assert.doesNotMatch(html, /id="joystick"|class="joystick"/, '手机手柄不再包含虚拟摇杆节点');
+  assert.doesNotMatch(html, /不用体感，用虚拟摇杆/);
   assert.match(html, /空气制动/);
   assert.doesNotMatch(html, /btnJump|跳跃|雪境冲线/);
   assert.match(html, /\/controller\/js\/app\.js/);
@@ -112,11 +116,11 @@ test('配对：错误角色或错误配对码被拒绝', async (t) => {
 
 /* ------------------------------ 竞速输入归一化 ------------------------------ */
 
-test('输入：推进/刹车/转向/空气制动按协议归一化，旧滑雪字段被忽略', async (t) => {
+test('输入：推进/刹车/转向/空气制动/漂移按协议归一化，旧滑雪字段被忽略', async (t) => {
   const base = await startServer(t);
   const c = await pairedClient(base);
   const before = await getStats(base);
-  c.send({ type: 'input', seq: 1, steer: 2.5, throttle: -0.5, brake: 1.7, airbrake: -3, tuck: 9, jump: true, pause: true });
+  c.send({ type: 'input', seq: 1, steer: 2.5, throttle: -0.5, brake: 1.7, airbrake: -3, drift: 2.8, tuck: 9, jump: true, pause: true });
   const after = await waitStats(base, (s) => s.inputs === before.inputs + 1, 2000, 'first racing input');
   const v = after.lastInput;
   assert.equal(v.type, 'input');
@@ -125,21 +129,22 @@ test('输入：推进/刹车/转向/空气制动按协议归一化，旧滑雪�
   assert.equal(v.throttle, 0);
   assert.equal(v.brake, 1);
   assert.equal(v.airbrake, -1);
+  assert.equal(v.drift, 1);
   assert.equal('tuck' in v, false, '旧 tuck 字段不应进入归一化结果');
   assert.equal('jump' in v, false, '旧 jump 字段不应进入归一化结果');
   assert.equal('pause' in v, false, '暂停改为独立事件，不再混入输入帧');
-  assert.equal(after.invalidFields - before.invalidFields, 4, '四个数值字段越界各计数一次');
+  assert.equal(after.invalidFields - before.invalidFields, 5, '五个数值字段越界各计数一次');
   c.close();
 });
 
 test('输入：合法取值的比例与符号保持', async (t) => {
   const base = await startServer(t);
   const c = await pairedClient(base);
-  c.send({ type: 'input', seq: 3, steer: -0.35, throttle: 0.8, brake: 0.25, airbrake: 0.6 });
+  c.send({ type: 'input', seq: 3, steer: -0.35, throttle: 0.8, brake: 0.25, airbrake: 0.6, drift: 1 });
   const s = await waitStats(base, (x) => x.lastInput && x.lastInput.seq === 3);
   assert.deepEqual(
-    { steer: s.lastInput.steer, throttle: s.lastInput.throttle, brake: s.lastInput.brake, airbrake: s.lastInput.airbrake },
-    { steer: -0.35, throttle: 0.8, brake: 0.25, airbrake: 0.6 }
+    { steer: s.lastInput.steer, throttle: s.lastInput.throttle, brake: s.lastInput.brake, airbrake: s.lastInput.airbrake, drift: s.lastInput.drift },
+    { steer: -0.35, throttle: 0.8, brake: 0.25, airbrake: 0.6, drift: 1 }
   );
   assert.equal(s.lastSeq, 3);
   c.close();
@@ -157,13 +162,16 @@ test('输入：非数字、非法 seq 被拒绝并计数，不污染 lastInput',
   c.send({ type: 'input', seq: 2, steer: 0, throttle: 1, brake: 0, airbrake: 'right' });
   const e3 = await c.waitFor((m) => m.type === 'error', 2000, 'bad airbrake');
   assert.match(e3.message, /airbrake/);
-  const s = await waitStats(base, (x) => x.invalidFields >= 3);
+  c.send({ type: 'input', seq: 3, steer: 0, throttle: 1, brake: 0, drift: 'yes' });
+  const e4 = await c.waitFor((m) => m.type === 'error', 2000, 'bad drift');
+  assert.match(e4.message, /drift/);
+  const s = await waitStats(base, (x) => x.invalidFields >= 4);
   assert.equal(s.inputs, 0);
   assert.equal(s.lastInput, null);
   c.close();
 });
 
-test('输入：可选 airbrake 缺省归零；seq 缺口/回退被统计', async (t) => {
+test('输入：可选 airbrake / drift 缺省归零；seq 缺口/回退被统计', async (t) => {
   const base = await startServer(t);
   const c = await pairedClient(base);
   c.send({ type: 'input', seq: 1, steer: 0, throttle: 1, brake: 0 });
@@ -172,6 +180,7 @@ test('输入：可选 airbrake 缺省归零；seq 缺口/回退被统计', async
   const s = await waitStats(base, (x) => x.inputs === 3);
   assert.equal(s.lastInput.throttle, 0);
   assert.equal(s.lastInput.airbrake, 0);
+  assert.equal(s.lastInput.drift, 0);
   assert.equal(s.seqGaps, 1);
   assert.equal(s.seqMissing, 3);
   assert.equal(s.seqRegress, 1);

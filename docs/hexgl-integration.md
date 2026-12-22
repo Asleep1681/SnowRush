@@ -54,3 +54,48 @@ HexGL 原生只有 timeattack 三圈实现；本项目不伪造其未实现的 s
 - 实际浏览器已验证场景渲染、倒计时、键盘/手机触摸输入改变速度/角速度、暂停计时冻结与恢复、完赛回调/成绩结算/后端入库。
 - 由于软件 WebGL 下自动行驶完整三圈需要赛道 AI/视觉识别，自动化完赛测试采用真实运行引擎中注入合理圈速并调用 `gameplay.end(FINISH)` 的夹具完成；手游玩法平衡、真人整圈完成度与耐久性仍需在真实 GPU/手机上人工验收。
 - 后续可做：手机端同步实时速度/圈数/排名看板、增加显式氮气按钮或空气制动触控、服务端权威回放校验、多赛道/多车辆。
+
+## v3 升级：Aurora Vertigo 极光回旋
+
+在不改动上游渲染管线和原始 PNG 资源的前提下，新增 `client/public/hexgl/data/aurora-vertigo.js`（由 Cityscape 碰撞图提取的顺序中心线、4 条近道曲线定义、山脊参数、门架位置）与 `hexrush-arena.js`（运行时升级层）。`Cityscape.buildScenes()` 在创建 ship/track 网格后调用 `bkcore.hexgl.applyHexRushUpgrade(ctx, refs)`，并在渲染循环中调用返回的 `arenaUpdate(dt)`；若升级脚本不存在则原版 Cityscape 仍可运行。
+
+### 漂移物理（`ShipControls.js`）
+
+- 外部输入新增 `drift ∈ [0,1]`（PC `Space`、手机紫色按钮均映射为 1）。
+- 按住漂移且 `|steer| > 0.08`、速度 > 0.8、非碰撞状态：额外施加 `angularSpeed * driftYawBoost` 的 yaw，提高转向响应；外侧滑移由 `drift`、`driftSlide`、`driftSideVelocity` 写入 `movement.x/z`；伴随小幅 drag 与更明显侧倾。没有转向输入时漂移键不产生任何收益（不会直线蓄力）。
+- 漂移中按 `driftChargeRate * dt * (0.35 + 0.65|steer|)` 累积至 1；**松开或打直方向的帧**若充能 ≥ `driftMinCharge` 且未碰撞，则 `boost = max(boost, boosterSpeed * driftBoostRatio * charge)`，`stats.driftBoosts++`；撞墙会清零充能、结束漂移并取消奖励。`stats.driftBoosts` 随遥测到主机 HUD，但不参与后端分数载荷。
+- 仅视觉上叠加 `visualYaw = -drift * 1.15` 的滑移角，物理碰撞体仍沿真实速度方向；`getDriftChargeRatio()/isDrifting()` 供桥接遥测。高难调校（difficulty=1）拥有更强的 yaw/slip boost 与 drag，见 `HexGL.tweakShipControls()`。
+
+### 地形：高低差、坡度与近道
+
+- **高度场**（`elevationDelta(x,z)`，4 个平滑高斯场，单位与 Cityscape 高度图一致）：
+  - `FROST CROWN / 霜冠天脊`：顶部直线 `+230`，中心 `(-680,-2300)`，σ `(650,300)`；
+  - `AURORA RIDGE / 极光山脊`：中央高地 `+220`，中心 `(1050,10)`，σ `(620,470)`，把原约 850 的峰推到约 1040；
+  - `NEON TROUGH / 霓虹低槽`：东北低谷 `-65`，中心 `(1280,-760)`，σ `(470,320)`；
+  - `TITAN CREST / 泰坦高台`：西南高台 `+55`，中心 `(-1950,1950)`，σ `(360,430)`。
+- 启动时对 Cityscape 轨道网格 4800 个顶点按同一 `elevationDelta` 调整 Y 并重算面/顶点法线；对高度图 2048² 中有效道路像素（低端序 24-bit RGB，`value < 16777`）加上 `round(delta*10)`。这样 `ShipControls.heightCheck` 的跟随、坡度梯度/倾斜与渲染网格严格同步。实测物理高度范围由约 40..868 扩展到约 4..1065（相对高差约 +28%），最大单步坡度也增大。
+- **4 条窄口近道**由 `DATA.shortcuts` 的二次 Bezier `entry/control/exit` 定义，入口为 `throat=13` 世界单位的细喉管，随后平滑拓宽到 `width=24`（主赛道约 80–105），远窄于主路且入口切线相对来车方向约 80°–115°，需刹车或漂移精准切入：
+
+| id | 名称 | 入口 → 出口（world x,z） | 相对主路 | 纵断面（入口高→出口高 + 中段 bump） |
+|---|---|---|---|---|
+| `aurora` | 极光针道 AURORA NEEDLE | `(503.6,608.2) → (1274.9,1153.7)` | 切掉中央东侧大回环 | 约 863 → 610，`+85` 拱桥 |
+| `titan` | 泰坦深谷 TITAN TRENCH | `(-1195.3,674.4) → (-1074.9,1722.7)` | 跨越西南灯泡区 | 约 382 → 823，`-110` 先下潜再爬升 |
+| `polar` | 极地裂隙 POLAR RIFT | `(-1099.2,-468.9) → (-566.7,-1541.6)` | 穿西北内场 | 约 585 → 220，`+110` 鞍桥 |
+| `zenith` | 天顶近道 ZENITH CUT | `(922.9,-1074.6) → (540.7,-2201.1)` | 飞越东北低槽上空的回钩 | 约 43 → 362，`+180` 陡坡 |
+
+  `prepareShortcuts()` 先沿曲线采样原始碰撞图，找到离开主路的 `tLeave` 和汇回主路的 `tMerge`，读取两处**修改后**的主路高度作为锚点；只对非原始道路像素绘入白色碰撞通道（保留主路检查点/加速带颜色），并把内段高度图更新为 `lerp(h0,h1,u)+bump*sin(πu)`。渲染端生成贴图桥面、双侧霓虹轨、侧裙、虚线嵌条、入口针环（Torus radius16 + halo23）与朝向驶来车手的全息标牌。入口/出口继续使用主路高度，主路物理不变；没有新增检查点，所以跳过若干检查点仍按原 `Gameplay.checkPoint` 的 start↔last 逻辑计圈，不会把近道当新终点。
+
+### 场景与车辆美化（同为自定义原创资源）
+
+- **Feisar Aero Kit**：在 `ship` 上挂 30 个自建几何子件——左右后掠刀锋翼 + 发光嵌条、下稳定翼、散热槽、双引擎青色/琥珀色环、加宽后扰流翼与发光端板、支撑柱、背脊能量条、座舱光环条；使用独立深蓝金属 Phong 材质与青/琥珀/白基本材质，不替换原机体的贴图/法线。注意 r53 的 `Material.side` 不存在：双面材质需设置 `mesh.doubleSided = true`（本项目已在所有自定义单层几何上显式设置）；`THREE.Color` 只接受 hex 或 `setRGB`，不能直接以 Color 实例作为材质 `color`。
+- **能量门**：`DATA.gates` 8 个位置，每处主线门由主环、外晕环、4 个绕行八面体卫星组成并持续旋转/呼吸；`gates.length` 统计主线8 + 近道入口针环4 = 12。位置高度从修改后高度图读取。
+- **天空**：4 条跟随相机平移的极光帷幕（青绿、紫、粉、蓝，法线混合、起伏波形并各自缓慢旋转/呼吸）、一颗带云带 Canvas 贴图的环状行星及 3 层光环、150 个合并为单几何的八面体星点。原 Cityscape 天空盒/大楼/起始门保留。
+- **车体漂移拖尾**：`arena.trails` 78 个复用加法混合 Sprite（r53 归一化屏幕尺度仅 `0.0055–0.017`），漂移时左右引擎交替发射青/橙光点并淡出；松开 mini-boost 时加发一圈青/橙/金庆祝光粒。首版误用世界尺度导致全屏泛白，已通过对比实战截图调到小范围光晕。
+- **赛道贴图**：近道桥面使用 `deckTexture()` 运行时 Canvas 纹理（128×256 可重复合金菱形板、青蓝槽线），`generateMipmaps=false` 保持掠视清晰；颜色由每条近道的 `color` 生成。
+
+### 验证
+
+- `node --test tests/race.test.mjs tests/input.test.mjs`（client）、`node --test tests/*.test.mjs`（controller 54）、`mvn test`（backend 30）均通过。
+- 无头 Chrome 136（SwiftShader）实测：`components.arena` 初始化正常；物理高度与网格范围一致；四条近道中段碰撞图为 `(255,255,255)`、宽度 24（入口附近随喉管插值）、偏离 80 世界单位即回到非道路；确定性物理夹具中漂移 yaw 约为普通转向的 1.83 倍、有侧滑/侧倾，直线按 Space 无充能，松开后 `driftBoosts=1`、boost≈0.634，无碰撞。
+- 通过真实后端（隔离端口 18080/19443，内存 H2）实测浏览器：注册→扫码配对→单人冲刺→iframe arena 就绪；手机经网关发送 `drift:1` 的输入被 PC 消费，HUD 显示“漂移中 32%”，松开后 `driftBoosts=1`；真实撞墙计数上升沿被主机转成 `race_state{impact:true}` 到手机 WS。独立手机页（模拟 844×390 横屏、方向传感器）实测无 joystick 节点、体感映射到 steer、按下漂移按钮发送 `drift:1`，收到撞击帧调用 `navigator.vibrate` 并在 HUD 计数。
+- 无头截图视觉检查：四条近道的合金桥面/彩色边轨、霜冠/极光山脊坡度、极光帷幕、行星、能量门与升级后的 Feisar Aero Kit 正常，无 JS 异常。真实手机 GPU、实际手机振动马达与完整人工跑圈仍需实体设备验收。

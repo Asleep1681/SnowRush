@@ -14,7 +14,7 @@
   var ended = false;
   var telemetryTimer = null;
   var starting = false;
-  var zeroInput = { steer: 0, throttle: 0, brake: 0, airbrake: 0 };
+  var zeroInput = { steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 };
 
   function post(type, data) {
     parentWindow.postMessage({ source: SOURCE, type: type, data: data || {} }, '*');
@@ -71,7 +71,10 @@
         boostRatio: ship.getBoostRatio(),
         topSpeedKph: Math.round((ship.stats ? ship.stats.topSpeed : 0) * 100),
         boostCount: ship.stats ? ship.stats.boostCount : 0,
-        collisions: ship.stats ? ship.stats.collisions : 0
+        collisions: ship.stats ? ship.stats.collisions : 0,
+        drifting: typeof ship.isDrifting === 'function' ? ship.isDrifting() : false,
+        driftCharge: typeof ship.getDriftChargeRatio === 'function' ? ship.getDriftChargeRatio() : 0,
+        driftBoosts: ship.stats && ship.stats.driftBoosts ? ship.stats.driftBoosts : 0
       };
     }
     post('telemetry', payload);
@@ -81,7 +84,7 @@
     ended = true;
     var ship = engine.components.shipControls;
     var laps = (gameplay.lapTimes || []).slice().map(function (v) { return Math.max(0, Math.round(v)); });
-    var stats = ship.stats || { topSpeed: 0, boostCount: 0, collisions: 0 };
+    var stats = ship.stats || { topSpeed: 0, boostCount: 0, collisions: 0, driftBoosts: 0 };
     var finished = gameplay.result === gameplay.results.FINISH;
     post('finish', {
       finished: finished,
@@ -92,6 +95,7 @@
       topSpeedKph: Math.max(0, Math.round(stats.topSpeed * 100)),
       boostCount: Math.max(0, Math.round(stats.boostCount || 0)),
       collisions: Math.max(0, Math.round(stats.collisions || 0)),
+      driftBoosts: Math.max(0, Math.round(stats.driftBoosts || 0)),
       shield: Math.round(ship.getShield(100))
     });
     sendTelemetry();
@@ -215,9 +219,10 @@
         var throttle = clamp(num(msg.throttle, 0), 0, 1);
         var brake = clamp(num(msg.brake, 0), 0, 1);
         var airbrake = clamp(num(msg.airbrake, 0), -1, 1);
+        var drift = clamp(num(msg.drift, 0), 0, 1);
         // Only the values are copied, never an object supplied by the host.
         engine.components.shipControls.externalInput = {
-          steer: steer, throttle: throttle, brake: brake, airbrake: airbrake
+          steer: steer, throttle: throttle, brake: brake, airbrake: airbrake, drift: drift
         };
         break;
       }
@@ -256,8 +261,10 @@
         lapTimesMs: g ? g.lapTimes.slice() : [],
         speed: ship ? ship.getRealSpeed(100) : 0,
         shield: ship ? ship.getShield(100) : 100,
-        stats: ship && ship.stats ? { topSpeed: ship.stats.topSpeed, boostCount: ship.stats.boostCount, collisions: ship.stats.collisions } : null,
-        ship: ship ? { x: ship.dummy.position.x, y: ship.dummy.position.y, z: ship.dummy.position.z, speed: ship.speed, angular: ship.angular } : null
+        stats: ship && ship.stats ? { topSpeed: ship.stats.topSpeed, boostCount: ship.stats.boostCount, collisions: ship.stats.collisions, driftBoosts: ship.stats.driftBoosts || 0 } : null,
+        drifting: ship && typeof ship.isDrifting === 'function' ? ship.isDrifting() : false,
+        driftCharge: ship && typeof ship.getDriftChargeRatio === 'function' ? ship.getDriftChargeRatio() : 0,
+        ship: ship ? { x: ship.dummy.position.x, y: ship.dummy.position.y, z: ship.dummy.position.z, speed: ship.speed, boost: ship.boost, angular: ship.angular, roll: ship.roll, drift: ship.drift, driftCharge: ship.driftCharge } : null
       };
     }
   };

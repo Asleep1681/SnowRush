@@ -20,6 +20,9 @@
   --brake-2: #ff9f5a;
   --throttle: #4dd4ff;
   --throttle-2: #7ee9ff;
+  --drift: #a06cff;
+  --drift-2: #e0c9ff;
+  --drift-deep: #4b2ca8;
 
   --sat: env(safe-area-inset-top, 0px);
   --sar: env(safe-area-inset-right, 0px);
@@ -27,7 +30,7 @@
   --sal: env(safe-area-inset-left, 0px);
 
   --btn: min(34vh, 142px);
-  --joy: min(40vh, 172px);
+  --drift-btn: min(29vh, 122px);
   --topbar-h: 46px;
 
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -229,7 +232,8 @@ button { -webkit-user-select: none; user-select: none; }
 }
 
 body[data-mode="idle"] .stage .bigbtn,
-body[data-mode="idle"] .stage .joystick { visibility: hidden; }
+body[data-mode="idle"] .gyro-hud,
+body[data-mode="idle"] .race-readout { opacity: 0; visibility: hidden; }
 
 .hintbar {
   position: absolute;
@@ -299,80 +303,111 @@ body[data-mode="idle"] .stage .joystick { visibility: hidden; }
 .bigbtn.pressed.brake { box-shadow: 0 0 0 6px rgba(255, 122, 69, 0.28), 0 10px 30px rgba(255, 122, 69, 0.55); }
 .bigbtn.pressed.throttle { box-shadow: 0 0 0 6px rgba(77, 212, 255, 0.26), 0 10px 30px rgba(77, 212, 255, 0.5); }
 
-/* 摇杆模式下：摇杆占左下，刹车按钮移到右下跳按钮左侧 */
-body[data-mode="joystick"] .bigbtn.brake {
-  left: auto;
-  right: calc(var(--sar) + 18px + var(--btn) + 16px);
+/* 漂移按钮：位于左下刹车与右下推进之间，紫色高亮，按住生效。 */
+.bigbtn.drift {
+  left: calc(var(--sal) + 18px + var(--btn) + 16px);
+  bottom: calc(var(--sab) + 24px);
+  width: var(--drift-btn);
+  height: var(--drift-btn);
+  background: radial-gradient(circle at 35% 26%, #fbf1ff 0%, var(--drift-2) 22%, var(--drift) 58%, var(--drift-deep) 100%);
+  box-shadow: 0 10px 28px rgba(160, 108, 255, 0.42), inset 0 -7px 15px rgba(32, 8, 90, 0.42), inset 0 3px 6px rgba(255, 255, 255, 0.45);
 }
+.bigbtn.drift .bigbtn-title { font-size: clamp(17px, 4.8vh, 22px); letter-spacing: 1.5px; }
+.bigbtn.drift .bigbtn-sub { font-size: 9px; letter-spacing: 0; white-space: nowrap; opacity: 0.9; }
+.drift-glyph { position: absolute; top: 4px; right: 12px; font-size: 22px; line-height: 1; color: rgba(255, 255, 255, 0.68); transform: rotate(-22deg); }
+.bigbtn.drift.pressed { transform: scale(0.93) rotate(-2deg); box-shadow: 0 0 0 7px rgba(190, 143, 255, 0.3), 0 0 34px rgba(165, 111, 255, 0.85); }
 
-/* ------------------------------ 虚拟摇杆 ------------------------------ */
+/* ------------------------------ 陀螺仪姿态仪（只读） ------------------------------ */
 
-.joystick {
+.gyro-hud {
   position: absolute;
-  z-index: 6;
-  left: calc(var(--sal) + 14px);
-  bottom: calc(var(--sab) + 10px);
-  width: var(--joy);
-  height: var(--joy);
-  border-radius: 50%;
-  touch-action: none;
-  display: none;
+  z-index: 5;
+  top: clamp(9px, 2.8vh, 20px);
+  left: 50%;
+  width: min(42vw, 340px);
+  transform: translateX(-50%);
+  padding: 9px 14px 8px;
+  border-radius: 16px;
+  border: 1px solid rgba(126, 224, 255, 0.22);
+  background: linear-gradient(160deg, rgba(11, 29, 53, 0.76), rgba(8, 17, 34, 0.52));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.22s ease;
 }
-
-body[data-mode="joystick"] .joystick { display: block; }
-
-.joy-base {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid rgba(126, 224, 255, 0.34);
+.gyro-head { display: flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 1.5px; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.gyro-head b { margin-left: auto; color: var(--accent-2); font-family: var(--font); font-size: 11px; letter-spacing: .4px; }
+.gyro-head em { min-width: 34px; text-align: right; font-style: normal; color: var(--text); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gyro-link-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px var(--accent); }
+.gyro-hud[data-state="active"] { border-color: rgba(126, 224, 255, 0.42); }
+.gyro-hud[data-state="active"] .gyro-link-dot { background: var(--good); box-shadow: 0 0 10px var(--good); }
+.gyro-hud[data-state="denied"], .gyro-hud[data-state="unavailable"], .gyro-hud[data-state="error"] { border-color: rgba(255, 122, 69, 0.55); }
+.gyro-hud[data-state="denied"] .gyro-link-dot, .gyro-hud[data-state="unavailable"] .gyro-link-dot, .gyro-hud[data-state="error"] .gyro-link-dot { background: var(--brake); box-shadow: 0 0 9px var(--brake); }
+.gyro-axis {
+  position: relative;
+  height: 30px;
+  margin-top: 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(126, 224, 255, 0.17);
   background:
-    radial-gradient(circle at 50% 42%, rgba(70, 182, 255, 0.2), rgba(9, 22, 40, 0.78) 70%),
-    rgba(8, 20, 38, 0.6);
-  box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.5), 0 8px 22px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
+    linear-gradient(90deg, transparent calc(50% - 0.5px), rgba(126, 224, 255, 0.44) calc(50% - 0.5px), rgba(126, 224, 255, 0.44) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(180deg, rgba(70, 182, 255, 0.11), rgba(8, 20, 38, 0.38));
+  overflow: hidden;
 }
-
-.joy-base::before,
-.joy-base::after {
-  content: "";
-  position: absolute;
-  background: rgba(126, 224, 255, 0.14);
-}
-
-.joy-base::before { left: 50%; top: 10%; bottom: 10%; width: 1px; }
-.joy-base::after { top: 50%; left: 10%; right: 10%; height: 1px; }
-
-.joy-label {
-  position: absolute;
-  font-size: 10px;
-  color: rgba(147, 169, 196, 0.82);
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.joy-label.u { top: 5%; left: 50%; transform: translateX(-50%); }
-.joy-label.d { bottom: 5%; left: 50%; transform: translateX(-50%); }
-.joy-label.l { left: 6%; top: 50%; transform: translateY(-50%); }
-.joy-label.r { right: 6%; top: 50%; transform: translateY(-50%); }
-
-.joy-knob {
+.gyro-tick { position: absolute; top: 9px; width: 1px; height: 12px; background: rgba(126, 224, 255, 0.24); }
+.gyro-tick.t1 { left: 20%; } .gyro-tick.t2 { left: 35%; } .gyro-tick.t3 { left: 65%; } .gyro-tick.t4 { left: 80%; }
+.gyro-center { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; border: 1px solid rgba(126, 224, 255, 0.52); }
+.gyro-dot {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 42%;
-  height: 42%;
-  margin-left: -21%;
-  margin-top: -21%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #e6f7ff 0%, #79c9f5 38%, #2f86c4 100%);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 2px 5px rgba(255, 255, 255, 0.5);
-  pointer-events: none;
+  background: radial-gradient(circle at 36% 30%, #ffffff 0%, #98eaff 30%, #36a8ef 68%, #155b9f 100%);
+  box-shadow: 0 0 14px rgba(77, 212, 255, 0.8), 0 3px 8px rgba(0, 0, 0, 0.45);
   will-change: transform;
-  transition: transform 0.05s linear;
+  transform: translate3d(0, 0, 0);
 }
+.gyro-foot { display: flex; justify-content: space-between; align-items: center; gap: 5px; margin-top: 5px; color: var(--dim); font-size: 9.5px; white-space: nowrap; }
+.gyro-foot .gyro-hint { color: rgba(190, 156, 255, 0.9); letter-spacing: .6px; }
 
-.joystick.active .joy-knob { transition: none; box-shadow: 0 0 0 5px rgba(126, 224, 255, 0.22), 0 6px 16px rgba(0, 0, 0, 0.55); }
+/* ------------------------------ 手机竞速遥测 ------------------------------ */
+
+.race-readout {
+  position: absolute;
+  z-index: 5;
+  top: clamp(9px, 2.8vh, 20px);
+  right: calc(var(--sar) + 18px);
+  width: 142px;
+  padding: 8px 11px 9px;
+  border-radius: 16px;
+  border: 1px solid rgba(126, 224, 255, 0.22);
+  background: linear-gradient(160deg, rgba(11, 29, 53, 0.78), rgba(8, 17, 34, 0.55));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.22s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ro-speed { display: flex; align-items: baseline; gap: 5px; }
+.ro-speed b { font-size: 29px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .5px; color: #f3fcff; text-shadow: 0 0 18px rgba(77, 212, 255, 0.35); }
+.ro-speed span { font-size: 9px; letter-spacing: 1px; color: var(--muted); }
+.ro-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px; font-size: 9.5px; color: var(--dim); letter-spacing: .5px; white-space: nowrap; }
+.ro-row b { color: var(--text); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ro-shield { height: 4px; margin-top: 5px; border-radius: 99px; background: rgba(140, 184, 224, 0.16); overflow: hidden; }
+.ro-shield i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #36d8bd, #7ee9ff); transition: width 0.12s linear; }
+.ro-drift { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 8px; letter-spacing: 1.2px; color: var(--dim); }
+.ro-drift > i { flex: 1; height: 4px; border-radius: 99px; background: rgba(158, 119, 255, 0.18); overflow: hidden; }
+.ro-drift b { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8d6cff, #e8d4ff); box-shadow: 0 0 8px rgba(166, 124, 255, 0.7); }
+.ro-drift.active { color: #e5d4ff; }
+.race-readout.is-impact { border-color: rgba(255, 93, 108, 0.92); box-shadow: 0 0 0 1px rgba(255, 93, 108, 0.3), 0 0 28px rgba(255, 70, 92, 0.55); }
 
 /* ------------------------------ 无手机：键盘控制模式 ------------------------------ */
 
@@ -386,9 +421,11 @@ body[data-input="keyboard"] #btnTilt,
 body[data-input="keyboard"] #btnCalibrate { display: none; }
 body[data-input="keyboard"] .rotate-overlay { display: none !important; }
 
-/* 键盘模式下隐藏虚拟摇杆与点击式大按钮，由键盘面板替代 */
-body[data-mode="keyboard"] .stage .joystick,
+/* 键盘模式下隐藏体感仪、遥测与点击式大按钮，由键盘面板替代 */
+body[data-mode="keyboard"] .stage .gyro-hud,
+body[data-mode="keyboard"] .stage .race-readout,
 body[data-mode="keyboard"] .stage .bigbtn { display: none; }
+body[data-input="touch"] .guide-touch ~ .card-actions #btnStartKeyboard { display: none; }
 
 .keypad {
   position: absolute;
@@ -455,6 +492,23 @@ body[data-mode="keyboard"] .keypad { display: flex; }
 .keycap[data-key="right"] { grid-column: 3; grid-row: 2; }
 .keycap[data-key="airLeft"] { grid-column: 1; grid-row: 3; }
 .keycap[data-key="airRight"] { grid-column: 3; grid-row: 3; }
+.keycap[data-key="drift"] {
+  grid-column: 1 / 4;
+  grid-row: 4;
+  height: clamp(40px, 9vh, 52px);
+  flex-direction: row;
+  gap: 10px;
+  border-color: rgba(192, 153, 255, 0.48);
+  background: linear-gradient(180deg, rgba(71, 45, 124, 0.92), rgba(25, 18, 61, 0.96));
+}
+.keycap[data-key="drift"] b { font-size: clamp(14px, 3.2vh, 18px); letter-spacing: 2.5px; }
+.keycap[data-key="drift"] span { color: #d7c5ff; letter-spacing: 1.2px; font-size: 11px; }
+.keycap[data-key="drift"].down {
+  border-color: rgba(239, 214, 255, 0.98);
+  background: radial-gradient(circle at 50% 20%, #d3adff 0%, #9761f2 48%, #5733a7 100%);
+  box-shadow: 0 0 0 4px rgba(166, 124, 255, 0.3), 0 0 22px rgba(166, 124, 255, 0.42);
+}
+.keycap[data-key="drift"].down span { color: #fff; }
 
 .keycap.down {
   transform: translateY(2px);
@@ -519,6 +573,19 @@ body[data-mode="keyboard"] .hintbar { bottom: calc(var(--sab) + 14px); max-width
 
 .debug-hint { margin-top: 3px; color: var(--dim); font-size: 10.5px; }
 .debug-stats { margin-top: 3px; color: var(--accent-2); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 收到电脑端真实碰撞遥测时的全屏边缘闪红（振动 API 不可用时的兜底反馈） */
+.app.impact-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 5px rgba(255, 80, 104, 0.85), inset 0 0 70px rgba(255, 50, 88, 0.62);
+  animation: impactFlash 0.28s ease-out both;
+}
+@keyframes impactFlash { from { opacity: 1; } to { opacity: 0; } }
 
 /* ------------------------------ Toast ------------------------------ */
 
@@ -728,9 +795,13 @@ body[data-mode="keyboard"] .hintbar { bottom: calc(var(--sab) + 14px); max-width
 }
 
 @media (max-height: 360px) {
-  :root { --btn: min(32vh, 118px); --joy: min(38vh, 140px); --topbar-h: 42px; }
+  :root { --btn: min(32vh, 118px); --drift-btn: min(28vh, 104px); --topbar-h: 42px; }
   .tbtn { height: 30px; font-size: 12px; }
   .hintbar { font-size: 10.5px; padding: 3px 10px; }
+  .gyro-hud { padding: 6px 10px; }
+  .gyro-axis { height: 24px; }
+  .race-readout { padding: 6px 9px 7px; }
+  .ro-speed b { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

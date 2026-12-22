@@ -473,6 +473,11 @@ bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 		c.rollLerp = 0.1;
 		c.driftLerp = 0.4;
 		c.angularLerp = 0.4;
+		c.driftYawBoost = 1.0;
+		c.driftSlide = 1.2;
+		c.driftSideVelocity = 2.05;
+		c.driftDrag = 0.5;
+		c.driftBoostRatio = 0.42;
 	}
 	else if(this.difficulty == 0)
 	{
@@ -492,6 +497,11 @@ bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 		c.rollLerp = 0.07;
 		c.driftLerp = 0.3;
 		c.angularLerp = 0.4;
+		c.driftYawBoost = 0.85;
+		c.driftSlide = 1.15;
+		c.driftSideVelocity = 1.9;
+		c.driftDrag = 0.45;
+		c.driftBoostRatio = 0.42;
 	}
 
 	if(this.godmode)

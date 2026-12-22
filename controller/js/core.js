@@ -1,8 +1,8 @@
 /*!
- * HexRush 极速光轨 · 手机竞速手柄 —— 核心逻辑（协议 v2）
+ * HexRush 极速光轨 · 手机竞速手柄 —— 核心逻辑（协议 v3）
  * 无 DOM 依赖的纯函数 + 小型状态对象，浏览器（window.ControllerCore）与 Node（require）均可使用。
- * 包含：传感器姿态换算（重力向量投影）、校准/死区/范围映射、摇杆映射、输入合成、
- *       协议编解码、重连退避、延迟统计、参数解析。
+ * 包含：陀螺仪姿态换算（重力向量投影）、校准/死区/范围映射、按键+输入合成、
+ *       漂移字段、撞击触觉模式、协议编解码、重连退避、延迟统计、参数解析。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module && module.exports) module.exports = factory();
@@ -10,8 +10,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '2.0.0';
-  const PROTOCOL_VERSION = 2;
+  const VERSION = '3.0.0';
+  const PROTOCOL_VERSION = 3;
 
   /** 时间约定（毫秒）。与 docs/controller-protocol.md 保持一致。 */
   const TIMING = Object.freeze({
@@ -38,13 +38,9 @@
     smoothing: 0.30
   });
 
-  const JOY_DEFAULTS = Object.freeze({
-    deadzone: 0.12
-  });
-
   const TWO_PI = Math.PI * 2;
   const DEG = Math.PI / 180;
-  const ZERO_CONTROL = Object.freeze({ steer: 0, throttle: 0, brake: 0, airbrake: 0 });
+  const ZERO_CONTROL = Object.freeze({ steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 });
 
   /* ------------------------------------------------------------------ *
    * 基础数学
@@ -273,37 +269,16 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * 虚拟摇杆
-   * ------------------------------------------------------------------ */
-
-  /**
-   * 摇杆向量 → 控制量。dx ∈ [-1,1] 向右为正；dy ∈ [-1,1] 向下为正（屏幕坐标）。
-   *   左右 → steer；上推（dy<0）→ throttle；下拉（dy>0）→ brake。
-   * 两轴独立做死区，便于斜向推动时仍能保持转向。
-   */
-  function mapJoystick(dx, dy, deadzone) {
-    const dz = Number.isFinite(deadzone) ? deadzone : JOY_DEFAULTS.deadzone;
-    const x = clamp(dx, -1, 1);
-    const y = clamp(dy, -1, 1);
-    const steer = softDeadzone(x, dz, 1);
-    const fwd = softDeadzone(-y, dz, 1);
-    return {
-      steer: clamp(steer, -1, 1),
-      throttle: fwd > 0 ? fwd : 0,
-      brake: fwd < 0 ? -fwd : 0
-    };
-  }
-
-  /* ------------------------------------------------------------------ *
    * 输入合成与协议消息
    * ------------------------------------------------------------------ */
 
   /**
    * 合成最终输入：
-   *  - base：{ steer, throttle, brake }，来自当前激活的控制源（体感 / 摇杆 / 调试）
+   *  - base：{ steer, throttle, brake }，来自当前激活的控制源（体感 / 键盘 / 调试）
    *  - throttleButton：按住右侧推进大按钮时 throttle 强制为 1
    *  - brakeButton：按住刹车时 brake 强制为 1（不影响转向，支持边转边刹）
-   *  - airbrakeLeft / airbrakeRight：可选空气制动（HexGL 的 Q/E 漂移），输出 -1 / +1
+   *  - driftButton：按住漂移大按钮时 drift 强制为 1（0..1，可模拟压力）
+   *  - airbrakeLeft / airbrakeRight：可选空气制动（HexGL Q/E），输出 -1 / +1
    */
   function composeInput(opts) {
     const o = opts || {};
@@ -312,15 +287,18 @@
     let throttle = clamp(base.throttle, 0, 1);
     let brake = clamp(base.brake, 0, 1);
     let airbrake = clamp(base.airbrake == null ? 0 : base.airbrake, -1, 1);
+    let drift = clamp(base.drift == null ? 0 : base.drift, 0, 1);
     if (o.throttleButton) throttle = 1;
     if (o.brakeButton) brake = 1;
+    if (o.driftButton) drift = 1;
     if (o.airbrakeLeft) airbrake = -1;
     if (o.airbrakeRight) airbrake = 1;
     return {
       steer: round(steer, 4),
       throttle: round(throttle, 4),
       brake: round(brake, 4),
-      airbrake: round(airbrake, 4)
+      airbrake: round(airbrake, 4),
+      drift: round(drift, 4)
     };
   }
 
@@ -335,7 +313,41 @@
       steer: clamp(round(p.steer, 4), -1, 1),
       throttle: clamp(round(p.throttle, 4), 0, 1),
       brake: clamp(round(p.brake, 4), 0, 1),
-      airbrake: clamp(round(p.airbrake, 4), -1, 1)
+      airbrake: clamp(round(p.airbrake, 4), -1, 1),
+      drift: clamp(round(p.drift, 4), 0, 1)
+    };
+  }
+
+  /**
+   * 撞击振动波形（毫秒）：轻擦为短促双脉冲，重撞为更长、更强的双脉冲。
+   * Android Chrome / Edge 的 navigator.vibrate 可直接使用；不支持的浏览器
+   * 由页面用屏幕闪红作为视觉兜底。
+   */
+  function buildHapticPattern(intensity) {
+    const i = clamp(intensity == null ? 1 : intensity, 0, 1);
+    const primary = Math.round(38 + 54 * i);
+    return i >= 0.6
+      ? [primary, 36, Math.round(primary * 1.45)]
+      : [primary, 26, Math.round(primary * 0.62)];
+  }
+
+  /** 同一撞击计数只触发一次；重开新一局时调用 reset()。 */
+  function createHapticGate() {
+    let lastId = -1;
+    let lastAt = -Infinity;
+    return {
+      accept: function (msg, now) {
+        if (!msg || msg.type !== 'race_state' || msg.impact !== true) return null;
+        const t = Number.isFinite(now) ? now : Date.now();
+        const id = Number.isInteger(msg.impactId) ? msg.impactId : 0;
+        if (id === lastId && t - lastAt < 2500) return null;
+        if (t - lastAt < 180) return null;
+        lastId = id;
+        lastAt = t;
+        return buildHapticPattern(msg.intensity);
+      },
+      reset: function () { lastId = -1; lastAt = -Infinity; },
+      snapshot: function () { return { lastId: lastId, lastAt: lastAt }; }
     };
   }
 
@@ -559,7 +571,6 @@
     TIMING: TIMING,
     LIMITS: LIMITS,
     TILT_DEFAULTS: TILT_DEFAULTS,
-    JOY_DEFAULTS: JOY_DEFAULTS,
     clamp: clamp,
     round: round,
     isFiniteNumber: isFiniteNumber,
@@ -569,9 +580,10 @@
     screenProjection: screenProjection,
     readOrientationAngle: readOrientationAngle,
     createTiltMapper: createTiltMapper,
-    mapJoystick: mapJoystick,
     composeInput: composeInput,
     buildInputMessage: buildInputMessage,
+    buildHapticPattern: buildHapticPattern,
+    createHapticGate: createHapticGate,
     buildPingMessage: buildPingMessage,
     buildRestartEvent: buildRestartEvent,
     buildPauseToggleEvent: buildPauseToggleEvent,

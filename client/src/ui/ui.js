@@ -88,7 +88,7 @@ export class UI {
               <div class="hero-stats">
                 <div class="hero-stat"><b>HexGL</b><span>开源 WebGL 竞速内核</span></div>
                 <div class="hero-stat"><b>3 FORMATS</b><span>单圈 / 三圈 / 高难大奖赛</span></div>
-                <div class="hero-stat"><b>PHONE LINK</b><span>倾斜转向 · 虚拟摇杆</span></div>
+          <div class="hero-stat"><b>PHONE LINK</b><span>陀螺仪转向 · 按键漂移</span></div>
               </div>
             </div>
             <div class="hero-foot">
@@ -204,18 +204,18 @@ export class UI {
         </header>
         <section class="lobby-hero">
           <div>
-            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // CITYSCAPE</p>
+            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // AURORA VERTIGO</p>
             <h1>选择赛制，踩下推进器。</h1>
-            <p>所有赛制都在 HexGL 的 Cityscape 环道进行，按完赛总用时从快到慢排名。手机不是必需，但连接后可以倾斜操控。</p>
+            <p>所有赛制都在 HexGL Cityscape 基础上重塑的 <b>Aurora Vertigo 极光回旋</b> 举行：三处大落差山脊/低槽、四条窄口近道。按完赛总用时从快到慢排名；手机连接后以陀螺仪倾斜转向，并用大按钮漂移。</p>
           </div>
-          <div class="track-tag"><b>TRACK 01 · CITYSCAPE</b><span>霓虹都会环道 · 反重力计时赛</span></div>
+          <div class="track-tag"><b>TRACK 01 · AURORA VERTIGO</b><span>极光回旋 · 天脊近道 · 反重力漂移计时赛</span></div>
         </section>
         <section class="mode-grid" aria-label="竞速赛制">${cards}</section>
         <div class="boards-head"><h3>赛道荣誉榜</h3><span>每个账号仅展示个人最佳 · 数据来自后端 /api/leaderboard</span></div>
         <section class="boards-grid" aria-label="各赛制排行榜">${boards}</section>
         <footer class="lobby-foot">
           <span>HEXRUSH · 课程演示项目 · 引擎：HexGL by Thibaut “BKcore” Despoulain</span>
-          <span id="lobby-build">3 FORMATS · 1 TRACK · PC + PHONE</span>
+          <span id="lobby-build">3 FORMATS · 4 SHORTCUTS · PC + GYRO PHONE</span>
         </footer>
       </div>`);
     this.screenRoot.querySelectorAll('[data-mode]').forEach((el) => {
@@ -237,10 +237,10 @@ export class UI {
         <p class="modal-kicker">DRIVER BRIEFING</p>
         <h2>驾驶舱操作说明</h2>
         <div class="rules-grid">
-          <div class="rule-row"><b>PC 键盘</b><span><kbd>W</kbd>/<kbd>↑</kbd> 推进 · <kbd>S</kbd>/<kbd>↓</kbd> 刹车 · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> 转向<br><kbd>Q</kbd>/<kbd>E</kbd> 左/右空气制动（更急的转向并减速） · <kbd>Esc</kbd>/<kbd>P</kbd> 暂停 · <kbd>R</kbd> 重开</span></div>
-          <div class="rule-row"><b>手机体感</b><span>横屏握持，左右倾斜转向，前倾推进，后仰刹车；顶部可随时校准中立位。</span></div>
-          <div class="rule-row"><b>手机虚拟摇杆</b><span>左手摇杆左右转向、上推推进、下拉刹车；右侧按住「推进」或「刹车」大按钮，可与摇杆同时使用。</span></div>
-          <div class="rule-row"><b>HexGL 赛道规则</b><span>倒计时结束计时开始。驶过蓝色氮气带会获得短时加速；撞墙或擦碰会损失护盾并掉速，护盾归零即未完赛。三圈赛以冲过终点线的总用时排名。</span></div>
+          <div class="rule-row"><b>PC 键盘</b><span><kbd>W</kbd>/<kbd>↑</kbd> 推进 · <kbd>S</kbd>/<kbd>↓</kbd> 刹车 · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> 转向 · 按住 <kbd>Space</kbd> + 方向键漂移，松开释放短促氮气<br><kbd>Q</kbd>/<kbd>E</kbd> 左右空气制动 · <kbd>Esc</kbd>/<kbd>P</kbd> 暂停 · <kbd>R</kbd> 重开</span></div>
+          <div class="rule-row"><b>手机陀螺仪</b><span>横屏握持，左右倾角控制方向（不需要摇杆），前倾推进、后仰刹车；顶部可随时校准中立位。若浏览器不提供体感权限，请改用电脑键盘。</span></div>
+          <div class="rule-row"><b>手机按键</b><span>按住右侧「推进」、左侧「刹车」或紫色「漂移」按钮。漂移时配合倾斜方向，松开后获得 mini-boost；撞墙时手机会收到撞击振动脉冲（取决于浏览器是否支持振动 API）。</span></div>
+          <div class="rule-row"><b>极光回旋规则</b><span>倒计时结束计时开始。驶过蓝色氮气带会获得短时加速；三圈赛以冲过终点线的总用时排名。赛道新增霜冠天脊、极光山脊、霓虹低槽三处大落差与四条窄口近道，入口呈锐角，建议刹车或漂移切入。</span></div>
           <div class="rule-row"><b>三种赛制</b><span>单圈冲刺：1 圈新秀调校。三圈正赛：3 圈新秀调校。极速大奖赛：3 圈专业调校，更高极速与更灵敏转向。</span></div>
         </div>
         <div class="modal-actions"><button class="hr-btn primary" id="rules-close" type="button">明白，准备发车</button></div>
@@ -253,7 +253,7 @@ export class UI {
       <div class="glass-card modal-card">
         <p class="modal-kicker">OPEN SOURCE CREDITS</p>
         <h2>HexGL · 开源竞速内核</h2>
-        <p>本项目的竞速玩法来自 <b>HexGL</b>，由 Thibaut “BKcore” Despoulain 创作：Three.js / WebGL 实现的未来反重力赛车。本项目通过公开条目 <b>opensourcegames/entries/hexgl.md</b> 选取并集成该游戏，保留其 Cityscape 赛道、Feisar 赛艇、物理与视觉资源；账号、排行榜、WebSocket 网关与手机手柄由 HexRush 项目补充。</p>
+        <p>本项目的竞速玩法来自 <b>HexGL</b>，由 Thibaut “BKcore” Despoulain 创作：Three.js / WebGL 实现的未来反重力赛车。本项目通过公开条目 <b>opensourcegames/entries/hexgl.md</b> 选取并集成该游戏，并在 Cityscape 与 Feisar 之上叠加自研的 Aurora Vertigo 地形/近道、漂移物理、Aero Kit 与霓虹场景；账号、排行榜、WebSocket 网关与手机手柄由 HexRush 项目补充。</p>
         <div class="about-links">
           <a href="https://github.com/BKcore/HexGL" target="_blank" rel="noopener noreferrer">HexGL 上游仓库</a>
           <a href="https://github.com/Trilarion/opensourcegames/blob/master/entries/hexgl.md" target="_blank" rel="noopener noreferrer">opensourcegames 条目</a>
@@ -282,7 +282,7 @@ export class UI {
             <button class="hr-btn ghost" id="pair-back" type="button">返回大厅</button>
             <button class="hr-btn primary" id="pair-enter" type="button" disabled>配对后进入大厅</button>
           </div>
-          <p class="pair-tip">推荐使用「微信扫一扫」或手机相机扫码；如微信提示非官方网页，选择继续访问即可。微信内置浏览器不支持体感权限时会自动改用虚拟摇杆触摸操控。电脑防火墙需允许手柄 HTTP 端口与 WS 网关端口。</p>
+          <p class="pair-tip">推荐使用支持体感与振动的手机浏览器扫码（Android Chrome / Edge 等），如微信提示非官方网页，选择继续访问即可。手机只使用陀螺仪体感转向，不提供虚拟摇杆；若内置浏览器不提供体感权限，请改用系统浏览器或电脑键盘。电脑防火墙需允许手柄 HTTP 端口与 WS 网关端口。</p>
         </div>
       </div>`);
     const statusEl = this.screenRoot.querySelector('#pair-status');
@@ -349,8 +349,8 @@ export class UI {
       <div class="hr-screen center-screen">
         <div class="glass-card load-card">
           <div class="load-kicker">LOADING CIRCUIT // ${escapeHtml(mode.code)}</div>
-          <h2>${escapeHtml(mode.label)} · 正在装载 Cityscape</h2>
-          <p>HexGL 正在预热反重力引擎并校验霓虹赛道资源。首次进入需加载纹理与几何体，请稍候。</p>
+          <h2>${escapeHtml(mode.label)} · 正在装载 Aurora Vertigo</h2>
+          <p>正在预热引擎、重塑霜冠天脊与极光山脊，并焊接四条窄口近道。首次进入需加载纹理与几何体，请稍候。</p>
           <div class="load-bar"><div class="load-fill" id="load-fill" style="width:${Math.max(3, Math.min(100, percent))}%"></div></div>
           <div class="load-meta"><span id="load-label">初始化 WebGL 渲染器</span><span id="load-percent">${Math.max(0, Math.min(100, Math.round(percent)))}%</span></div>
         </div>
@@ -388,7 +388,12 @@ export class UI {
           <span class="hud-chip is-off" id="hud-link">键盘模式 · 手机未连接</span>
           <button class="hud-pause-btn" id="hud-pause" type="button">Ⅱ 暂停 <span style="opacity:.55">ESC</span></button>
         </div>
-        <p class="hud-help"><b>W/↑</b> 推进　<b>S/↓</b> 刹车　<b>A/D</b> 转向　<b>Q/E</b> 空气制动<br>手机：倾斜或摇杆转向 · 大按钮推进 / 刹车</p>
+        <div class="hud-drift" id="hud-drift">
+          <div class="hud-drift-head"><span>DRIFT CHARGE</span><b id="hud-drift-state">SPACE · 按住漂移</b></div>
+          <div class="hud-drift-track"><i id="hud-drift-fill"></i></div>
+          <small>漂移过弯充能 · 松开释放 mini-boost</small>
+        </div>
+        <p class="hud-help"><b>W/↑</b> 推进　<b>S/↓</b> 刹车　<b>A/D</b> 转向　<b>Space</b> 漂移　<b>Q/E</b> 空气制动<br>手机：陀螺仪倾斜转向 · 按住「漂移」/ 推进 / 刹车</p>
       </div>`, { hud: true });
     this.hud = {
       link: this.screenRoot.querySelector('#hud-link'),
@@ -397,6 +402,9 @@ export class UI {
       lap: this.screenRoot.querySelector('#hud-lap'),
       lapTotal: this.screenRoot.querySelector('#hud-lap-total'),
       best: this.screenRoot.querySelector('#hud-best-lap'),
+      drift: this.screenRoot.querySelector('#hud-drift'),
+      driftState: this.screenRoot.querySelector('#hud-drift-state'),
+      driftFill: this.screenRoot.querySelector('#hud-drift-fill'),
     };
     this.hud.pause.onclick = () => { if (typeof this.onPause === 'function') this.onPause(); };
   }
@@ -408,6 +416,12 @@ export class UI {
       this.hud.lap.textContent = String(telemetry.lap || 1);
       this.hud.lapTotal.textContent = String(telemetry.maxLaps || this.hud.lapTotal.textContent);
       this.hud.best.textContent = `BEST ${telemetry.bestLapMs ? formatTime(telemetry.bestLapMs) : '--:--.---'}`;
+      const charging = !!telemetry.drifting;
+      const charge = Math.max(0, Math.min(1, Number(telemetry.driftCharge) || 0));
+      this.hud.drift.classList.toggle('is-active', charging);
+      this.hud.drift.classList.toggle('is-ready', charge >= 0.98);
+      this.hud.driftState.textContent = charging ? (charge >= 0.98 ? 'MAX · 松开释放!' : `漂移中 ${Math.round(charge * 100)}%`) : 'SPACE · 按住漂移';
+      this.hud.driftFill.style.width = `${Math.round(charge * 100)}%`;
     }
     const el = this.hud.link;
     if (dnf) {

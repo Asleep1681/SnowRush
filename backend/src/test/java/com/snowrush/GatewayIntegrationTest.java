@@ -92,7 +92,7 @@ class GatewayIntegrationTest {
         assertTrue(paired.contains("\"ok\":true"));
 
         // 竞速手柄输入：越界值被钳制，旧滑雪字段（tuck/jump）不再透传
-        controller.send("{\"type\":\"input\",\"seq\":7,\"steer\":-0.35,\"throttle\":1.4,\"brake\":-1,\"airbrake\":0.5,\"tuck\":0.9,\"jump\":true}");
+        controller.send("{\"type\":\"input\",\"seq\":7,\"steer\":-0.35,\"throttle\":1.4,\"brake\":-1,\"airbrake\":0.5,\"drift\":1.4,\"tuck\":0.9,\"jump\":true}");
         String input = player.nextMessage(5, TimeUnit.SECONDS);
         assertNotNull(input);
         assertTrue(input.contains("\"type\":\"input\""), input);
@@ -101,8 +101,31 @@ class GatewayIntegrationTest {
         assertTrue(input.contains("\"throttle\":1.0"), "throttle 应被钳制到 1: " + input);
         assertTrue(input.contains("\"brake\":0.0"), input);
         assertTrue(input.contains("\"airbrake\":0.5"), input);
+        assertTrue(input.contains("\"drift\":1.0"), "drift 应钳制到 1: " + input);
         assertFalse(input.contains("tuck"), "滑雪字段不应透传: " + input);
         assertFalse(input.contains("jump"), "滑雪字段不应透传: " + input);
+
+        // 玩家 → 手柄遥测：撞击脉冲与漂移状态应转发，未知字段被丢弃且越界值被钳制
+        player.send("{\"type\":\"race_state\",\"phase\":\"racing\",\"lap\":2,\"maxLaps\":3,\"speed\":941.4,\"shield\":72.2,\"driftActive\":true,\"driftCharge\":1.5,\"impact\":true,\"impactId\":3,\"intensity\":0.8,\"cheat\":\"drop-me\"}");
+        String raceState = controller.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(raceState, "手柄应收到 race_state: " + raceState);
+        assertTrue(raceState.contains("\"type\":\"race_state\""), raceState);
+        assertTrue(raceState.contains("\"phase\":\"racing\""), raceState);
+        assertTrue(raceState.contains("\"lap\":2"), raceState);
+        assertTrue(raceState.contains("\"speed\":941"), raceState);
+        assertTrue(raceState.contains("\"shield\":72"), raceState);
+        assertTrue(raceState.contains("\"driftActive\":true"), raceState);
+        assertTrue(raceState.contains("\"driftCharge\":1.0"), raceState);
+        assertTrue(raceState.contains("\"impact\":true"), raceState);
+        assertTrue(raceState.contains("\"impactId\":3"), raceState);
+        assertTrue(raceState.contains("\"intensity\":0.8"), raceState);
+        assertFalse(raceState.contains("cheat"), "race_state 未知字段不应反射给手柄: " + raceState);
+
+        // 手柄不能伪造下行遥测
+        controller.send("{\"type\":\"race_state\",\"impact\":true,\"impactId\":99}");
+        String forgedState = controller.nextMessage(5, TimeUnit.SECONDS);
+        assertNotNull(forgedState);
+        assertTrue(forgedState.contains("\"type\":\"error\""), "手柄发送 race_state 应被拒绝: " + forgedState);
 
         // 事件白名单转发：重开、暂停切换
         controller.send("{\"type\":\"event\",\"event\":\"restart\"}");

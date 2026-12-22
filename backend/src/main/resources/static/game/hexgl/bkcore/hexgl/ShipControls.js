@@ -54,13 +54,26 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.roll = 0.0;
 	this.rollAxis = new THREE.Vector3();
 	this.drift = 0.0;
+	// HexRush drift tuning. The boost is a small reward for holding a clean,
+	// steering drift and releasing it before touching a wall.
+	this.driftYawBoost = 0.85;
+	this.driftSlide = 1.15;
+	this.driftSideVelocity = 1.9;
+	this.driftDrag = 0.45;
+	this.driftChargeRate = 0.02;
+	this.driftMinCharge = 0.18;
+	this.driftBoostRatio = 0.42;
+	this.driftCharge = 0.0;
+	this._wasDrifting = false;
+	this.visualYaw = 0.0;
+	this.driftAxis = new THREE.Vector3(0,1,0);
 	this.speed = 0.0;
 	this.speedRatio = 0.0;
 	this.boost = 0.0;
 	this.shield = 1.0;
 	this.angular = 0.0;
 	this.externalInput = null;
-	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0 };
+	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0, driftBoosts: 0 };
 	this._collisionActive = false;
 	this._inBoostPad = false;
 
@@ -317,6 +330,9 @@ bkcore.hexgl.ShipControls.prototype.reset = function(position, rotation)
 	this.rotation.copy(rotation);
 	this.roll = 0.0;
 	this.drift = 0.0;
+	this.driftCharge = 0.0;
+	this._wasDrifting = false;
+	this.visualYaw = 0.0;
 	this.speed = 0.0;
 	this.speedRatio = 0.0;
 	this.boost = 0.0;
@@ -324,7 +340,7 @@ bkcore.hexgl.ShipControls.prototype.reset = function(position, rotation)
 	this.destroyed = false;
 	this.falling = false;
 	this.angular = 0.0;
-	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0 };
+	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0, driftBoosts: 0 };
 	this._collisionActive = false;
 	this._inBoostPad = false;
 
@@ -393,6 +409,7 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 	var rollAmount = 0.0;
 	var angularAmount = 0.0;
 	var yawLeap = 0.0;
+	var driftingThisFrame = false;
 
 	if(this.leapBridge != null && this.leapBridge.hasHands)
 	{
@@ -412,6 +429,7 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 			var throttle = Math.max(0, Math.min(1, Number(input.throttle) || 0));
 			var brake = Math.max(0, Math.min(1, Number(input.brake) || 0));
 			var airbrake = Math.max(-1, Math.min(1, Number(input.airbrake) || 0));
+			var drift = Math.max(0, Math.min(1, Number(input.drift) || 0));
 
 			angularAmount -= steer * this.angularSpeed * dt;
 			rollAmount += steer * this.rollAngle;
@@ -436,6 +454,33 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 				else if(this.drift < 0.0)
 					this.movement.z += this.speed * this.drift * dt * airAmount;
 				rollAmount += airbrake * this.rollAngle * 0.7;
+			}
+
+			// HexRush drift: hold drift + steer. The nose rotates faster while the
+			// tail steps outward, trading a little speed for a tighter line. A clean
+			// drift builds charge; letting go fires a short mini-boost.
+			if(drift > 0.05 && this.speed > 0.8 && !this._collisionActive)
+			{
+				var driftSteer = Math.abs(steer) > 0.08 ? steer : (Math.abs(airbrake) > 0.08 ? airbrake : 0);
+				if(driftSteer != 0)
+				{
+					driftingThisFrame = true;
+					angularAmount -= driftSteer * this.angularSpeed * this.driftYawBoost * drift * dt;
+					this.speed -= this.airBrake * this.driftDrag * drift * dt;
+					// Outward slip: steering right rotates the nose right while inertia
+					// carries the tail to the left/outside of the corner. This balances
+					// the extra yaw and keeps a held drift controllable on narrow bridges.
+					var driftTarget = (driftSteer > 0 ? 1 : -1) * this.airDrift * this.driftSlide;
+					this.drift += (driftTarget - this.drift) * this.driftLerp;
+					this.movement.x += this.speed * this.drift * dt * this.driftSideVelocity;
+					if(this.drift < 0)
+						this.movement.z += this.speed * this.drift * dt * 0.55;
+					else if(this.drift > 0)
+						this.movement.z -= this.speed * this.drift * dt * 0.55;
+					rollAmount += driftSteer * this.rollAngle * 0.32;
+					this.driftCharge = Math.min(1, this.driftCharge + this.driftChargeRate * drift * dt * (0.35 + 0.65 * Math.abs(driftSteer)));
+					this._wasDrifting = true;
+				}
 			}
 		}
 		else if(this.touchController != null)
@@ -502,6 +547,19 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 				this.movement.z += this.speed * this.drift * dt;
 			rollAmount += this.rollAngle * 0.7;
 		}
+	}
+
+	// Release reward / cancellation is evaluated once per physics frame.
+	if(this._wasDrifting && !driftingThisFrame)
+	{
+		if(this.active && this.driftCharge >= this.driftMinCharge && !this._collisionActive)
+		{
+			this.boost = Math.max(this.boost, this.boosterSpeed * this.driftBoostRatio * this.driftCharge);
+			this.stats.driftBoosts = (this.stats.driftBoosts || 0) + 1;
+			if(typeof bkcore.Audio !== 'undefined' && bkcore.Audio) bkcore.Audio.play('boost');
+		}
+		this.driftCharge = 0.0;
+		this._wasDrifting = false;
 	}
 
 	this.angular += (angularAmount - this.angular) * this.angularLerp;
@@ -584,6 +642,13 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 			this.rollAxis.copy(this.rollDirection);
 			this.mesh.matrix.rotateByAxis(this.rollAxis, this.roll);
 		}
+
+		// Cosmetic slip angle only: the collision body keeps following the true
+		// velocity, while the visible nose points further into the corner.
+		var visualYawTarget = this._wasDrifting ? -this.drift * 1.15 : 0.0;
+		this.visualYaw += (visualYawTarget - this.visualYaw) * this.driftLerp;
+		if(Math.abs(this.visualYaw) > this.epsilon)
+			this.mesh.matrix.rotateByAxis(this.driftAxis, this.visualYaw);
 
 		this.mesh.applyMatrix(this.dummy.matrix);
 		this.mesh.updateMatrixWorld(true);
@@ -741,6 +806,8 @@ bkcore.hexgl.ShipControls.prototype.collisionCheck = function(dt)
 		this.speed *= this.collisionSpeedDecrease;
 		this.speed *= (1-this.collisionSpeedDecreaseCoef*(1-collision.r/255));
 		this.boost = 0;
+		this.driftCharge = 0.0;
+		this._wasDrifting = false;
 
 		if(!this._collisionActive)
 		{
@@ -842,6 +909,16 @@ bkcore.hexgl.ShipControls.prototype.getSpeedRatio = function()
 bkcore.hexgl.ShipControls.prototype.getBoostRatio = function()
 {
 	return this.boost / this.boosterSpeed;
+};
+
+bkcore.hexgl.ShipControls.prototype.isDrifting = function()
+{
+	return !!this._wasDrifting;
+};
+
+bkcore.hexgl.ShipControls.prototype.getDriftChargeRatio = function()
+{
+	return this._wasDrifting ? this.driftCharge : 0.0;
 };
 
 bkcore.hexgl.ShipControls.prototype.getShieldRatio = function()

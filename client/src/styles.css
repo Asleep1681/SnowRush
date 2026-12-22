@@ -275,6 +275,22 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outl
 .hud-pause-btn:hover { background: rgba(21, 47, 77, .88); border-color: rgba(92, 230, 255, .58); }
 .hud-help { position: absolute; left: 24px; top: 96px; margin: 0; color: rgba(211, 234, 250, 0.72); font-size: 11.5px; line-height: 1.8; letter-spacing: .3px; text-shadow: 0 1px 4px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.6); }
 .hud-help b { color: rgba(222, 246, 255, 0.82); font-weight: 500; }
+.hud-drift {
+  position: absolute; right: 24px; top: 118px; width: 190px; padding: 10px 12px 9px;
+  border: 1px solid rgba(142, 225, 255, .24); border-radius: 12px;
+  background: linear-gradient(150deg, rgba(6, 19, 37, .78), rgba(9, 11, 33, .56));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .28); backdrop-filter: blur(6px);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.hud-drift-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.hud-drift-head span { color: #8bcdf1; font-family: var(--font-mono); font-size: 9px; letter-spacing: 1.6px; }
+.hud-drift-head b { color: #d8efff; font-size: 10.5px; font-weight: 600; letter-spacing: .4px; white-space: nowrap; }
+.hud-drift-track { height: 7px; overflow: hidden; border-radius: 999px; background: rgba(132, 183, 222, .16); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .4); }
+.hud-drift-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #4897ff, #42f2e0 52%, #ffe26d); box-shadow: 0 0 13px rgba(78, 237, 255, .75); transition: width .09s linear; }
+.hud-drift small { display: block; margin-top: 7px; color: rgba(166, 199, 225, .62); font-size: 9.5px; letter-spacing: .25px; }
+.hud-drift.is-active { border-color: rgba(94, 240, 255, .72); box-shadow: 0 0 0 1px rgba(94, 240, 255, .16), 0 0 28px rgba(46, 203, 255, .22), 0 8px 28px rgba(0, 0, 0, .28); transform: translateY(-1px); }
+.hud-drift.is-ready { border-color: rgba(255, 216, 109, .9); box-shadow: 0 0 0 1px rgba(255, 216, 109, .18), 0 0 34px rgba(255, 178, 77, .3); }
+.hud-drift.is-ready .hud-drift-head b { color: #ffe69a; }
 .hud-corner { position: absolute; width: 22px; height: 22px; border-color: rgba(119, 225, 255, 0.5); border-style: solid; pointer-events: none; }
 .hud-corner.tl { top: 10px; left: 10px; border-width: 1px 0 0 1px; }
 .hud-corner.tr { top: 10px; right: 10px; border-width: 1px 1px 0 0; }

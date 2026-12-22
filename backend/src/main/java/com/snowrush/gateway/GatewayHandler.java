@@ -32,6 +32,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
     private static final Logger log = LoggerFactory.getLogger(GatewayHandler.class);
     private static final AttributeKey<String> ROLE = AttributeKey.valueOf("snowrush.role");
     private static final Set<String> CONTROLLER_EVENTS = Set.of("restart", "toggle-pause", "pause");
+    private static final Set<String> RACE_PHASES = Set.of("countdown", "racing", "paused", "finished");
 
     private final ObjectMapper json;
     private final PairService pairService;
@@ -151,7 +152,8 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
                     case "ping" -> sendText(ch, toJson(
                             Map.of("type", "pong", "t", node.path("t").asLong())));
                     case "score" -> handleScore(ch, node);
-                    default -> sendError(ch, "玩家仅可发送 ping/score");
+                    case "race_state" -> forwardRaceState(ch, node);
+                    default -> sendError(ch, "玩家仅可发送 ping/score/race_state");
                 }
             } else {
                 sendError(ch, "未识别的连接角色");
@@ -163,7 +165,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
     }
 
     /**
-     * 竞速输入白名单转发：只允许 steer / throttle / brake / airbrake，数值钳制到协议范围，
+     * 竞速输入白名单转发：只允许 steer / throttle / brake / airbrake / drift，数值钳制到协议范围，
      * 丢弃客户端夹带的其他字段。旧滑雪协议的 tuck/jump 不再被转发。
      * 30Hz 量级，按通道反向索引 O(1) 直查。
      */
@@ -185,7 +187,38 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         out.put("throttle", round4(clamp(num(node, "throttle", 0.0), 0.0, 1.0)));
         out.put("brake", round4(clamp(num(node, "brake", 0.0), 0.0, 1.0)));
         out.put("airbrake", round4(clamp(num(node, "airbrake", 0.0), -1.0, 1.0)));
+        out.put("drift", round4(clamp(num(node, "drift", 0.0), 0.0, 1.0)));
         player.sendText(toJson(out));
+    }
+
+    /**
+     * 玩家 → 手柄的受限遥测下行。手机只用它刷新竞速读数与触发撞击振动；
+     * 只转发白名单字段，所有数字钳制，避免把任意玩家负载反射到手柄端。
+     */
+    private void forwardRaceState(Channel ch, JsonNode node) {
+        PairService.PairState state = pairService.lookupByChannel(new ChannelImpl(ch));
+        if (state == null) {
+            sendError(ch, "未配对");
+            return;
+        }
+        PairService.Channel controller = state.controller();
+        if (controller == null) return; // 手柄暂时离线：静默丢弃，不打断 PC 驾驶
+
+        String phase = node.path("phase").asText("racing");
+        if (!RACE_PHASES.contains(phase)) phase = "racing";
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("type", "race_state");
+        out.put("phase", phase);
+        out.put("lap", clampInt(node.path("lap").asInt(0), 0, 20));
+        out.put("maxLaps", clampInt(node.path("maxLaps").asInt(3), 1, 20));
+        out.put("speed", (int) Math.round(clamp(num(node, "speed", 0.0), 0.0, 2000.0)));
+        out.put("shield", (int) Math.round(clamp(num(node, "shield", 100.0), 0.0, 100.0)));
+        out.put("driftActive", node.path("driftActive").asBoolean(false));
+        out.put("driftCharge", round4(clamp(num(node, "driftCharge", 0.0), 0.0, 1.0)));
+        out.put("impact", node.path("impact").asBoolean(false));
+        out.put("impactId", clampInt(node.path("impactId").asInt(0), 0, 1_000_000));
+        out.put("intensity", round4(clamp(num(node, "intensity", 0.0), 0.0, 1.0)));
+        controller.sendText(toJson(out));
     }
 
     private void forwardEvent(Channel ch, JsonNode node) {
@@ -291,6 +324,10 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
 
     private static double round4(double value) {
         return Math.round(value * 10_000.0) / 10_000.0;
+    }
+
+    private static int clampInt(int value, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, value));
     }
 
     private static Map<String, String> flatten(Map<String, java.util.List<String>> params) {

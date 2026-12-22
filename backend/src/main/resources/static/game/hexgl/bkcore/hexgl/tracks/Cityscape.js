@@ -77,8 +77,9 @@ bkcore.hexgl.tracks.Cityscape = {
 					'track.cityscape.bonus.speed'		: "geometries/tracks/cityscape/bonus/speed.js"
 				},
 				analysers: {
-					'track.cityscape.collision'			: "textures/tracks/cityscape/collision.png",
-					'track.cityscape.height'			: "textures/tracks/cityscape/height.png"
+					// v5 widened runway maps, derived offline from untouched originals by tools/build-wide-circuit.py
+					'track.cityscape.collision'			: "textures/tracks/cityscape/collision-wide.png",
+					'track.cityscape.height'			: "textures/tracks/cityscape/height-wide.png"
 				},
 				images: {
 					'hud.bg'							: "textures/hud/hud-bg.png",
@@ -162,8 +163,9 @@ bkcore.hexgl.tracks.Cityscape = {
 					'track.cityscape.bonus.speed'		: "geometries/tracks/cityscape/bonus/speed.js"
 				},
 				analysers: {
-					'track.cityscape.collision'			: "textures.full/tracks/cityscape/collision.png",
-					'track.cityscape.height'			: "textures.full/tracks/cityscape/height.png"
+					// v5 widened runway maps, derived offline from untouched originals by tools/build-wide-circuit.py
+					'track.cityscape.collision'			: "textures.full/tracks/cityscape/collision-wide.png",
+					'track.cityscape.height'			: "textures.full/tracks/cityscape/height-wide.png"
 				},
 				images: {
 					'hud.bg'							: "textures.full/hud/hud-bg.png",

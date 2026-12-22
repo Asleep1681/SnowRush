@@ -17,12 +17,16 @@ bkcore.hexgl.HUD = function(opts)
 
 	this.width = opts.width;
 	this.height = opts.height;
+	// v5 clarity: supersample the 2D speed/shield/message canvas just like the
+	// WebGL buffer. Logical drawing coordinates stay unchanged.
+	this.pixelRatio = opts.pixelRatio || 1;
 
 	this.canvas = document.createElement('canvas');
-	this.canvas.width = this.width;
-	this.canvas.height = this.height;
+	this.canvas.width = Math.round(this.width * this.pixelRatio);
+	this.canvas.height = Math.round(this.height * this.pixelRatio);
 
 	this.ctx = this.canvas.getContext('2d');
+	if(this.pixelRatio !== 1) this.ctx.scale(this.pixelRatio, this.pixelRatio);
 	this.ctx.textAlign = "center";
 
 	this.bg = opts.bg;//"textures/hud/hud-bg.png";
@@ -77,8 +81,10 @@ bkcore.hexgl.HUD.prototype.resize = function(w, h)
 {
 	this.width = w;
 	this.height = h;
-	this.canvas.width = w;
-	this.canvas.height = h;
+	this.canvas.width = Math.round(w * this.pixelRatio);
+	this.canvas.height = Math.round(h * this.pixelRatio);
+	this.ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+	this.ctx.textAlign = "center";
 }
 
 bkcore.hexgl.HUD.prototype.display = function(msg, duration)

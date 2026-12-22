@@ -43,7 +43,7 @@ export const CONFIG = {
   // 内嵌 HexGL 运行时（由 client/public/hexgl 构建到静态目录）。
   engine: {
     page: './hexgl/race.html',
-    quality: 2, // 0 低 / 1 中 / 2 高（全尺寸纹理，无泛光）/ 3 极高（泛光 + 阴影，旧引擎上较重）
+    quality: 2, // 0 低 / 1 中 / 2 高（v5：1.5–2× 超采样 + MSAA + 各向异性，全尺寸纹理，无泛光）/ 3 极高（2× + 泛光/阴影，旧引擎上较重）
   },
 
   net: {

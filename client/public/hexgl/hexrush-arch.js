@@ -30,7 +30,9 @@
   var SENTINEL_STEP = 8;
   var SENTINEL_START = 13;
   var SENTINEL_SCALE = 0.66;
-  var SENTINEL_OFFSET = 23.5;
+  // v5: the runway grew by 24 world units per side, so the hovering sentinels
+  // move outward by the same amount and keep framing the racing line.
+  var SENTINEL_OFFSET = 23.5 + 24;
   var SENTINEL_ACCENTS = [0x4cecff, 0xffb35c, 0x62e6ff];
 
   function angularDistance(a, b) {
@@ -42,14 +44,14 @@
   arch.sentinelConfig = { step: SENTINEL_STEP, start: SENTINEL_START, scale: SENTINEL_SCALE, offset: SENTINEL_OFFSET };
 
   /**
-   * env: { scene, ctx, refs, DATA, shortcuts, routeAt, meshHeightAt, heightData, maps, quality }
+   * env: { scene, ctx, refs, DATA, jumps, routeAt, meshHeightAt, heightData, maps, quality }
    */
   arch.build = function (env) {
     var sculpt = hexgl.hexrushSculpt;
     if (!sculpt || !sculpt.available()) return null;
-    var scene = env.scene, refs = env.refs, DATA = env.DATA, shortcuts = env.shortcuts;
+    var scene = env.scene, refs = env.refs, DATA = env.DATA, jumpWorld = env.jumps;
     var routeAt = env.routeAt, heightAt = env.meshHeightAt, heightData = env.heightData, maps = env.maps;
-    var out = { gates: [], sentinels: [], citadels: [], crown: null, shortcutOrnaments: [], stats: {} };
+    var out = { gates: [], sentinels: [], citadels: [], crown: null, stats: {} };
     var i, side;
 
     // The 2000s Cityscape blocks and START billboard are retired only when the
@@ -89,28 +91,8 @@
       }
     }
 
-    // ── four short-cut mouths get a scaled-down Aegis needle crown ──────────
-    for (i = 0; i < shortcuts.length; i++) {
-      var s = shortcuts[i], def = s.def, entry = s.world[0];
-      var ornScale = 0.168;
-      var ornament = sculpt.build('aegis_gate', { accent: def.color, scale: ornScale });
-      ornament.name = 'sculta:needle-' + def.id;
-      // bezierTangent points into the bridge; the detail side looks back out
-      // toward the main-line pilot approaching the throat.
-      var dt = (function () {
-        var a = 1 - 0.1;
-        var tx = 2 * a * (def.control[0] - def.entry[0]) + 2 * 0.1 * (def.exit[0] - def.control[0]);
-        var tz = 2 * a * (def.control[1] - def.entry[1]) + 2 * 0.1 * (def.exit[1] - def.control[1]);
-        var l = Math.sqrt(tx * tx + tz * tz) || 1;
-        return { x: tx / l, z: tz / l };
-      })();
-      ornament.rotation.y = Math.atan2(-dt.x, -dt.z);
-      ornament.position.set(entry.x, entry.y + 22.5, entry.z);
-      scene.add(ornament);
-      s.needle = ornament;
-      out.shortcutOrnaments.push(ornament);
-      out.gates.push({ ornament: ornament, baseScale: ornScale, baseY: ornament.position.y, phase: i * 1.43, speed: 0.75 + i * 0.09 });
-    }
+    // v5: the four short-cut needle crowns/bridges are retired. MAGLEAP
+    // ramps are built independently by hexrush-jumps.js.
 
     // ── Frost Sentinel pairs along the main guideway ─────────────────────────
     var route = DATA.route, routeN = route.length - 1;
@@ -123,12 +105,13 @@
       }
       return false;
     }
-    function crowdsShortcut(x, z) {
-      for (var k = 0; k < shortcuts.length; k++) {
-        var d = shortcuts[k].def;
-        var checks = [d.entry, d.control, d.exit];
-        for (var c = 0; c < checks.length; c++) {
-          if (Math.hypot(x - checks[c][0], z - checks[c][1]) < 95) return true;
+    function crowdsJump(x, z) {
+      if (!jumpWorld || !jumpWorld.ramps) return false;
+      for (var k = 0; k < jumpWorld.ramps.length; k++) {
+        var r = jumpWorld.ramps[k];
+        var pts = [r.foot, r.lip, r.target];
+        for (var c = 0; c < pts.length; c++) {
+          if (Math.hypot(x - pts[c].x, z - pts[c].z) < 118) return true;
         }
       }
       return false;
@@ -142,10 +125,10 @@
       var rl = Math.sqrt(rtx * rtx + rtz * rtz) || 1;
       rtx /= rl; rtz /= rl;
       var ry = heightAt(heightData, maps, rp.x, rp.z);
-      // Skip a sample if either side is too close to a shortcut mouth.
+      // Skip a sample if either side is too close to a jump ramp / landing pad.
       var pL = { x: rp.x - rtz * (rp.w * 0.5 + SENTINEL_OFFSET), z: rp.z + rtx * (rp.w * 0.5 + SENTINEL_OFFSET) };
       var pR = { x: rp.x + rtz * (rp.w * 0.5 + SENTINEL_OFFSET), z: rp.z - rtx * (rp.w * 0.5 + SENTINEL_OFFSET) };
-      if (crowdsShortcut(pL.x, pL.z) || crowdsShortcut(pR.x, pR.z)) continue;
+      if (crowdsJump(pL.x, pL.z) || crowdsJump(pR.x, pR.z)) continue;
       var accent = SENTINEL_ACCENTS[pair % SENTINEL_ACCENTS.length];
       for (side = -1; side <= 1; side += 2) {
         var px = side < 0 ? pL.x : pR.x, pz = side < 0 ? pL.z : pR.z;

@@ -1,0 +1,36 @@
+{
+  "version": 5,
+  "generator": "tools/build-wide-circuit.py",
+  "source": [
+    "textures.full/tracks/cityscape/{collision,height}.png",
+    "textures/tracks/cityscape/{collision,height}.png"
+  ],
+  "mapSize": 2048,
+  "worldSize": 6000.0,
+  "widenRadiusWorld": 24.0,
+  "widenRadiusPx": 8.192,
+  "nominalWidthWorld": 128.0,
+  "note": "Offline-derived maps; originals untouched. New pixels: collision RGB(255,255,255); height copied from nearest original drivable pixel.",
+  "outputs": {
+    "textures.full": {
+      "collision": "client/public/hexgl/textures.full/tracks/cityscape/collision-wide.png",
+      "collisionSha256": "d558824ac07152b3add6c15eab2717dee9e77a8dfdf8140744d63d4bd0f0cf6e",
+      "collisionBytes": 34687,
+      "height": "client/public/hexgl/textures.full/tracks/cityscape/height-wide.png",
+      "heightSha256": "85a8f6b0e1f289926ad3b4ab1d6ad83e441d0d19298b3ed54b4ff9cbd6d4ccee",
+      "heightBytes": 156142,
+      "addedPixels": 176321,
+      "totalDrivablePixels": 477526
+    },
+    "textures": {
+      "collision": "client/public/hexgl/textures/tracks/cityscape/collision-wide.png",
+      "collisionSha256": "d558824ac07152b3add6c15eab2717dee9e77a8dfdf8140744d63d4bd0f0cf6e",
+      "collisionBytes": 34687,
+      "height": "client/public/hexgl/textures/tracks/cityscape/height-wide.png",
+      "heightSha256": "85a8f6b0e1f289926ad3b4ab1d6ad83e441d0d19298b3ed54b4ff9cbd6d4ccee",
+      "heightBytes": 156142,
+      "addedPixels": 176321,
+      "totalDrivablePixels": 477526
+    }
+  }
+}

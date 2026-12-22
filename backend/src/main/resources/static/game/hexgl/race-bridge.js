@@ -261,9 +261,10 @@
         lapTimesMs: g ? g.lapTimes.slice() : [],
         speed: ship ? ship.getRealSpeed(100) : 0,
         shield: ship ? ship.getShield(100) : 100,
-        stats: ship && ship.stats ? { topSpeed: ship.stats.topSpeed, boostCount: ship.stats.boostCount, collisions: ship.stats.collisions, driftBoosts: ship.stats.driftBoosts || 0 } : null,
+        stats: ship && ship.stats ? { topSpeed: ship.stats.topSpeed, boostCount: ship.stats.boostCount, collisions: ship.stats.collisions, driftBoosts: ship.stats.driftBoosts || 0, jumps: ship.stats.jumps || 0 } : null,
         drifting: ship && typeof ship.isDrifting === 'function' ? ship.isDrifting() : false,
         driftCharge: ship && typeof ship.getDriftChargeRatio === 'function' ? ship.getDriftChargeRatio() : 0,
+        jumping: !!(ship && ship.jumpSystem && ship.jumpSystem.active),
         ship: ship ? { x: ship.dummy.position.x, y: ship.dummy.position.y, z: ship.dummy.position.z, speed: ship.speed, boost: ship.boost, angular: ship.angular, roll: ship.roll, drift: ship.drift, driftCharge: ship.driftCharge } : null
       };
     }

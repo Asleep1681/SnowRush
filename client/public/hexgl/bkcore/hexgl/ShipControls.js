@@ -33,6 +33,10 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.thrust = 0.02;
 	this.airBrake = 0.02;
 	this.maxSpeed = 7.0;
+	// v5 HexRush: absolute live-speed ceiling in internal units (×100 = HUD km/h).
+	// Thrust is capped at maxSpeed (below 6); any boost/maglev surplus is clipped
+	// here so speed + boost can never exceed 600 on the speedometer.
+	this.hardSpeedCap = 6.0;
 	this.boosterSpeed = this.maxSpeed * 0.2;
 	this.boosterDecay = 0.01;
 	this.angularSpeed = 0.005;
@@ -73,9 +77,10 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.shield = 1.0;
 	this.angular = 0.0;
 	this.externalInput = null;
-	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0, driftBoosts: 0 };
+	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0, driftBoosts: 0, jumps: 0 };
 	this._collisionActive = false;
 	this._inBoostPad = false;
+	this.jumpSystem = null; // installed by hexrush-jumps.prepare() on the v5 circuit
 
 	this.currentVelocity = new THREE.Vector3();
 
@@ -340,9 +345,29 @@ bkcore.hexgl.ShipControls.prototype.reset = function(position, rotation)
 	this.destroyed = false;
 	this.falling = false;
 	this.angular = 0.0;
-	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0, driftBoosts: 0 };
+	this.stats = { topSpeed: 0.0, boostCount: 0, collisions: 0, driftBoosts: 0, jumps: 0 };
 	this._collisionActive = false;
 	this._inBoostPad = false;
+	this.gradient = 0.0;
+	this.gradientTarget = 0.0;
+	// A restart must be a clean slate: leftover wall repulsion / yaw from the
+	// previous crashed or boosted run would otherwise deflect the respawn.
+	this.repulsionForce.set(0, 0, 0);
+	this.repulsionAmount = 0.0;
+	this.collision.front = false;
+	this.collision.left = false;
+	this.collision.right = false;
+	this.currentVelocity.set(0, 0, 0);
+	this.angular = 0.0;
+	this.drift = 0.0;
+	this._wasDrifting = false;
+	if(this.jumpSystem)
+	{
+		this.jumpSystem.active = null;
+		this.jumpSystem.cooldown = 0;
+		this.jumpSystem.previous.x = position.x;
+		this.jumpSystem.previous.z = position.z;
+	}
 
 	this.dummy.position.copy(position);
 	this.quaternion.set(rotation.x, rotation.y, rotation.z, 1).normalize();
@@ -400,6 +425,13 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 		this.mesh.position.addSelf(this.fallVector);
 		return;
 	}
+
+	// v5 MAGLEAP airborne state machine. While a kicker flight is active the
+	// regular ground physics / wall collision / height snap are bypassed and
+	// the ship follows the prepared ballistic arc until it settles on the
+	// opposite bank. Ground handling below remains the untouched v3/v4 path.
+	if(this.jumpSystem && this.updateJumpSystem(dt))
+		return;
 
 	this.rotation.y = 0;
 	this.movement.set(0,0,0);
@@ -565,7 +597,7 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 	this.angular += (angularAmount - this.angular) * this.angularLerp;
 	this.rotation.y = this.angular;
 
-	this.speed = Math.max(0.0, Math.min(this.speed, this.maxSpeed));
+	this.speed = Math.max(0.0, Math.min(this.speed, this.maxSpeed, this.hardSpeedCap));
 	this.speedRatio = this.speed / this.maxSpeed;
 	this.movement.z += this.speed * dt;
 
@@ -657,6 +689,171 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 	//Update listener position
 	bkcore.Audio.setListenerPos(this.movement);
 	bkcore.Audio.setListenerVelocity(this.currentVelocity);
+
+	if(this.jumpSystem)
+	{
+		this.jumpSystem.previous.x = this.dummy.position.x;
+		this.jumpSystem.previous.z = this.dummy.position.z;
+	}
+};
+
+/**
+ * v5 HexRush MAGLEAP ground trigger + flight integrator.
+ * Returns true when the caller must skip the regular ground update this frame.
+ */
+bkcore.hexgl.ShipControls.prototype.updateJumpSystem = function(dt)
+{
+	var js = this.jumpSystem;
+	if(!js) return false;
+	if(js.cooldown > 0) js.cooldown = Math.max(0, js.cooldown - dt);
+	if(js.active)
+	{
+		this.flyJumpFrame(dt);
+		return true;
+	}
+	if(!this.active || this.falling || js.cooldown > 0) return false;
+
+	var cfg = js.config;
+	var liveSpeed = this.speed + this.boost;
+	if(liveSpeed < cfg.minLaunchSpeed) return false;
+	var pos = this.dummy.position;
+	for(var i = 0; i < js.ramps.length; i++)
+	{
+		var r = js.ramps[i];
+		var dx = pos.x - r.lip.x, dz = pos.z - r.lip.z;
+		var along = dx * r.dir.x + dz * r.dir.z;
+		var lateral = dx * r.right.x + dz * r.right.z;
+		if(Math.abs(lateral) > r.halfWidth + 1.25) continue;
+		var pdx = js.previous.x - r.lip.x, pdz = js.previous.z - r.lip.z;
+		var prevAlong = pdx * r.dir.x + pdz * r.dir.z;
+		// Capture window extends 12.5 units behind the lip: ShipControls runs
+		// one frame ahead of collision sampling, so this hands off cleanly at
+		// every frame rate and never lets the rounded map edge clip the ship.
+		var nearLip = along >= -12.5 && along <= 7.0;
+		var crossedLip = prevAlong < -12.5 && along > -12.5 && along <= 24.0;
+		if(nearLip || crossedLip)
+		{
+			this.launchJump(r, liveSpeed);
+			this.flyJumpFrame(0);
+			return true;
+		}
+	}
+	return false;
+}
+
+bkcore.hexgl.ShipControls.prototype.launchJump = function(r, liveSpeed)
+{
+	var js = this.jumpSystem, cfg = js.config;
+	var dx = r.target.x - r.lip.x, dz = r.target.z - r.lip.z;
+	var distance = Math.sqrt(dx * dx + dz * dz);
+	var duration = Math.max(cfg.minFlightFrames, Math.min(cfg.maxFlightFrames, Math.round(distance / cfg.cruiseSpeed)));
+	var horizontalSpeed = distance / duration;
+	var startY = r.launchDeckY + 5.0; // meshHeightAt + ShipControls hover bias (4 + 1)
+	var endY = r.targetDeck + 5.0;
+	js.active = {
+		ramp: r, elapsed: 0, duration: duration, distance: distance,
+		horizontalSpeed: horizontalSpeed, launchSpeed: liveSpeed,
+		start: { x: r.lip.x, y: startY, z: r.lip.z },
+		end: { x: r.target.x, y: endY, z: r.target.z },
+		arc: r.arc
+	};
+	// Clear ground-only motion and any stored boost/drift reward before takeoff.
+	this.speed = horizontalSpeed;
+	this.boost = 0.0;
+	this.speedRatio = Math.min(1.0, this.speed / this.maxSpeed);
+	this.angular = 0.0;
+	this.rotation.y = 0.0;
+	this.drift = 0.0;
+	this._wasDrifting = false;
+	this.driftCharge = 0.0;
+	this.visualYaw = 0.0;
+	this._collisionActive = false;
+	this.collision.front = this.collision.left = this.collision.right = false;
+	this.dummy.position.set(r.lip.x, startY, r.lip.z);
+	this.collisionPreviousPosition.copy(this.dummy.position);
+	this.currentVelocity.set(0,0,0);
+	this.movement.set(0,0,0);
+	this.stats.jumps = (this.stats.jumps || 0) + 1;
+	if(typeof bkcore.Audio !== 'undefined' && bkcore.Audio) bkcore.Audio.play('boost');
+};
+
+bkcore.hexgl.ShipControls.prototype.flyJumpFrame = function(dt)
+{
+	var js = this.jumpSystem;
+	var j = js.active;
+	if(!j) return;
+	j.elapsed += dt;
+	var u = Math.max(0, Math.min(1, j.elapsed / j.duration));
+	var px = this.dummy.position.x, py = this.dummy.position.y, pz = this.dummy.position.z;
+	var x = j.start.x + (j.end.x - j.start.x) * u;
+	var z = j.start.z + (j.end.z - j.start.z) * u;
+	var y = j.start.y + (j.end.y - j.start.y) * u + 4.0 * j.arc * u * (1.0 - u);
+	this.dummy.position.set(x, y, z);
+	this.movement.set(x - px, y - py, z - pz);
+	this.currentVelocity.copy(this.movement);
+	this.speed = j.horizontalSpeed;
+	this.boost = 0.0;
+	this.speedRatio = Math.min(1.0, this.speed / this.maxSpeed);
+	if(this.speed > this.stats.topSpeed) this.stats.topSpeed = this.speed;
+
+	// Cosmetic-only airframe attitude: bank with optional steering input and
+	// pitch along the derivative of the altitude arc.
+	var steer = 0.0;
+	if(this.externalInput) steer = Math.max(-1, Math.min(1, Number(this.externalInput.steer) || 0));
+	else if(this.key && this.key.left) steer = -1.0;
+	else if(this.key && this.key.right) steer = 1.0;
+	var rollAmount = steer * this.rollAngle * 0.46;
+	this.roll += (rollAmount - this.roll) * this.rollLerp;
+	var dydu = (j.end.y - j.start.y) + 4.0 * j.arc * (1.0 - 2.0 * u);
+	this.gradientTarget = -Math.atan2(dydu, j.distance) * 2.1;
+	this.gradient += (this.gradientTarget - this.gradient) * Math.min(1.0, this.gradientLerp * 1.45 * Math.max(0.25, dt));
+	this.visualYaw += (0.0 - this.visualYaw) * this.driftLerp;
+	this.angular = 0.0;
+	this.rotation.y = 0.0;
+
+	this.quaternion.set(this.rotation.x, this.rotation.y, this.rotation.z, 1).normalize();
+	this.dummy.matrix.setPosition(this.dummy.position);
+	this.dummy.matrix.setRotationFromQuaternion(this.dummy.quaternion);
+	if(this.mesh != null)
+	{
+		this.mesh.matrix.identity();
+		if(Math.abs(this.gradient) > this.epsilon)
+		{
+			this.gradientAxis.set(1,0,0);
+			this.mesh.matrix.rotateByAxis(this.gradientAxis, this.gradient);
+		}
+		if(Math.abs(this.roll) > this.epsilon)
+		{
+			this.rollAxis.copy(this.rollDirection);
+			this.mesh.matrix.rotateByAxis(this.rollAxis, this.roll);
+		}
+		if(Math.abs(this.visualYaw) > this.epsilon)
+			this.mesh.matrix.rotateByAxis(this.driftAxis, this.visualYaw);
+		this.mesh.applyMatrix(this.dummy.matrix);
+		this.mesh.updateMatrixWorld(true);
+	}
+	if(typeof bkcore.Audio !== 'undefined' && bkcore.Audio)
+	{
+		bkcore.Audio.setListenerPos(this.movement);
+		bkcore.Audio.setListenerVelocity(this.currentVelocity);
+	}
+	if(u >= 1.0)
+	{
+		// Touchdown: weld to the landing deck and hand control back to normal
+		// ground physics on the next frame. No wall check is skipped on landing
+		// because the target is ordinary widened roadway and cooldown is active.
+		this.speed = Math.min(this.maxSpeed, j.horizontalSpeed);
+		this.boost = 0.0;
+		this.drift = 0.0;
+		this._wasDrifting = false;
+		this.driftCharge = 0.0;
+		this._collisionActive = false;
+		this.collisionPreviousPosition.copy(this.dummy.position);
+		js.active = null;
+		js.cooldown = 26;
+		js.previous.x = this.dummy.position.x;
+		js.previous.z = this.dummy.position.z;
+	}
 };
 
 bkcore.hexgl.ShipControls.prototype.teleport = function(pos, quat)
@@ -723,6 +920,12 @@ bkcore.hexgl.ShipControls.prototype.boosterCheck = function(dt)
 	} else {
 		this._inBoostPad = false;
 	}
+
+	// v5: 600 km/h hard ceiling (6.0 internal speed units). Booster / drift
+	// reward decays normally, but its surplus above the ceiling is clipped so
+	// speed + boost can never show or move faster than 600.
+	var boostHeadroom = Math.max(0.0, this.hardSpeedCap - this.speed);
+	if(this.boost > boostHeadroom) this.boost = boostHeadroom;
 
 	this.movement.z += this.boost * dt;
 }

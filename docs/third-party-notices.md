@@ -32,6 +32,7 @@ HexRush 的登录/大厅/配对 UI、`src/race.js`、网关和 Spring Boot 后�
 
 - **v4 原创美术**：`design/sculta/` 四套参数化模型及其 GLB 几何、`client/public/hexgl/hexrush-sculpt.js`、`hexrush-arch.js`、`sculta/hexrush-models.js`、`tools/build-sculpt-kit.mjs` 与本文档中的新截图均为本项目原创。
 - **派生贴图**：`client/public/hexgl/textures.full/tracks/cityscape/aurora-diffuse.png` 与 `client/public/hexgl/textures/tracks/cityscape/aurora-diffuse.png` 由 `tools/build-aurora-texture.py` 从上游 HexGL 的 `diffuse.jpg` 调色派生，原文件仍在仓库；派生图沿用上游轨道素材的非商业使用边界，不改变其原始许可。
+- **v5 派生宽地图**：`tools/build-wide-circuit.py` 从上游 `collision.png` / `height.png` 计算新的 `collision-wide.png` / `height-wide.png`；脚本只作为离线构建工具使用 SciPy（BSD-3-Clause，不随项目分发），浏览器端只加载派生的 PNG。`tools/build-wide-circuit.py`、`hexrush-jumps.js`、`hexrush-runway.js`、程序生成的踢台/全息/落点纹理与 v5 截图为本项目原创；原地图文件未修改，派生地图沿用上游 HexGL 资源的非商业使用边界。
 
 ## 使用限制
 

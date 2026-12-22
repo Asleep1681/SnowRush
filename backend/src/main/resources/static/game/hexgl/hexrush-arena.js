@@ -4,8 +4,10 @@
  * Wraps the vendored HexGL Cityscape without rewriting its renderer:
  *   1. reshapes the height map + Cityscape mesh into larger ridges, a trough and
  *      banked elevation changes;
- *   2. paves four narrow, high-difficulty drift shortcuts into the collision map
- *      and adds matching procedural ribbon meshes;
+ *   2. v5: narrow-bridge shortcut paving/meshes are retired. The legacy
+ *      prepareShortcuts/deck helpers below are kept only as v3 reference and
+ *      are never invoked; optional MAGLEAP ramps live in hexrush-jumps.js and
+ *      visible wide shoulders in hexrush-runway.js;
  *   3. adds an original Feisar Aero Kit, energy gates, aurora curtains, a ringed
  *      planet, stars, holo signs and drift trails.
  */
@@ -86,7 +88,7 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Shortcut curves
+ * Legacy v3 shortcut helpers (reference only — NOT called since v5)
    * ------------------------------------------------------------------ */
 
   function bezier(sc, t) {
@@ -582,12 +584,14 @@
    * Arena visuals
    * ------------------------------------------------------------------ */
 
-  function buildArena(ctx, scene, ship, trackMesh, shortcuts, refs) {
+  function buildArena(ctx, scene, ship, trackMesh, jumps, refs) {
     var glowTex = glowTexture();
     var state = {
       time: 0,
       gates: [],
-      shortcuts: shortcuts,
+      shortcuts: [], // v5: narrow sky-bridges are retired; kept empty for legacy inspectors
+      jumps: jumps,
+      jumpVisuals: null,
       sky: null,
       auroras: [],
       planet: null,
@@ -731,7 +735,7 @@
     var arch = null;
     if (bkcore.hexgl.hexrushArchitecture && bkcore.hexgl.hexrushSculpt && bkcore.hexgl.hexrushSculpt.available()) {
       arch = bkcore.hexgl.hexrushArchitecture.build({
-        scene: scene, ctx: ctx, refs: refs || {}, DATA: DATA, shortcuts: shortcuts,
+        scene: scene, ctx: ctx, refs: refs || {}, DATA: DATA, shortcuts: [], jumps: jumps,
         routeAt: routeAt, meshHeightAt: meshHeightAt, heightData: heightData, maps: maps
       });
       if (arch) state.arch = arch;
@@ -770,82 +774,15 @@
     }
     if (arch) state.gates = arch.gates.slice();
 
-    // ---- Shortcut meshes, entry needles and holo signs.
-    for (var k = 0; k < shortcuts.length; k++) {
-      var s = shortcuts[k];
-      var def = s.def;
-      var accent = new THREE.Color(def.color);
-      var deckMat = new THREE.MeshBasicMaterial({
-        map: deckTexture(hexColor(def.color)), color: 0xffffff,
-        side: THREE.DoubleSide, transparent: true, opacity: 0.98
-      });
-      var deck = new THREE.Mesh(ribbonGeometry(s.world, 0.2, 0, 0.8, 0, 19), deckMat);
-      deck.frustumCulled = false;
-      deck.doubleSided = true;
-      scene.add(deck);
-      var railMat = new THREE.MeshBasicMaterial({ color: def.color, side: THREE.DoubleSide, transparent: true, opacity: 0.94 });
-      var railL = new THREE.Mesh(ribbonGeometry(s.world, -0.28, 0.72, 1.05, -1), railMat);
-      var railR = new THREE.Mesh(ribbonGeometry(s.world, -0.28, 0.72, 1.05, 1), railMat);
-      railL.frustumCulled = railR.frustumCulled = false;
-      railL.doubleSided = railR.doubleSided = true;
-      scene.add(railL); scene.add(railR);
-      var skirtMat = new THREE.MeshBasicMaterial({ color: scaleColor(accent, 0.34), side: THREE.DoubleSide });
-      var skirts = new THREE.Mesh(skirtGeometry(s.world, 0.8, 5.0), skirtMat);
-      skirts.frustumCulled = false;
-      skirts.doubleSided = true;
-      scene.add(skirts);
-
-      // Dashed inlay on the deck makes the racing line readable from the chase camera.
-      var dashMat = new THREE.MeshBasicMaterial({ color: mixColor(accent, new THREE.Color(0xffffff), 0.45), transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
-      for (var d = 0; d < s.world.length - 2; d += 5) {
-        var dashItems = s.world.slice(d, d + 2);
-        if (dashItems.length < 2) continue;
-        var dash = new THREE.Mesh(ribbonGeometry(dashItems, s.world[d].w * 0.5 - 0.72, 0, 1.02, 0), dashMat);
-        dash.frustumCulled = false;
-        dash.doubleSided = true;
-        scene.add(dash);
-      }
-
-      // Entry needle ring at the exact mouth of the shortcut.
-      var entryWorld = s.world[0];
-      var dir = bezierTangent(def, 0.1);
-      var needle = null;
-      if (!arch) {
-        var needleMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-        needle = new THREE.Mesh(new THREE.TorusGeometry(16, 1.35, 6, 28), needleMat);
-        needle.doubleSided = true;
-        needle.position.set(entryWorld.x, entryWorld.y + 17.5, entryWorld.z);
-        needle.rotation.y = Math.atan2(dir.x, dir.z);
-        scene.add(needle);
-        var halo2 = new THREE.Mesh(new THREE.TorusGeometry(23, 0.42, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-        halo2.doubleSided = true;
-        needle.add(halo2);
-        state.gates.push({ needle: needle, baseY: needle.position.y, phase: k * 1.43, speed: 0.75 + k * 0.09 });
-      }
-
-      // Holo sign above the entry, facing the approaching pilot.
-      var tex = holoTexture(def.name, def.nameZh + '  //  ' + def.tip, hexColor(def.color));
-      var signMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, opacity: 0.94, fog: false });
-      // r53 PlaneGeometry lies in XZ (normal +Y), so it needs a +90° X tilt
-      // to become an upright billboard. The previous build left these flat
-      // overhead and double-sided, which read upside-down when passing under.
-      var sign = new THREE.Mesh(new THREE.PlaneGeometry(104, 29.25), signMat);
-      sign.doubleSided = false;
-      var nearest = 0, nearestD = 1e30;
-      for (var ri = 0; ri < DATA.route.length; ri++) {
-        var rdx = DATA.route[ri][0] - def.entry[0], rdz = DATA.route[ri][1] - def.entry[1];
-        var rd = rdx * rdx + rdz * rdz;
-        if (rd < nearestD) { nearestD = rd; nearest = ri; }
-      }
-      var prev = DATA.route[Math.max(0, nearest - 1)], next = DATA.route[(nearest + 1) % DATA.route.length];
-      var inx = next[0] - prev[0], inz = next[1] - prev[1];
-      var il = Math.sqrt(inx * inx + inz * inz) || 1;
-      sign.position.set(def.entry[0] - inx / il * 48, entryWorld.y + 65, def.entry[1] - inz / il * 48);
-      sign.rotation.x = Math.PI / 2;
-      sign.rotation.y = Math.atan2(-inx / il, -inz / il);
-      scene.add(sign);
-      if (!arch) s.needle = needle;
-      s.sign = sign;
+    // ---- v5 MAGLEAP: raised flight ramps, landing pads and holo billboards.
+    // The former v3/v4 narrow bridge decks and needle rings are not built at all.
+    if (jumps && bkcore.hexgl.hexrushJumps) {
+      state.jumpVisuals = bkcore.hexgl.hexrushJumps.build({ scene: scene, ctx: ctx, world: jumps });
+    }
+    // v5 widened runway shoulders: original original frost centre deck stays,
+    // new frost-alloy lanes + guards make the +48 world width visible.
+    if (bkcore.hexgl.hexrushRunway) {
+      state.runway = bkcore.hexgl.hexrushRunway.build({ scene: scene, DATA: DATA, heightData: heightData, maps: maps });
     }
 
     // ---- Original Aero Kit on the Feisar ship.
@@ -939,6 +876,9 @@
     if (state.arch && bkcore.hexgl.hexrushArchitecture) {
       bkcore.hexgl.hexrushArchitecture.update(state.arch, time, dt);
     }
+    if (state.jumpVisuals && bkcore.hexgl.hexrushJumps) {
+      bkcore.hexgl.hexrushJumps.update(state.jumpVisuals, time, dt);
+    }
 
     // Feisar's accent strips breathe with drift charge.
     var charge = shipControls.getDriftChargeRatio ? shipControls.getDriftChargeRatio() : 0;
@@ -1028,9 +968,16 @@
       encodeHeight(heightData, o, val + elevationDelta(wx, wz) * 10);
     }
 
-    // 3. Pave shortcuts into collision + height maps, then build matching meshes.
-    var shortcuts = prepareShortcuts(ctx, maps, heightData);
-    arenaState = buildArena(ctx, refs.scene, ship, trackMesh, shortcuts, refs);
+    // 3. v5: no narrow bridge is painted. Prepare four optional MAGLEAP
+    //    kickers (local ramp footprints + landing targets) on the wide circuit.
+    var jumps = null;
+    if (bkcore.hexgl.hexrushJumps && bkcore.hexgl.hexrushJumps.available()) {
+      jumps = bkcore.hexgl.hexrushJumps.prepare({
+        ctx: ctx, maps: maps, heightData: heightData, DATA: DATA,
+        shipControls: ctx.components.shipControls
+      });
+    }
+    arenaState = buildArena(ctx, refs.scene, ship, trackMesh, jumps, refs);
     arenaState.ctx = ctx;
     ctx.components.arena = arenaState;
 

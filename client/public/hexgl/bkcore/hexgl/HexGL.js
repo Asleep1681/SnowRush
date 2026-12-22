@@ -51,6 +51,18 @@ bkcore.hexgl.HexGL = function(opts)
 		this.height /=2;
 	}
 
+	// v5 clarity: the vendored r53 renderer has no setPixelRatio, so render to
+	// a supersampled backing buffer and let race.html's canvas CSS downscale it.
+	// Only this HexGL runtime is affected; host UI/other scenes stay untouched.
+	this.renderPixelRatio = 1.0;
+	if(this.quality >= 2)
+	{
+		var nativeDpr = window.devicePixelRatio || 1;
+		this.renderPixelRatio = this.quality > 2 ? 2.0 : Math.min(2.0, Math.max(1.5, nativeDpr));
+	}
+	this.renderWidth = Math.round(this.width * this.renderPixelRatio);
+	this.renderHeight = Math.round(this.height * this.renderPixelRatio);
+
 	this.settings = null;
 	this.renderer = null;
 	this.manager = null;
@@ -187,6 +199,24 @@ bkcore.hexgl.HexGL.prototype.update = function()
 
 bkcore.hexgl.HexGL.prototype.init = function()
 {
+	// v5 clarity: anisotropic filtering keeps the frost-forged road plates,
+	// hull decals and HUD ring sharp at grazing chase-camera angles. Applies
+	// only to textures owned by this game's track loader.
+	try
+	{
+		var cap = this.renderer.getMaxAnisotropy ? this.renderer.getMaxAnisotropy() : 1;
+		var aniso = this.quality >= 2 ? Math.min(8, cap) : Math.min(2, cap);
+		var libData = this.track && this.track.lib ? this.track.lib.data : null;
+		if(libData && aniso > 1)
+		{
+			for(var k in libData.textures)
+				if(libData.textures[k] && libData.textures[k].anisotropy !== undefined) libData.textures[k].anisotropy = aniso;
+			for(var c in libData.texturesCube)
+				if(libData.texturesCube[c] && libData.texturesCube[c].anisotropy !== undefined) libData.texturesCube[c].anisotropy = aniso;
+		}
+	}
+	catch(e) { /* anisotropy is a sharpness bonus, never a boot blocker */ }
+
 	this.initHUD();
 	
 	this.track.buildMaterials(this.quality);
@@ -336,7 +366,8 @@ bkcore.hexgl.HexGL.prototype.displayScore = function(f, l)
 bkcore.hexgl.HexGL.prototype.initRenderer = function()
 {
 	var renderer = new THREE.WebGLRenderer({
-		antialias: false,
+		// High quality gets true multisampling in addition to supersampling.
+		antialias: this.quality >= 2,
 		clearColor: 0x000000
 	});
 
@@ -352,7 +383,7 @@ bkcore.hexgl.HexGL.prototype.initRenderer = function()
 
 	renderer.autoClear = false;
 	renderer.sortObjects = false;
-	renderer.setSize( this.width, this.height );
+	renderer.setSize( this.renderWidth, this.renderHeight );
 	renderer.domElement.style.position = "relative";
 
 	this.containers.main.appendChild( renderer.domElement );
@@ -367,6 +398,7 @@ bkcore.hexgl.HexGL.prototype.initHUD = function()
 	this.hud = new bkcore.hexgl.HUD({
 		width: this.width,
 		height: this.height,
+		pixelRatio: this.renderPixelRatio,
 		font: "BebasNeueRegular",
 		bg: this.track.lib.get("images", "hud.bg"),
 		speed: this.track.lib.get("images", "hud.speed"),
@@ -378,7 +410,9 @@ bkcore.hexgl.HexGL.prototype.initHUD = function()
 bkcore.hexgl.HexGL.prototype.initGameComposer = function()
 {
 	var renderTargetParameters = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBFormat, stencilBuffer: false };
-	var renderTarget = new THREE.WebGLRenderTarget( this.width, this.height, renderTargetParameters );
+	// Composer buffers must match the supersampled drawing buffer, otherwise
+	// the final linear "screen" pass would quietly undo the HiDPI gain.
+	var renderTarget = new THREE.WebGLRenderTarget( this.renderWidth, this.renderHeight, renderTargetParameters );
 
 	// GAME COMPOSER
 	var renderSky = new THREE.RenderPass( this.manager.get("sky").scene, this.manager.get("sky").camera );
@@ -393,9 +427,9 @@ bkcore.hexgl.HexGL.prototype.initGameComposer = function()
 	var effectVignette = new THREE.ShaderPass( THREE.ShaderExtras[ "vignette" ] );
 
 	var effectHex = new THREE.ShaderPass( bkcore.threejs.Shaders[ "hexvignette" ] );
-	effectHex.uniforms[ 'size' ].value = 512.0 * (this.width/1633);
-	effectHex.uniforms[ 'rx' ].value = this.width;
-	effectHex.uniforms[ 'ry' ].value = this.height;
+	effectHex.uniforms[ 'size' ].value = 512.0 * (this.renderWidth/1633);
+	effectHex.uniforms[ 'rx' ].value = this.renderWidth;
+	effectHex.uniforms[ 'ry' ].value = this.renderHeight;
 	effectHex.uniforms[ 'tHex' ].texture = this.track.lib.get("textures", "hex");
 	effectHex.uniforms[ 'color' ].value = this.extras.vignetteColor;
 
@@ -455,17 +489,21 @@ bkcore.hexgl.HexGL.prototype.createMesh = function(parent, geometry, x, y, z, ma
 bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 {
 	var c = this.components.shipControls;
+	// v5 controllability pass: both classes share an absolute 600 km/h ceiling
+	// (hardSpeedCap 6.0 × HUD scale 100). Cruise sits below it; nitro/drift
+	// rewards may fill the remaining headroom up to 600, never beyond.
+	c.hardSpeedCap = 6.0;
 	if(this.difficulty == 1)
 	{
 		c.airResist = 0.035;
 		c.airDrift = 0.07;
-		c.thrust = 0.035;
+		c.thrust = 0.033;
 		c.airBrake = 0.04;
-		c.maxSpeed = 9.6;
-		c.boosterSpeed = c.maxSpeed * 0.35;
+		c.maxSpeed = 5.4;
+		c.boosterSpeed = 1.5;
 		c.boosterDecay = 0.007;
-		c.angularSpeed = 0.0140;
-		c.airAngularSpeed = 0.0165;
+		c.angularSpeed = 0.0135;
+		c.airAngularSpeed = 0.0155;
 		c.rollAngle = 0.6;
 		c.shieldDamage = 0.03;
 		c.collisionSpeedDecrease = 0.8;
@@ -483,10 +521,10 @@ bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 	{
 		c.airResist = 0.02;
 		c.airDrift = 0.06;
-		c.thrust = 0.02;
+		c.thrust = 0.023;
 		c.airBrake = 0.025;
-		c.maxSpeed = 7.0;
-		c.boosterSpeed = c.maxSpeed * 0.5;
+		c.maxSpeed = 5.3;
+		c.boosterSpeed = 1.6;
 		c.boosterDecay = 0.007;
 		c.angularSpeed = 0.0125;
 		c.airAngularSpeed = 0.0135;

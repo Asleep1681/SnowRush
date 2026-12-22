@@ -109,3 +109,13 @@ v3 的几何/物理逻辑保持不变，`Cityscape.buildScenes()` 现在额外�
 - 编排：`hexrush-arch.js` 在 8 个主线门位放 1 座 `aurora_crown`（第 0 位，按实时高度落地）+ 7 座 `aegis_gate`（半径比缩放、门色 tint），在 4 条近道入口放同模型 0.168 倍针冠，沿环道外侧每 8 个采样点避障成对放置 40 座 `frost_sentinel`，并放置 5 座不同尺度/色相的 `aurora_citadel`。仅装饰，不写入碰撞/高度图。`updateArena` 负责门/针冠/航标/圣所的轻量悬浮呼吸；`arena.gates.length` 仍为 12（含 4 针冠）。
 - 呈现：`tools/build-aurora-texture.py` 从原 Cityscape diffuse 派生 `aurora-diffuse.png`（蓝黑钛/冰蓝 + 香槟金暖镶边），高/低画质均指向新图；`hexrush-arena.js` 的极光帷幕改用程序 alpha 丝幕 + Additive；原本被 r53 以水平面渲染的全息标牌改为 `rotation.x=+π/2` 竖直单面、缩小到 104×29.25 并降低悬浮高度，避免背面倒读。
 - 详细美术参数、重建命令和 v4 验证见 [aurora-v4-sculpt.md](aurora-v4-sculpt.md)。
+
+## v5 宽体赛道 / MAGLEAP / 600 限速 / 超采样（当前）
+
+- **地图**：`tools/build-wide-circuit.py` 从原 Cityscape `collision.png`/`height.png` 派生 `collision-wide.png`/`height-wide.png`（各向同性外扩24世界单位、+176,321可行驶像素、高度从最近有效路面复制）；`Cityscape.js` 高低画质 analyser 均指向宽图，原图未改。首次构建后运行时不再需要 scipy。
+- **旧近道退役**：`hexrush-arena.js` 不再调用 `prepareShortcuts`，不再绘制任何窄桥/边轨/针冠；`hexrush-arch.js` 只建8个主线门（Crown+7 Aegis），霜卫偏移量随宽路+24。旧 helper 仅留作源码历史参考。
+- **新增模块**：`race.html` 依次加载 `data/aurora-jumps.js` → `hexrush-jumps.js` → `hexrush-runway.js` → `hexrush-arena.js`。`hexrushJumps.prepare()` 在 `applyHexRushUpgrade` 中抬高4个台面（长64宽30升12）并在宽图上定位唇口/落点，挂接 `shipControls.jumpSystem` 与 `ShipControls.hardSpeedCap`；`build()` 添加程序纹理斜坡、发光唇口、全息牌（显式四元数朝向）和落地靶。`hexrushRunway.build()` 在主场场景添加1,072采样×双侧的肩道/护栏/护裙，仅视觉，物理宽度由宽碰撞图负责。
+- **飞行状态机**：`ShipControls.update()` 开头调用 `updateJumpSystem(dt)`；capture窗 `along∈[-12.5,7]` 且 liveSpeed≥1.15，`launchJump()` 进入锁定航迹，`flyJumpFrame()` 跳过地面高度吸附/碰墙并沿XZ直线+抛物线更新dummy/matrix/视觉俯仰侧倾；u=1焊接到落点高度、恢复普通物理并冷却26帧。`reset()` 清空 active/cooldown/排斥力等；`boosterCheck()` 按 `hardSpeedCap-speed` 截断boost，`getRealSpeed()`/stats因此≤600。
+- **速度**：`HexGL.tweakShipControls()` 新秀 maxSpeed5.3 booster1.6 thrust.023；专业5.4/1.5/.033，两者hardSpeedCap6.0。
+- **高清**：`HexGL` r53无setPixelRatio，因此质量≥2时renderWidth/Height=逻辑视口×1.5–2.0，`renderer.setSize(renderW,renderH)`（race.html的canvas CSS100%负责缩小显示），`antialias:true`；`initGameComposer` RenderTarget与hex shader uniform同步；`HUD`按pixelRatio放大背衬并ctx.scale逻辑坐标；`init()`对track.lib纹理设anisotropy8。host其他场景未改。
+- 完整实测、速度/飞行表和截图见 [v5-wide-circuit.md](v5-wide-circuit.md)。

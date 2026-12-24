@@ -1,6 +1,19 @@
 // HexRush UI：登录、赛制大厅、排行榜、手机配对、装载、HUD、暂停与竞速结算。
 // 原生 DOM 实现；不引用任何在线字体、样式或脚本，离线局域网可用。
 import QRCode from 'qrcode';
+import { SHIPS, getShip, normalizeShipId } from '../ship-catalog.js';
+// v7.4 单机实时地图：复用联机端同一套环道投影与 Canvas 绘制（arena/js/map.js）。
+import { TrackMap } from '../../public/arena/js/map.js';
+
+let trackDataPromise = null;
+function loadTrackData() {
+  if (!trackDataPromise) {
+    trackDataPromise = fetch('./hexgl/data/arena-track.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  return trackDataPromise;
+}
 
 export function formatTime(ms) {
   const n = Number(ms);
@@ -14,6 +27,12 @@ export function formatTime(ms) {
 
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** v7.2 成就星级字形：n 星（0–3）→ "★★☆"。 */
+export function starGlyphs(n) {
+  const v = Math.max(0, Math.min(3, Math.round(Number(n) || 0)));
+  return '★'.repeat(v) + '☆'.repeat(3 - v);
 }
 
 const BRAND = `
@@ -84,7 +103,7 @@ export class UI {
                 <span class="hero-outline">HEXRUSH</span>
                 <span class="hero-solid">极速<em>光轨</em></span>
               </h1>
-              <p class="hero-desc">驾驶 Feisar 反重力赛艇掠过 Cityscape 霓虹赛道。PC 大屏负责竞速，手机浏览器变成方向盘与推进器，用真实轮询延迟一较高下。</p>
+              <p class="hero-desc">驾驶反重力赛艇掠过深空全息赛道的霓虹光轨。PC 大屏负责竞速，手机浏览器变成方向盘与推进器，用真实轮询延迟一较高下。</p>
               <div class="hero-stats">
                 <div class="hero-stat"><b>HexGL</b><span>开源 WebGL 竞速内核</span></div>
                 <div class="hero-stat"><b>3 FORMATS</b><span>单圈 / 三圈 / 高难大奖赛</span></div>
@@ -155,7 +174,89 @@ export class UI {
   }
 
   // ------------------------------ 赛制大厅 ------------------------------
-  showLobby({ user, modes, leaderboards, personalBest, tracks = [], trackId = 'aurora', onTrack, onPick, onPair }) {
+  /**
+   * 高科技风格五选一选船面板（只替换自身 DOM，不重绘整页排行榜）。
+   * v7.2 皮肤商店：Feisar 免费；其余皮肤显示 ★ 价格与解锁状态，未解锁皮肤只能查看、需点击「兑换」用成就星星获取。
+   */
+  _shipDockHtml(rawId, shop = this._lobbyShop, ach = this._lobbyAch) {
+    const active = getShip(rawId);
+    // v7.5 独立离线版：全舰默认解锁，文案改用「独立离线版全舰开放」；网页版保持星星兑换说明。
+    const desktopStandalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
+    const skinMap = {};
+    (shop?.skins || []).forEach((s) => { skinMap[s.id] = s; });
+    const balance = shop?.balanceStars;
+    const cards = SHIPS.map((s, i) => {
+      const st = skinMap[s.id];
+      const owned = !st || st.owned;
+      const price = st ? st.price : 0;
+      const isActive = s.id === active.id;
+      const pick = !owned
+        ? `<span class="ship-pick is-price">★ ${price} 兑换</span>`
+        : (isActive ? '<span class="ship-pick">◆ 已选座驾</span>' : '<span class="ship-pick">选择此船</span>');
+      return `
+      <button class="ship-card${isActive ? ' is-active' : ''}${owned ? '' : ' is-locked'}" type="button" role="radio"
+        aria-checked="${isActive}" data-ship="${s.id}" style="--ship-accent:${s.accent}">
+        <span class="ship-card-top"><span class="ship-no">${String(i + 1).padStart(2, '0')}</span><span class="ship-tag">${escapeHtml(s.tag)}</span></span>
+        <span class="ship-thumb"><img src="./${s.thumb}" alt="${escapeHtml(s.name)} 高科技风格渲染图" width="768" height="768" draggable="false"></span>
+        <span class="ship-name"><b>${escapeHtml(s.name)}</b><small>${escapeHtml(s.en)}</small></span>
+        ${pick}
+      </button>`;
+    }).join('');
+
+    const st = skinMap[active.id];
+    const owned = !st || st.owned;
+    let detail;
+    if (owned) {
+      const ownNote = st ? (st.free ? '免费原厂艇 · 默认拥有'
+        : (st.owned && st.pricePaid === 0 ? '独立离线版 · 默认解锁' : `已用 ★ ${st.price} 兑换 · 已拥有`)) : '';
+      detail = `
+      <div class="ship-detail" style="--ship-accent:${active.accent}">
+        <span class="ship-detail-mark">当前座驾</span>
+        <div><b>${escapeHtml(active.name)} · ${escapeHtml(active.tag)}</b><p>${escapeHtml(active.desc)}</p>${ownNote ? `<p class="ship-own-note">${escapeHtml(ownNote)}</p>` : ''}</div>
+        <small>${escapeHtml(active.origin)}</small>
+      </div>`;
+    } else {
+      const price = st.price;
+      const have = balance ?? 0;
+      const enough = balance != null && have >= price;
+      const budgetNote = ach ? ` · 星星总产出 ${ach.totalStars} ★ = ${ach.trackCount} 地图 × 3 赛制 × 3 星` : '';
+      detail = `
+      <div class="ship-detail is-locked" style="--ship-accent:${active.accent}">
+        <span class="ship-detail-mark">未解锁</span>
+        <div><b>${escapeHtml(active.name)} · ${escapeHtml(active.tag)}</b><p>${escapeHtml(active.desc)}</p>
+          <p class="ship-unlock-line">兑换需要 <b>★ ${price}</b> · 当前可用 <b>★ ${have}</b>${escapeHtml(budgetNote)}</p></div>
+        <button class="hr-btn primary sm ship-unlock-btn" type="button" data-unlock-ship="${active.id}"${enough ? '' : ' disabled'}>${enough ? `兑换（${price} ★）` : `星星不足（还差 ${price - have} ★）`}</button>
+      </div>`;
+    }
+
+    return `
+      <div class="ship-dock-head">
+        <div><p class="section-kicker">SELECT YOUR HULL // 5 SHIPS</p><h2>选择你的飞船</h2></div>
+        <span class="ship-dock-note">${desktopStandalone ? 'Feisar 免费 · 独立离线版全舰开放 · 五艘飞船操控与物理完全一致' : 'Feisar 免费 · 其余皮肤用成就星星兑换 · 五艘飞船操控与物理完全一致'}</span>
+      </div>
+      <div class="ship-grid" role="radiogroup" aria-label="五选一飞船">${cards}</div>
+      ${detail}`;
+  }
+
+  /** 兑换成功后就地刷新选船坞（不重绘整页），并把选中座驾切到新解锁皮肤。 */
+  updateShopDock(shop, selectId) {
+    if (shop) this._lobbyShop = shop;
+    const dock = this.screenRoot.querySelector('#shipDock');
+    if (!dock) return;
+    if (selectId) this._lobbyShipId = normalizeShipId(selectId);
+    dock.innerHTML = this._shipDockHtml(this._lobbyShipId);
+  }
+
+  /** 刷新大厅顶栏的星星钱包（可用余额 / 总产出）。 */
+  updateStarWallet(progress) {
+    const el = this.screenRoot.querySelector('#starWallet');
+    if (!el || !progress) return;
+    const bal = Number(progress.balanceStars) || 0;
+    el.innerHTML = `<i>★</i><b>${bal}</b><small>/ ${progress.totalStars ?? '--'} 可产出</small>`;
+    el.title = `成就星星：已获得 ${progress.earnedStars ?? 0} ★ · 已兑换花费 ${progress.spentStars ?? 0} ★ · 可用 ${bal} ★（总产出 ${progress.totalStars ?? '--'} ★）`;
+  }
+
+  showLobby({ user, modes, leaderboards, personalBest, tracks = [], trackId = 'aurora', onTrack, onPick, onPair, selectedShipId = 'feisar', onSelectShip, achievements = null, shop = null, onUnlockShip = null }) {
     const pilotName = escapeHtml(user?.nickname || user?.username || 'PILOT');
     const avatar = escapeHtml(String(user?.nickname || user?.username || 'P').slice(0, 1).toUpperCase());
     const activeTrack = tracks.find((t) => t.id === trackId) || tracks[0] || { id: 'aurora', order: 1, name: 'AURORA VEIL', nameZh: '极光回旋', subtitle: '冰蓝极光 · 六折流线长环', tagline: '', accent: '#37e6ff', lapKm: 27.2, lapSec: 92, jumps: 4, arrows: 38 };
@@ -169,20 +270,35 @@ export class UI {
             <small>${Number(t.lapKm || 0).toFixed(1)} km · 约 ${Math.floor(Number(t.lapSec || 0) / 60)}:${String(Math.round(Number(t.lapSec || 0)) % 60).padStart(2, '0')} · ${Number(t.jumps) || 4} 飞跃</small>
           </button>`).join('')}
       </div>` : '';
+    this._lobbyShipId = normalizeShipId(selectedShipId);
+    this._lobbyShop = shop;
+    this._lobbyAch = achievements;
+    const achByMode = {};
+    (achievements?.modes || []).forEach((m) => { achByMode[m.mode] = m; });
     const cards = Object.entries(modes).map(([key, m], i) => {
       const best = personalBest[key]?.best;
+      const ach = achByMode[key];
+      const stars = ach ? ach.stars : 0;
+      const rule = ach
+        ? `3★ ≤ ${formatTime(ach.threeStarMs)} · 2★ ≤ ${formatTime(ach.twoStarMs)} · 1★ ≤ ${formatTime(ach.oneStarMs)}`
+        : '';
       return `
         <button class="mode-card" data-mode="${key}" type="button" style="--accent:${m.accent}">
           <div class="mode-head"><span class="mode-index">0${i + 1} / ${escapeHtml(m.code)}</span><span class="mode-laps">${m.laps} LAP${m.laps > 1 ? 'S' : ''}</span></div>
           <h2>${escapeHtml(m.label)}</h2>
           <span class="mode-en">${escapeHtml(m.en)} · ${escapeHtml(m.tune)}</span>
           <p class="mode-desc">${escapeHtml(m.desc)}</p>
+          <div class="mode-ach"><span class="mode-stars" aria-label="当前成就 ${stars} / 3 星">${starGlyphs(stars)}</span><small>${rule || '完赛后按用时结算 0–3 星'}</small></div>
           <div class="mode-foot">
             <span class="mode-best"><span>个人最佳总用时</span><b>${best != null ? formatTime(best) : '--:--.---'}</b></span>
             <span class="mode-go">发车 <i>→</i></span>
           </div>
         </button>`;
     }).join('');
+
+    const wallet = shop
+      ? `<span class="star-wallet" id="starWallet" title="成就星星：已获得 ${shop.earnedStars ?? 0} ★ · 已兑换花费 ${shop.spentStars ?? 0} ★ · 可用 ${shop.balanceStars ?? 0} ★（总产出 ${shop.totalStars ?? '--'} ★）"><i>★</i><b>${shop.balanceStars ?? 0}</b><small>/ ${shop.totalStars ?? '--'} 可产出</small></span>`
+      : '<span class="star-wallet" id="starWallet" title="成就星星（后端未就绪）"><i>★</i><b>--</b></span>';
 
     const boards = Object.entries(modes).map(([key, m]) => {
       const rows = (leaderboards[key]?.entries || []).slice(0, 5).map((e, i) => `
@@ -206,6 +322,7 @@ export class UI {
         <header class="lobby-nav">
           ${BRAND}
           <div class="lobby-actions">
+            ${wallet}
             <span class="pilot-chip"><i>${avatar}</i>${pilotName}</span>
             <button class="hr-btn primary sm" id="btn-pair" type="button">连接手机手柄</button>
             <button class="hr-btn sm" id="btn-rules" type="button">操作说明</button>
@@ -217,12 +334,13 @@ export class UI {
           <div>
             <p class="section-kicker">CHOOSE YOUR RACE FORMAT // ${escapeHtml(activeTrack.name)}</p>
             <h1>选择赛制，踩下推进器。</h1>
-            <p>所有赛制都在 v8 五条未来赛道中选择的一条举行：每条赛道全长 21–27 km、单圈约 1 分 30 秒，设有 4 处可飞跃的能量闸与 30+ 方向箭头。当前赛道：<b>${escapeHtml(activeTrack.name)} · ${escapeHtml(activeTrack.nameZh || '')}</b>。${escapeHtml(activeTrack.tagline || '')}</p>
+            <p>所有赛制都在 v8 五条未来赛道中选择的一条举行：每条赛道全长 21–27 km、单圈约 1 分 30 秒，设有 4 处可飞跃的能量闸与 30+ 方向箭头。当前赛道：<b>${escapeHtml(activeTrack.name)} · ${escapeHtml(activeTrack.nameZh || '')}</b>。${escapeHtml(activeTrack.tagline || '')} 按完赛总用时从快到慢排名；每场按用时评定 0–3 星成就，积攒星星可在选船坞兑换新皮肤（Feisar 免费）。手机连接后以陀螺仪倾斜转向，并用大按钮漂移。</p>
           </div>
           <div class="track-tag" style="--accent:${escapeHtml(activeTrack.accent)}"><b>TRACK 0${Number(activeTrack.order) || 1} · ${escapeHtml(activeTrack.name)}</b><span>${escapeHtml(activeTrack.nameZh || '')} · ${escapeHtml(activeTrack.subtitle || '')}</span></div>
         </section>
         ${trackButtons}
         <section class="mode-grid" aria-label="竞速赛制">${cards}</section>
+        <section id="shipDock" class="ship-dock" aria-label="选择飞船">${this._shipDockHtml(this._lobbyShipId)}</section>
         <div class="boards-head"><h3>赛道荣誉榜</h3><span>每个账号仅展示个人最佳 · 数据来自后端 /api/leaderboard</span></div>
         <section class="boards-grid" aria-label="各赛制排行榜">${boards}</section>
         <footer class="lobby-foot">
@@ -237,6 +355,34 @@ export class UI {
       el.addEventListener('click', () => {
         if (typeof onTrack === 'function' && el.dataset.track !== activeTrack.id) onTrack(el.dataset.track);
       });
+    });
+    const dock = this.screenRoot.querySelector('#shipDock');
+    dock.addEventListener('click', (ev) => {
+      // 先处理「兑换」按钮（未解锁皮肤详情里的 ★ 兑换）
+      const unlockBtn = ev.target.closest ? ev.target.closest('[data-unlock-ship]') : null;
+      if (unlockBtn && dock.contains(unlockBtn)) {
+        if (unlockBtn.disabled) return;
+        const unlockId = normalizeShipId(unlockBtn.dataset.unlockShip);
+        unlockBtn.disabled = true;
+        unlockBtn.textContent = '兑换中…';
+        if (typeof onUnlockShip === 'function') onUnlockShip(unlockId);
+        return;
+      }
+      const card = ev.target.closest ? ev.target.closest('[data-ship]') : null;
+      if (!card || !dock.contains(card)) return;
+      const nextId = normalizeShipId(card.dataset.ship);
+      const skin = (this._lobbyShop?.skins || []).find((s) => s.id === nextId);
+      const locked = !!skin && !skin.owned;
+      this._lobbyShipId = nextId;
+      dock.innerHTML = this._shipDockHtml(nextId);
+      const refocus = dock.querySelector(`[data-ship="${nextId}"]`);
+      if (refocus) refocus.focus({ preventScroll: true });
+      if (locked) {
+        // 未解锁皮肤仅可查看：不切换座驾，详情面板给出兑换入口
+        this.toast(`${getShip(nextId).name} 尚未解锁 · 可用 ★ ${skin.price} 兑换`, 'info', 2200);
+        return;
+      }
+      if (typeof onSelectShip === 'function') onSelectShip(nextId);
     });
     this.screenRoot.querySelector('#btn-pair').onclick = () => onPair();
     this.screenRoot.querySelector('#btn-rules').onclick = () => this.showRules();
@@ -257,7 +403,7 @@ export class UI {
           <div class="rule-row"><b>PC 键盘</b><span><kbd>W</kbd>/<kbd>↑</kbd> 推进 · <kbd>S</kbd>/<kbd>↓</kbd> 刹车 · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> 转向 · 按住 <kbd>Space</kbd> + 方向键漂移，松开释放短促氮气<br><kbd>Q</kbd>/<kbd>E</kbd> 左右空气制动 · <kbd>Esc</kbd>/<kbd>P</kbd> 暂停 · <kbd>R</kbd> 重开</span></div>
           <div class="rule-row"><b>手机陀螺仪</b><span>横屏握持，左右倾角控制方向（不需要摇杆），前倾推进、后仰刹车；顶部可随时校准中立位。若浏览器不提供体感权限，请改用电脑键盘。</span></div>
           <div class="rule-row"><b>手机按键</b><span>按住右侧「推进」、左侧「刹车」或紫色「漂移」按钮。漂移时配合倾斜方向，松开后获得 mini-boost；撞墙时手机会收到撞击振动脉冲（取决于浏览器是否支持振动 API）。</span></div>
-          <div class="rule-row"><b>飞越闸门规则</b><span>每条赛道有 4 道横跨路面的能量闸：正常行驶会被路障挡下并损伤护盾，需沿 JUMP 箭头冲上跳台、按抛物线飞越路障并在落点靶心落地。赛道沿线的直线与左右箭头提示下一个弯道方向。青、橙、紫三色门为 25% / 50% / 75% 检查点，按序通过后再冲过 FINISH 才计圈。</span></div>
+          <div class="rule-row"><b>极光回旋规则</b><span>倒计时结束计时开始。驶过蓝色氮气带会获得短时加速；三圈赛以冲过终点线的总用时排名。赛道新增霜冠天脊、极光山脊、霓虹低槽三处大落差与四条窄口近道，入口呈锐角，建议刹车或漂移切入。</span></div>
           <div class="rule-row"><b>三种赛制</b><span>单圈冲刺：1 圈新秀调校。三圈正赛：3 圈新秀调校。极速大奖赛：3 圈专业调校，更高极速与更灵敏转向。</span></div>
         </div>
         <div class="modal-actions"><button class="hr-btn primary" id="rules-close" type="button">明白，准备发车</button></div>
@@ -361,13 +507,17 @@ export class UI {
   }
 
   // ------------------------------ 资源装载 ------------------------------
-  showLoading({ modeKey, mode, percent = 0 }) {
+  showLoading({ modeKey, mode, percent = 0, ship = null }) {
+    const shipLine = ship
+      ? `<p class="load-ship" style="--ship-accent:${ship.accent}"><span>当前座驾</span><b>${escapeHtml(ship.name)}</b><small>${escapeHtml(ship.tag)} · 操控与物理参数与其余四艘完全一致</small></p>`
+      : '';
     this.showScreen(`
       <div class="hr-screen center-screen">
         <div class="glass-card load-card">
           <div class="load-kicker">LOADING CIRCUIT // ${escapeHtml(mode.code)}</div>
           <h2>${escapeHtml(mode.label)} · 正在装载 Aurora Vertigo</h2>
           <p>正在预热引擎、重塑霜冠天脊与极光山脊，并焊接四条窄口近道。首次进入需加载纹理与几何体，请稍候。</p>
+          ${shipLine}
           <div class="load-bar"><div class="load-fill" id="load-fill" style="width:${Math.max(3, Math.min(100, percent))}%"></div></div>
           <div class="load-meta"><span id="load-label">初始化 WebGL 渲染器</span><span id="load-percent">${Math.max(0, Math.min(100, Math.round(percent)))}%</span></div>
         </div>
@@ -385,13 +535,17 @@ export class UI {
   }
 
   // ------------------------------ 竞速 HUD ------------------------------
-  showHUD(mode) {
+  showHUD(mode, ship = null) {
+    const shipPill = ship
+      ? `<span class="hud-ship-pill" style="--ship-accent:${ship.accent}">座驾 · ${escapeHtml(ship.name)}</span>`
+      : '';
     this.showScreen(`
       <div class="hud-layer">
         <span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span>
         <div class="hud-brandline">
           <span class="hud-logo">HEX<em>RUSH</em></span>
           <span class="hud-mode-pill" style="--accent:${mode.accent}"><i></i>${escapeHtml(mode.label)} · ${mode.laps} 圈</span>
+          ${shipPill}
         </div>
         <div class="hud-clock">
           <span>RACE TIME</span>
@@ -410,6 +564,14 @@ export class UI {
           <div class="hud-drift-track"><i id="hud-drift-fill"></i></div>
           <small>漂移过弯充能 · 松开释放 mini-boost</small>
         </div>
+        <aside class="hud-map" id="hud-map" aria-label="实时赛道地图">
+          <div class="hud-map-head">
+            <span class="hud-map-title"><i></i>LIVE TRACK MAP</span>
+            <b id="hud-map-count">1 艘</b>
+          </div>
+          <div class="hud-map-canvas"><canvas id="hud-map-canvas" width="236" height="176"></canvas></div>
+          <ul class="hud-map-legend" id="hud-map-legend"></ul>
+        </aside>
         <p class="hud-help"><b>W/↑</b> 推进　<b>S/↓</b> 刹车　<b>A/D</b> 转向　<b>Space</b> 漂移　<b>Q/E</b> 空气制动<br>手机：陀螺仪倾斜转向 · 按住「漂移」/ 推进 / 刹车</p>
       </div>`, { hud: true });
     this.hud = {
@@ -422,8 +584,82 @@ export class UI {
       drift: this.screenRoot.querySelector('#hud-drift'),
       driftState: this.screenRoot.querySelector('#hud-drift-state'),
       driftFill: this.screenRoot.querySelector('#hud-drift-fill'),
+      map: null,
+      legend: this.screenRoot.querySelector('#hud-map-legend'),
+      mapCount: this.screenRoot.querySelector('#hud-map-count'),
+      shipAccent: (ship && ship.accent) || '#5ce8ff',
+      _legendSig: '',
     };
+    const mapCanvas = this.screenRoot.querySelector('#hud-map-canvas');
+    if (mapCanvas) {
+      loadTrackData().then((track) => {
+        if (!track || !this.hud || this.hud.map) return;
+        const canvas = this.screenRoot.querySelector('#hud-map-canvas');
+        if (!canvas) return;
+        try {
+          this.hud.map = new TrackMap(canvas, track, { padding: 14, labels: false });
+          this.hud.map.resize();
+        } catch (e) { this.hud.map = null; }
+      });
+    }
     this.hud.pause.onclick = () => { if (typeof this.onPause === 'function') this.onPause(); };
+  }
+
+  /** v7.4 实时地图：本地赛艇 + 训练幽灵船的位置/朝向/排名，随遥测 20Hz 刷新。 */
+  _updateHudMap(telemetry, dnf) {
+    const hud = this.hud;
+    if (!hud) return;
+    const hex = (v, fallback) => {
+      if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) return v;
+      const n = Number(v);
+      return Number.isFinite(n) ? `#${('000000' + (n & 0xffffff).toString(16)).slice(-6)}` : fallback;
+    };
+    const players = [];
+    if (Number.isFinite(Number(telemetry.x)) && Number.isFinite(Number(telemetry.z))) {
+      players.push({
+        x: Number(telemetry.x), z: Number(telemetry.z), yaw: Number(telemetry.yaw) || 0,
+        local: true, color: hud.shipAccent || '#5ce8ff',
+        status: dnf ? 'dnf' : 'racing',
+      });
+    }
+    const rivals = Array.isArray(telemetry.rivals) ? telemetry.rivals : [];
+    for (const r of rivals) {
+      if (!r || !Number.isFinite(Number(r.x)) || !Number.isFinite(Number(r.z))) continue;
+      players.push({
+        x: Number(r.x), z: Number(r.z), yaw: Number(r.yaw) || 0, local: false,
+        color: hex(r.css || r.color, '#8f7cff'), status: r.status || 'racing',
+      });
+    }
+    if (hud.map) {
+      try { hud.map.draw(players, performance.now() / 1000); } catch (e) { /* canvas 不可用时仅隐藏地图 */ }
+    }
+    if (hud.mapCount) {
+      hud.mapCount.textContent = `${players.length} 艘 · L${Math.max(1, Number(telemetry.lap) || 1)}/${Number(telemetry.maxLaps) || 1}`;
+    }
+    if (hud.legend) {
+      const standings = Array.isArray(telemetry.standings) ? telemetry.standings : [];
+      const sig = standings.map((s) => `${s.rank}:${s.id}:${s.lap}:${s.gapMeters}:${s.status}`).join('|');
+      if (sig !== hud._legendSig) {
+        hud._legendSig = sig;
+        if (!standings.length) {
+          hud.legend.innerHTML = '<li class="is-empty">地图等待遥测…</li>';
+        } else {
+          hud.legend.innerHTML = standings.map((s) => {
+            const color = hex(s.color, s.local ? '#eafcff' : '#8f7cff');
+            const shipName = (getShip(s.shipId).name || '').toUpperCase();
+            const gap = s.local
+              ? '本机'
+              : (s.status === 'finished' ? '完赛' : `${s.gapMeters > 0 ? '+' : ''}${Math.round(Number(s.gapMeters) || 0)}m`);
+            return `<li class="hud-map-row${s.local ? ' is-local' : ''}${s.status === 'finished' ? ' is-finished' : ''}" style="--racer:${color}">`
+              + `<span class="hud-map-rank">${s.rank}</span>`
+              + `<i class="hud-map-dot"></i>`
+              + `<span class="hud-map-name"><b>${escapeHtml(s.local ? '你' : s.name)}</b><small>${escapeHtml(shipName)}</small></span>`
+              + `<span class="hud-map-meta">L${s.lap} · ${escapeHtml(gap)}</span>`
+              + `</li>`;
+          }).join('');
+        }
+      }
+    }
   }
 
   updateHUD({ mobileActive, wsConnected, dnf = false, telemetry = null }) {
@@ -439,6 +675,7 @@ export class UI {
       this.hud.drift.classList.toggle('is-ready', charge >= 0.98);
       this.hud.driftState.textContent = charging ? (charge >= 0.98 ? 'MAX · 松开释放!' : `漂移中 ${Math.round(charge * 100)}%`) : 'SPACE · 按住漂移';
       this.hud.driftFill.style.width = `${Math.round(charge * 100)}%`;
+      this._updateHudMap(telemetry, dnf);
     }
     const el = this.hud.link;
     if (dnf) {
@@ -504,6 +741,7 @@ export class UI {
           <div class="result-state${finished ? '' : ' is-dnf'}">${finished ? 'RACE COMPLETE · 已完赛' : 'SHIELD DEPLETED · 未完赛'}</div>
           <p class="result-mode">${escapeHtml(mode.label)} · ${escapeHtml(mode.en)} · ${mode.laps} 圈</p>
           <div class="result-time${finished ? '' : ' is-dnf'}">${finished ? formatTime(result.totalMs) : 'DNF · 赛艇损毁'}</div>
+          ${finished ? '<div class="result-stars" id="result-stars" hidden></div>' : ''}
           ${laps.length ? `<div class="result-laps">${lapHtml}</div>` : ''}
           <div class="result-grid">${cells.map(([k, v]) => `<div class="result-cell"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
           <div class="result-rank" id="result-rank"></div>
@@ -519,6 +757,7 @@ export class UI {
       rank: this.screenRoot.querySelector('#result-rank'),
       upload: this.screenRoot.querySelector('#result-upload'),
       uploadBtn: this.screenRoot.querySelector('#result-upload-btn'),
+      stars: this.screenRoot.querySelector('#result-stars'),
       finished,
     };
     this.setResultRank(finished ? rankInfo : { ok: false, dnf: true });
@@ -530,7 +769,7 @@ export class UI {
   setResultRank(rankInfo) {
     const els = this._resultEls;
     if (!els) return;
-    const { rank, upload, uploadBtn, finished } = els;
+    const { rank, upload, uploadBtn, stars: starsEl, finished } = els;
     if (!finished) {
       rank.textContent = '护盾归零，本局不计入排行榜。';
       upload.textContent = '未完赛 · 调整过弯节奏后再挑战一次';
@@ -541,6 +780,7 @@ export class UI {
       rank.textContent = '正在核对圈速并写入赛道排行榜…';
       upload.textContent = '成绩上传中，请稍候';
       upload.className = 'result-upload';
+      if (starsEl) { starsEl.hidden = false; starsEl.innerHTML = '<span class="result-stars-note">正在结算成就星级…</span>'; }
       if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = '上传中…'; }
       return;
     }
@@ -549,10 +789,22 @@ export class UI {
       upload.textContent = `成绩已写入赛道排行榜 ✓${rankInfo.pointsAwarded != null ? ` · 车队积分 +${rankInfo.pointsAwarded}` : ''}`;
       upload.className = 'result-upload is-ok';
       if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = '成绩已上传'; }
+      if (starsEl) {
+        starsEl.hidden = false;
+        if (rankInfo.stars != null) {
+          const n = Math.max(0, Math.min(3, Math.round(Number(rankInfo.stars) || 0)));
+          const earned = rankInfo.starsTotal != null ? ` · 累计 ${rankInfo.starsTotal} ★` : '';
+          const balance = rankInfo.balanceStars != null ? `（可用 ${rankInfo.balanceStars} ★）` : '';
+          starsEl.innerHTML = `<span class="result-stars-glyph" data-stars="${n}" aria-label="本场成就 ${n} / 3 星">${starGlyphs(n)}</span><span class="result-stars-text">本场成就 <b>${n} / 3</b> 星${escapeHtml(earned)}${escapeHtml(balance)}</span>`;
+        } else {
+          starsEl.hidden = true;
+        }
+      }
     } else {
       rank.textContent = '';
       upload.textContent = `成绩上传失败：${rankInfo?.error || '未知原因'}，可点击「重传成绩」重试。`;
       upload.className = 'result-upload is-err';
+      if (starsEl) { starsEl.hidden = false; starsEl.innerHTML = '<span class="result-stars-note">成绩登记成功后结算成就星级（需后端服务在线）</span>'; }
       if (uploadBtn) { uploadBtn.disabled = false; uploadBtn.textContent = '重传成绩'; }
     }
   }

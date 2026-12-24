@@ -10,7 +10,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '3.0.0';
+  const VERSION = '3.0.1';
   const PROTOCOL_VERSION = 3;
 
   /** 时间约定（毫秒）。与 docs/controller-protocol.md 保持一致。 */
@@ -27,6 +27,9 @@
   const LIMITS = Object.freeze({
     maxMessageBytes: 4096
   });
+
+  /** 体感样本超过该时长未更新时视为失效；旧姿态绝不能再被 30Hz ticker 当成实时输入重发。 */
+  const TILT_SAMPLE_TTL_MS = 250;
 
   /** 体感映射默认参数，单位为重力加速度 g（1g ≈ 9.8 m/s²）。 */
   const TILT_DEFAULTS = Object.freeze({
@@ -302,6 +305,22 @@
     };
   }
 
+  /**
+   * 只有 active 且最近真的收到过方向事件的姿态才可驱动飞船。
+   * 屏幕旋转、切后台或传感器暂停时，tilt.last 可能停在“后仰刹车”等旧值；
+   * ticker 仍会周期发送按钮状态，因此这里必须按样本年龄截断，而不是按连接状态判断。
+   */
+  function isTiltSampleFresh(tiltState, now, ttlMs) {
+    if (!tiltState || tiltState.status !== 'active' || !tiltState.last) return false;
+    const at = Number(tiltState.lastAt);
+    const t = Number(now);
+    if (!Number.isFinite(at) || !Number.isFinite(t)) return false;
+    const ttl = Number.isFinite(Number(ttlMs)) && Number(ttlMs) > 0
+      ? Number(ttlMs) : TILT_SAMPLE_TTL_MS;
+    const age = t - at;
+    return age >= 0 && age <= ttl;
+  }
+
   /** 构造输入消息对象（字段及顺序与协议文档一致）。seq 必须为 >=0 的整数。 */
   function buildInputMessage(seq, input) {
     const n = Number(seq);
@@ -570,6 +589,7 @@
     PROTOCOL_VERSION: PROTOCOL_VERSION,
     TIMING: TIMING,
     LIMITS: LIMITS,
+    TILT_SAMPLE_TTL_MS: TILT_SAMPLE_TTL_MS,
     TILT_DEFAULTS: TILT_DEFAULTS,
     clamp: clamp,
     round: round,
@@ -581,6 +601,7 @@
     readOrientationAngle: readOrientationAngle,
     createTiltMapper: createTiltMapper,
     composeInput: composeInput,
+    isTiltSampleFresh: isTiltSampleFresh,
     buildInputMessage: buildInputMessage,
     buildHapticPattern: buildHapticPattern,
     createHapticGate: createHapticGate,

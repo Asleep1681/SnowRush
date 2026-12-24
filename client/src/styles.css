@@ -44,10 +44,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outl
 /* ---------------------------- shared screen backdrops ---------------------------- */
 .hr-screen {
   position: absolute; inset: 0; overflow: auto;
+  /* v7.4 深空科幻：青蓝星云 + 紫罗兰辉光 + 冰青地平线，替换暖橙晨曦 */
   background:
-    radial-gradient(1100px 600px at 12% 8%, rgba(38, 155, 255, 0.19), transparent 62%),
-    radial-gradient(900px 620px at 92% 90%, rgba(255, 126, 66, 0.12), transparent 60%),
-    linear-gradient(155deg, #050b18 0%, #071326 44%, #030712 100%);
+    radial-gradient(1050px 580px at 10% 6%, rgba(40, 196, 255, 0.20), transparent 62%),
+    radial-gradient(940px 640px at 93% 88%, rgba(124, 98, 255, 0.17), transparent 60%),
+    radial-gradient(760px 460px at 68% 4%, rgba(24, 255, 216, 0.08), transparent 66%),
+    linear-gradient(155deg, #040a16 0%, #06182c 46%, #030712 100%);
 }
 .hr-screen::before {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.42;
@@ -372,6 +374,144 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid rgba(150, 204, 25
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---------------------- v7.3 高科技风格选船（单人入口，768×768 高清渲染） ---------------------- */
+.ship-dock {
+  position: relative; margin-top: 26px; padding: 18px 18px 16px; overflow: hidden;
+  border: 1px solid rgba(112, 214, 255, 0.26); border-radius: 18px;
+  background:
+    radial-gradient(620px 220px at 88% 0%, rgba(92, 230, 255, 0.13), transparent 70%),
+    radial-gradient(520px 260px at 4% 100%, rgba(124, 98, 255, 0.14), transparent 72%),
+    linear-gradient(160deg, rgba(10, 34, 58, 0.88), rgba(4, 14, 28, 0.95));
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(160, 232, 255, 0.16), 0 0 46px rgba(46, 170, 255, 0.08);
+}
+.ship-dock::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; opacity: 1;
+  background: linear-gradient(90deg, transparent, rgba(92, 230, 255, 0.85) 30%, rgba(143, 124, 255, 0.75) 68%, transparent);
+}
+.ship-dock::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: none; width: auto; height: auto;
+  background-image: repeating-linear-gradient(115deg, transparent 0 54px, rgba(92, 230, 255, 0.035) 54px 55px);
+  opacity: 1;
+}
+.ship-dock > * { position: relative; z-index: 1; }
+.ship-dock-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.ship-dock-head .section-kicker { margin-bottom: 4px; }
+.ship-dock-head h2 { margin: 0; font-family: var(--font-display); font-size: 24px; letter-spacing: 3px; line-height: 1; }
+.ship-dock-note { color: var(--dim); font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.8px; }
+.ship-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.ship-card {
+  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 9px;
+  border: 1px solid rgba(110, 186, 226, 0.26); border-radius: 14px;
+  background: linear-gradient(165deg, rgba(10, 27, 48, 0.88), rgba(4, 13, 26, 0.92));
+  color: var(--ink); text-align: left;
+  box-shadow: inset 0 1px 0 rgba(170, 234, 255, 0.10), 0 10px 26px rgba(0, 0, 0, 0.28);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.ship-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--ship-accent) 58%, transparent); box-shadow: inset 0 1px 0 rgba(170, 234, 255, 0.14), 0 14px 32px rgba(0, 0, 0, 0.36), 0 0 26px color-mix(in srgb, var(--ship-accent) 18%, transparent); }
+.ship-card.is-active {
+  border-color: var(--ship-accent);
+  box-shadow: inset 0 1px 0 rgba(190, 244, 255, 0.18), 0 0 0 1px color-mix(in srgb, var(--ship-accent) 55%, transparent), 0 0 34px color-mix(in srgb, var(--ship-accent) 28%, transparent), 0 14px 32px rgba(0, 0, 0, 0.36);
+}
+.ship-card:focus-visible { outline: 2px solid var(--ship-accent); outline-offset: 3px; }
+.ship-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-family: var(--font-mono); }
+.ship-no { color: var(--ship-accent); font-size: 10px; letter-spacing: 1.2px; }
+.ship-tag { color: var(--dim); font-size: 9.5px; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ship-thumb { display: block; position: relative; border: 1px solid rgba(96, 178, 222, 0.3); border-radius: 10px; background: radial-gradient(120% 120% at 50% 35%, #0a2a48 0%, #041020 72%); overflow: hidden; aspect-ratio: 1 / 1; }
+.ship-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
+.ship-card.is-active .ship-thumb { border-color: color-mix(in srgb, var(--ship-accent) 75%, transparent); box-shadow: inset 0 0 18px color-mix(in srgb, var(--ship-accent) 18%, transparent); }
+.ship-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ship-name b { font-family: var(--font-display); font-size: 16px; letter-spacing: 1.6px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ship-name small { color: var(--dim); font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ship-pick { margin-top: auto; padding-top: 5px; border-top: 1px dashed rgba(110, 170, 205, 0.25); color: var(--dim); font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 1.2px; }
+.ship-card.is-active .ship-pick { color: var(--ship-accent); border-top-color: color-mix(in srgb, var(--ship-accent) 50%, transparent); }
+.ship-detail { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 14px; border: 1px solid rgba(110, 196, 240, 0.16); border-left: 3px solid var(--ship-accent); border-radius: 12px; background: linear-gradient(120deg, rgba(6, 20, 38, 0.78), rgba(3, 12, 24, 0.72)); flex-wrap: wrap; }
+.ship-detail-mark { flex: none; padding: 3px 6px; border: 1px solid var(--ship-accent); color: var(--ship-accent); font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 1.2px; }
+.ship-detail > div { flex: 1; min-width: 220px; }
+.ship-detail b { display: block; font-size: 12.5px; letter-spacing: 0.6px; }
+.ship-detail p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.65; }
+.ship-detail small { color: var(--dim); font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.4px; }
+.load-card .load-ship { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; padding: 7px 10px; border-left: 3px solid var(--ship-accent); background: rgba(4, 16, 30, 0.62); color: #cfe9ff; font-size: 11.5px; }
+.load-card .load-ship span { color: var(--dim); font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 1px; }
+.load-card .load-ship b { color: var(--ship-accent); font-family: var(--font-display); font-size: 16px; letter-spacing: 1.4px; }
+.load-card .load-ship small { color: var(--dim); font-size: 10px; }
+.hud-ship-pill { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--ship-accent) 55%, transparent); border-radius: 999px; background: rgba(4, 14, 27, 0.72); color: color-mix(in srgb, var(--ship-accent) 55%, #ffffff); font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px; backdrop-filter: blur(5px); }
+@media (max-width: 980px) {
+  .ship-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .ship-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ship-detail small { width: 100%; }
+}
+
+/* ===== v7.2 成就星星与皮肤商店 ===== */
+.star-wallet { display: inline-flex; align-items: baseline; gap: 4px; padding: 6px 12px; border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 999px; background: rgba(32, 22, 6, 0.72); color: #ffe7a8; font-family: var(--font-mono); font-size: 12px; letter-spacing: .6px; white-space: nowrap; }
+.star-wallet i { color: #ffd166; font-style: normal; font-size: 13px; text-shadow: 0 0 8px rgba(255, 209, 102, 0.55); }
+.star-wallet b { color: #fff3cf; font-size: 15px; font-weight: 700; }
+.star-wallet small { color: #b99f63; font-size: 10px; letter-spacing: .4px; }
+.mode-ach { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 11px; padding: 6px 9px; border: 1px solid rgba(255, 209, 102, 0.16); border-radius: 8px; background: rgba(26, 20, 8, 0.42); }
+.mode-stars { flex: none; color: #ffd166; font-size: 15px; letter-spacing: 2px; line-height: 1; text-shadow: 0 0 10px rgba(255, 209, 102, 0.35); }
+.mode-ach small { color: #a9b8c8; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .3px; line-height: 1.5; }
+.ship-card.is-locked { border-style: dashed; filter: saturate(.72); }
+.ship-card.is-locked .ship-thumb::after { content: "★"; position: absolute; right: 6px; bottom: 4px; color: #ffd166; font-size: 15px; text-shadow: 0 0 8px rgba(0, 0, 0, 0.9); opacity: .9; }
+.ship-pick.is-price { color: #ffd166; border-top-color: rgba(255, 209, 102, 0.35); }
+.ship-card.is-locked.is-active { border-color: #ffd166; box-shadow: inset 0 1px 0 rgba(190, 244, 255, 0.14), 0 0 0 1px rgba(255, 209, 102, 0.6), 0 0 30px rgba(255, 209, 102, 0.22); }
+.ship-detail.is-locked { border-left-color: #ffd166; }
+.ship-detail.is-locked .ship-detail-mark { border-color: #ffd166; color: #ffd166; }
+.ship-detail .ship-own-note { color: #8fd8c5; font-size: 10.5px; }
+.ship-detail .ship-unlock-line { margin-top: 5px; color: #ffe7a8; font-size: 11px; }
+.ship-detail .ship-unlock-line b { display: inline; color: #ffd166; font-family: var(--font-mono); font-size: 12px; }
+.ship-unlock-btn { flex: none; }
+.ship-unlock-btn:disabled { opacity: .55; cursor: not-allowed; }
+.result-stars { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 8px; padding: 7px 12px; border: 1px solid rgba(255, 209, 102, 0.28); border-radius: 10px; background: rgba(28, 21, 7, 0.5); }
+.result-stars-glyph { color: #ffd166; font-size: 24px; letter-spacing: 4px; line-height: 1; text-shadow: 0 0 12px rgba(255, 209, 102, 0.45); }
+.result-stars-text { color: #ffe7a8; font-size: 12px; letter-spacing: .5px; }
+.result-stars-text b { color: #fff3cf; font-family: var(--font-mono); font-size: 13px; }
+.result-stars-note { color: #a9b8c8; font-size: 11px; letter-spacing: .4px; }
+
+.result-stars[hidden] { display: none; }
+
+.result-stars[hidden] { display: none; }
+
+
+/* ===================== v7.4 单机实时战术地图 ===================== */
+.hud-map {
+  position: absolute; right: 24px; bottom: 24px; width: 262px; padding: 10px 11px 9px;
+  border: 1px solid rgba(120, 222, 255, 0.30); border-radius: 14px;
+  background:
+    radial-gradient(240px 130px at 80% 0%, rgba(92, 230, 255, 0.12), transparent 72%),
+    linear-gradient(160deg, rgba(5, 20, 38, 0.84), rgba(4, 10, 24, 0.78));
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(180, 240, 255, 0.12), 0 0 26px rgba(46, 180, 255, 0.10);
+  backdrop-filter: blur(7px); pointer-events: none;
+}
+.hud-map::before, .hud-map::after { content: ""; position: absolute; width: 14px; height: 14px; border: 1px solid rgba(92, 230, 255, 0.7); pointer-events: none; }
+.hud-map::before { left: -1px; top: -1px; border-right: none; border-bottom: none; border-radius: 14px 0 0 0; }
+.hud-map::after { right: -1px; bottom: -1px; border-left: none; border-top: none; border-radius: 0 0 14px 0; }
+.hud-map-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.hud-map-title { display: inline-flex; align-items: center; gap: 6px; color: #8fe8ff; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 1.8px; }
+.hud-map-title i { width: 6px; height: 6px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 9px var(--mint); animation: map-pulse 1.6s ease-in-out infinite; }
+@keyframes map-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+.hud-map-head b { color: #d6f4ff; font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; letter-spacing: .8px; }
+.hud-map-canvas { height: 168px; border: 1px solid rgba(110, 200, 255, 0.18); border-radius: 10px; overflow: hidden; background: radial-gradient(120% 120% at 50% 40%, rgba(16, 58, 96, 0.55), rgba(3, 10, 22, 0.86)); }
+.hud-map-canvas canvas { display: block; width: 100%; height: 100%; }
+.hud-map-legend { list-style: none; display: grid; gap: 4px; margin: 8px 0 0; padding: 0; }
+.hud-map-row { display: flex; align-items: center; gap: 6px; padding: 3px 5px; border-radius: 7px; background: rgba(6, 22, 42, 0.55); border: 1px solid rgba(110, 190, 240, 0.10); font-size: 10px; color: #bfd9ee; }
+.hud-map-row.is-local { background: linear-gradient(90deg, rgba(24, 90, 132, 0.55), rgba(8, 28, 52, 0.55)); border-color: color-mix(in srgb, var(--racer) 55%, transparent); color: #ecfbff; }
+.hud-map-row.is-finished { opacity: .72; }
+.hud-map-rank { flex: none; width: 14px; color: var(--racer); font-family: var(--font-mono); font-size: 9.5px; text-align: center; }
+.hud-map-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--racer); box-shadow: 0 0 8px var(--racer); }
+.hud-map-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 5px; overflow: hidden; white-space: nowrap; }
+.hud-map-name b { font-size: 10.5px; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; }
+.hud-map-name small { color: var(--dim); font-family: var(--font-mono); font-size: 8px; letter-spacing: .6px; }
+.hud-map-meta { flex: none; color: #9ec7e2; font-family: var(--font-mono); font-size: 9px; letter-spacing: .2px; }
+.hud-map-row.is-local .hud-map-meta { color: var(--mint); }
+.hud-map-legend .is-empty { padding: 6px; color: var(--dim); font-size: 10px; text-align: center; }
+@media (max-width: 980px), (max-height: 640px) {
+  .hud-map { width: 210px; right: 14px; bottom: 14px; padding: 8px 9px 7px; }
+  .hud-map-canvas { height: 128px; }
+  .hud-map-legend { display: none; }
+}
+
 
 /* v8 five-circuit picker (single-player lobby) */
 .track-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 16px 0 4px; }

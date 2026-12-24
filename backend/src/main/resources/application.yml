@@ -34,12 +34,18 @@ snowrush:
     ttl-minutes: 120
   pair:
     code-ttl-seconds: 600   # 配对码 10 分钟有效
-    heartbeat-timeout-seconds: 20
+    # 手机热点/手机浏览器后台定时器会短暂抖动；45 秒才清理真正失活的通道，
+    # 避免 20 秒边界和客户端重连赛跑导致手柄被误判离线。
+    heartbeat-timeout-seconds: ${GATEWAY_HEARTBEAT_TIMEOUT_SECONDS:45}
     # 微信扫码使用的手柄 LAN 明文入口（仅 HTTPS 主站时需要；手机浏览器会拒绝自签 HTTPS）
     # 默认纯 HTTPS/WSS：手机必须处于安全上下文才能使用陀螺仪。
     # 如需兼容不支持可信证书的旧内置浏览器，可显式设置两个非零端口开启明文回退。
     lan-http-port: ${LAN_HTTP_PORT:0}
     lan-ws-port: ${LAN_WS_PORT:0}
+  onboarding:
+    # 手机首次扫码的明文 HTTP 引导端口：仅托管证书安装说明与根证书下载，不托管游戏/API。
+    # 使用手机热点时 Windows 的网络类别常为“公用”，请同时放行该端口的 TCP 入站。
+    port: ${LAN_SETUP_PORT:8088}
   gateway:
     port: ${GATEWAY_PORT:9443}
     # 网关独立 SSL（与主服务可共用同一 keystore）
@@ -48,6 +54,10 @@ snowrush:
     key-store-password: ${GATEWAY_SSL_PASSWORD:changeit}
     # 对外通告的网关地址（手机页面拼接 wss URL 用）；留空则运行时按请求 Host 推断
     public-host: ${GATEWAY_PUBLIC_HOST:}
+  achievements:
+    # 成就星星总产出 = 地图数 × 3 赛制 × 3 星；皮肤价格 = 基准价 × 地图数。
+    # 后续上线 4 张新地图时改为 TRACK_COUNT=5（总产出 45 星），无需改代码。
+    track-count: ${TRACK_COUNT:1}
   arena:
     # v7 手机同场联机：候场统一倒计时、断线宽限、单局最长时长（内存房间，重启清空）
     countdown-ms: ${ARENA_COUNTDOWN_MS:6500}

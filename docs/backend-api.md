@@ -99,3 +99,60 @@ URL 生成规则（`PairService.controllerUrl`）：
 ## 管理端
 
 `/admin/records` 支持 `mode` 与 `userId` 筛选，模板展示 new fields。`/admin/users/{id}` 最近对局显示赛制、总用时、最快圈、圈数、极速、氮气带、碰撞、时间。管理端登录/积分调整/封禁/公告逻辑保留不变。
+
+## v7.2 新增：单机成绩 REST 提交、成就星星与皮肤商店
+
+### `POST /api/scores`（Bearer）
+
+单机完赛成绩提交：登录态即可，不再依赖手机配对或 WebSocket 网关在线。请求体为 ScoreSubmission 契约（`laps` 可带但不采信，圈数由服务端按赛制确定）：
+
+```json
+{ "mode": "sprint", "laps": 1, "totalMs": 91000, "bestLapMs": 91000, "topSpeedKph": 700, "boostCount": 2, "collisions": 1 }
+```
+
+校验、入库、积分、个人最佳、名次与 WS `score` 消息完全一致（同一 `GameService.submitScore`）。成功响应：
+
+```json
+{
+  "ok": true, "recordId": 31, "mode": "sprint",
+  "stars": 3, "starsTotal": 3, "balanceStars": 3,
+  "best": 91000, "bestTotalMs": 91000, "bestLapMs": 91000, "rank": 1, "pointsAwarded": 150
+}
+```
+
+- `stars`：本场用时对应星级（0–3，含边界）；`starsTotal`：累计已获得星星；`balanceStars`：可用余额（已获得 − 已兑换花费）。
+- 错误：缺字段/非整数 → 400「`totalMs 须为整数`」等；无 token 或 token 无效/过期 → 401（`AuthService.requireUser` 已把 JWT 解析异常统一转为 401「登录已失效，请重新登录」，不再 500）。
+- WebSocket `score_ack` 同步追加 `stars`、`starsTotal`、`balanceStars` 三个字段，其余字段不变。
+
+### 成就星星（`AchievementService.STAR_RULES`）
+
+每个赛制按**个人最佳完赛总用时**评 0–3 星：`totalMs ≤ 3★ 阈值得 3 星，≤ 2★ 得 2 星，≤ 1★ 得 1 星，更慢 0 星`。星星不单独落库，由 `race_record` 个人最佳派生，成绩变快只加星、不重复累计。
+
+| mode | 1★（≤ ms） | 2★（≤ ms） | 3★（≤ ms） | 标定依据（自动驾驶实测） |
+|---|---:|---:|---:|---|
+| sprint（1 圈新秀） | 115,000 | 100,000 | 91,000 | 单圈实测 92,852（4 碰撞）；理论极限 89.2 s |
+| circuit（3 圈新秀） | 345,000 | 298,000 | 270,000 | 三圈实测 269,164 / 267,243 |
+| grandprix（3 圈专业） | 336,000 | 293,000 | 265,000 | 三圈实测 262,596（3 碰撞） |
+
+### 皮肤商店
+
+- 星星总产出：`totalStars = 9 × 地图数`（`9 = 3 赛制 × 3 星`）；地图数来自配置 `snowrush.achievements.track-count`（环境变量 `TRACK_COUNT`，默认 `1`）。上线 4 张新地图后设 `TRACK_COUNT=5` → 45 ★。
+- 皮肤价格：`price = basePrice × 地图数`；`feisar` base 0（免费默认拥有，不可兑换），`overtone` 1、`xstarfighter` 2、`fighter` 2、`ship03` 3（base 合计 8 = 每图总产出 9 的 8/9，恒留 1 ★/地图 余量）。
+
+| 方法 | 路径 | 请求 | 响应要点 |
+|---|---|---|---|
+| GET | `/api/achievements` | Bearer | `{trackCount,maxStarsPerTrack,totalStars,earnedStars,spentStars,balanceStars,modes:[{mode,label,stars,bestTotalMs,oneStarMs,twoStarMs,threeStarMs}],skins:[{id,name,price,free,owned}]}` |
+| GET | `/api/shop` | Bearer | 同上结构（进度快照） |
+| POST | `/api/shop/unlock` | `{skinId}` + Bearer | `{ok:true,skinId,name,price,progress:<同上结构>}`；免费皮肤 400、未知皮肤 404、已拥有 409、余额不足 400「星星不足：兑换 X 需要 N ★，当前可用 M ★」 |
+
+### 表 `user_skin`（`db/schema.sql` 幂等新增）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | BIGINT PK auto | 记录 ID |
+| `user_id` | BIGINT FK user | 车手 |
+| `skin_id` | VARCHAR(32) | 皮肤 id（与飞船目录一致） |
+| `price_paid` | INT | 兑换时支付星星（已花费星星 = 该列之和） |
+| `created_at` / `updated_at` | DATETIME | 默认 `CURRENT_TIMESTAMP` |
+
+唯一键 `uk_user_skin (user_id, skin_id)` 兜底并发重复兑换；索引 `idx_user_skin_user (user_id)`。迁移方式：`schema.sql` 使用 `CREATE TABLE IF NOT EXISTS`，重启后端自动建表（生产若用 Flyway 则新增 `V…__user_skin.sql` 同内容迁移；回滚 `DROP TABLE user_skin` 不影响其它表）。

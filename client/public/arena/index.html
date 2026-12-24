@@ -99,6 +99,14 @@
           <span class="field-label">选手昵称 <em>最多 12 个字符</em></span>
           <span class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8c0-4 3-6 7-6s7 2 7 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="nameInput" type="text" maxlength="12" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="例如：极光一号" enterkeyhint="done"></span>
         </label>
+        <div class="ship-picker" id="shipPicker" aria-label="选择飞船">
+          <div class="ship-picker-head">
+            <span class="mini-kicker">SELECT YOUR HULL // 5 SHIPS</span>
+            <span class="ship-picker-note">五选一 · 仅外观不同，操控与物理判定完全一致</span>
+          </div>
+          <div class="ship-picker-grid" id="shipPickerGrid" role="radiogroup" aria-label="五选一飞船"></div>
+          <p class="ship-picker-current" id="shipPickerCurrent">当前座驾：<b>Feisar</b> · 发车时生效</p>
+        </div>
         <div class="settings-row">
           <fieldset class="setting-group">
             <legend>赛程</legend>
@@ -283,10 +291,11 @@
         <small>本机手柄配对码</small>
         <div id="phonePairCode" class="phone-pair-code">----</div>
         <p id="phonePairStatus" class="phone-pair-status" role="status">正在生成专属配对码…</p>
+        <code id="phoneSetupLink" class="phone-setup-link" aria-label="手机首次连接安装地址">--</code>
         <button id="btnPhonePairRefresh" class="btn btn-ghost btn-small" type="button">刷新配对码</button>
       </div>
     </div>
-    <p class="phone-pair-tip">让手机与所有电脑连接同一个 Wi-Fi / 热点，用系统相机或浏览器扫码，并按提示允许动作与方向访问。配对码只控制当前这台电脑的飞船；不扫码也可以直接用电脑键盘 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Space</kbd>。</p>
+    <p class="phone-pair-tip"><b>手机开热点、电脑连热点也可以。</b>首次用系统相机或浏览器扫码会先进入 HTTP 安装引导页：在手机上安装并信任根证书 <code>snowrush-local-ca.crt</code>，再点“打开体感手柄”。以后可在引导页一键打开，或收藏其中的 HTTPS 手柄地址；请按提示允许动作与方向访问。配对码只控制当前这台电脑的飞船；不扫码也可以直接用电脑键盘 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Space</kbd>。</p>
   </div>
 </div>
 <div id="toastHost" class="toast-host" aria-live="polite"></div>

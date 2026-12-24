@@ -109,10 +109,11 @@ test('全局地图投影：整条环道和三个检查点、起终点都在画�
     const [x, y] = layout.project(marker.x, marker.z);
     assert.ok(x >= padding && x <= width - padding && y >= padding && y <= height - padding, marker.id);
   }
-  // Checkpoints sit at 25/50/75% of the lap and differ from start/finish.
-  for (let i = 0; i < 3; i++) {
-    const p = sampleRoute(track.route, (i + 1) * 0.25);
-    assert.ok(Math.hypot(p.x - track.checkpoints[i].x, p.z - track.checkpoints[i].z) < 1);
+  // v7.3: checkpoints sit on the centreline at their post-shortcut stations.
+  for (const cp of track.checkpoints) {
+    assert.ok(cp.station > 0.3 && cp.station < 0.95);
+    const p = sampleRoute(track.route, cp.station);
+    assert.ok(Math.hypot(p.x - cp.x, p.z - cp.z) < 1, `${cp.id}@${cp.station}`);
   }
   assert.deepEqual(sampleRoute(track.route, 0), { x: track.route[0][0], z: track.route[0][1] });
   assert.ok(Math.hypot(sampleRoute(track.route, 1).x - track.route[0][0], sampleRoute(track.route, 1).z - track.route[0][1]) < 1e-6);
@@ -180,4 +181,42 @@ test('v7.1 电脑竞速页面接线：PC 画面 + 本机手柄绑定弹层 + 手
   assert.match(qr, /MIT license/);
   assert.ok(fs.existsSync(path.join(arena, 'manifest.webmanifest')));
   assert.ok(fs.existsSync(path.join(arena, 'assets', 'icon.svg')));
+});
+
+test('热点首次连接：二维码先走 HTTP 安装引导页，再打开 HTTPS 体感手柄', () => {
+  const app = fs.readFileSync(path.join(arena, 'js', 'app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(arena, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(arena, 'arena.css'), 'utf8');
+  const setup = fs.readFileSync(path.join(root, 'controller', 'setup.html'), 'utf8');
+  const sync = fs.readFileSync(path.join(root, 'tools', 'sync-static.mjs'), 'utf8');
+  assert.match(app, /bootstrapUrl: ''/, '手柄状态需保存后端返回的首次连接引导地址');
+  assert.match(app, /this\.phone\.bootstrapUrl = String\(data\.bootstrapUrl \|\| ''\)/);
+  assert.match(app, /const handoffUrl = phone\.bootstrapUrl \|\| phone\.controllerUrl/);
+  assert.match(app, /this\._renderQr\(handoffUrl, this\.el\.phonePairQr\)/);
+  assert.match(html, /id="phoneSetupLink"/);
+  assert.match(html, /手机开热点、电脑连热点也可以/);
+  assert.match(css, /\.phone-setup-link/);
+  assert.match(setup, /href="\/snowrush-local-ca\.crt"/, '引导页必须提供公开根证书下载');
+  assert.match(setup, /new URLSearchParams\(location\.hash\.replace\(\/\^#\/, ''\)\)/, '配对目标必须从 fragment 读取');
+  assert.match(setup, /new URL\('\/controller\?code=' \+ encodeURIComponent\(code\)/, '只在本机主机名上重建 HTTPS 手柄目标');
+  assert.match(setup, /wsUrl\.protocol === 'wss:'/, '只允许重建 WSS 网关目标');
+  assert.match(setup, /guideAndroid/);
+  assert.match(setup, /guideIos/);
+  assert.match(sync, /'index\.html', 'setup\.html'/);
+});
+
+test('手机输入可靠性：旧体感样本会失效，推进按钮可覆盖误判体感刹车', () => {
+  const app = fs.readFileSync(path.join(root, 'controller', 'js', 'app.js'), 'utf8');
+  const core = fs.readFileSync(path.join(root, 'controller', 'js', 'core.js'), 'utf8');
+  const ws = fs.readFileSync(path.join(root, 'controller', 'js', 'ws-client.js'), 'utf8');
+  assert.match(core, /const TILT_SAMPLE_TTL_MS = 250/);
+  assert.match(core, /function isTiltSampleFresh\(tiltState, now, ttlMs\)/);
+  assert.match(app, /Core\.isTiltSampleFresh\(tilt, performance\.now\(\)\)/);
+  assert.match(app, /function neutralizeTiltOutput\(\)/);
+  assert.match(app, /if \(throttleButton && !brakeButton\) base\.brake = 0/);
+  assert.match(app, /neutralizeTiltOutput\(\);\s*sendInput\(true\);\s*\}\s*releaseAllKeys\(true\)/, '切后台前要清空旧体感输出');
+  assert.match(ws, /Number\(ws\.bufferedAmount\) > 1024/);
+  assert.match(app, /window\.addEventListener\('pageshow', resumeLink\)/, '浏览器恢复页面时要补发探测与输入');
+  assert.match(app, /window\.addEventListener\('online', resumeLink\)/);
+  assert.match(app, /state\.started && state\.wakeEnabled && !state\.wakeLock/, '屏幕解锁时要重新申请常亮锁');
 });

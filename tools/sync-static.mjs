@@ -32,7 +32,7 @@ for (const staticDir of targets) {
   const ctrlTarget = path.join(staticDir, 'controller');
   await rm(ctrlTarget, { recursive: true, force: true });
   await mkdir(ctrlTarget, { recursive: true });
-  for (const item of ['index.html', 'config.js', 'manifest.webmanifest', 'assets', 'css', 'js']) {
+  for (const item of ['index.html', 'setup.html', 'config.js', 'manifest.webmanifest', 'assets', 'css', 'js']) {
     await cp(path.join(controller, item), path.join(ctrlTarget, item), { recursive: true });
   }
   console.log('同步完成：', staticDir);

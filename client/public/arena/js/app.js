@@ -3,6 +3,7 @@ import { ControlModel, NEUTRAL_INPUT, bindKeyboard } from './controls.js';
 import { TrackMap } from './map.js';
 import { arenaApi, ArenaSocket } from './net.js';
 import { EngineHost } from './engine-host.js';
+import { SHIPS, getShip, normalizeShipId } from './ship-catalog.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -52,6 +53,7 @@ class ArenaApp {
     this.race = this._blankRace();
     this.telemetry = null;
     this.livePlayers = [];
+    this.shipId = this._loadShipId();
     this.phone = this._blankPhone();
     this._impactSequence = 0;
     this._lastCollisionCount = 0;
@@ -68,8 +70,69 @@ class ArenaApp {
     };
   }
 
+  _loadShipId() {
+    try { return normalizeShipId(localStorage.getItem('hexrush.arena.ship')); } catch (e) { return 'feisar'; }
+  }
+
+  _saveShipId() {
+    try { localStorage.setItem('hexrush.arena.ship', this.shipId); } catch (e) { /* private mode */ }
+  }
+
+  _renderShipPicker() {
+    const grid = this.el.shipPickerGrid;
+    if (!grid) return;
+    grid.replaceChildren();
+    for (const s of SHIPS) {
+      const active = s.id === this.shipId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ship-card${active ? ' is-active' : ''}`;
+      btn.dataset.ship = s.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      btn.style.setProperty('--ship-accent', s.accent);
+      const thumb = document.createElement('span');
+      thumb.className = 'ship-thumb';
+      const img = document.createElement('img');
+      img.src = `../hexgl/ships/thumbs/${s.id}.png`;
+      img.alt = `${s.name} 高科技风格渲染图`;
+      img.width = 288; img.height = 288; img.draggable = false;
+      thumb.appendChild(img);
+      const name = document.createElement('span');
+      name.className = 'ship-name';
+      const b = document.createElement('b'); b.textContent = s.name;
+      const small = document.createElement('small'); small.textContent = s.tag;
+      name.append(b, small);
+      const pick = document.createElement('span');
+      pick.className = 'ship-pick';
+      pick.textContent = active ? '◆ 已选座驾' : '选择此船';
+      btn.append(thumb, name, pick);
+      btn.addEventListener('click', () => this._selectShip(s.id));
+      grid.appendChild(btn);
+    }
+    const cur = getShip(this.shipId);
+    if (this.el.shipPickerCurrent) {
+      this.el.shipPickerCurrent.style.setProperty('--ship-accent', cur.accent);
+      this.el.shipPickerCurrent.replaceChildren();
+      const curLabel = document.createElement('span'); curLabel.textContent = '当前座驾：';
+      const curName = document.createElement('b'); curName.textContent = `${cur.name} · ${cur.tag}`;
+      const curDesc = document.createElement('small'); curDesc.textContent = cur.desc;
+      this.el.shipPickerCurrent.append(curLabel, curName, curDesc);
+    }
+  }
+
+  _selectShip(id) {
+    const next = normalizeShipId(id);
+    if (next === this.shipId) return;
+    this.shipId = next;
+    this._saveShipId();
+    this._renderShipPicker();
+    const cur = getShip(next);
+    this._toast(`已选择 ${cur.name} · 五艘飞船操控一致，仅外观不同`, 'ok', 1800);
+  }
+
   _blankPhone() {
-    return { code: '', expiresAt: 0, controllerUrl: '', connected: false, busy: false };
+    return { code: '', expiresAt: 0, controllerUrl: '', bootstrapUrl: '', connected: false, busy: false };
   }
 
   async init() {
@@ -96,6 +159,7 @@ class ArenaApp {
       this._toast('赛道地图数据加载失败，请刷新页面重试', 'error', 4200);
     }
     this._heroRaf = requestAnimationFrame(this._heroLoopBound);
+    this._renderShipPicker();
     if (this._joinFromLink) {
       this.el.nameInput.focus({ preventScroll: true });
       document.querySelector('.play-card')?.classList.add('is-invited');
@@ -403,7 +467,7 @@ class ArenaApp {
     this._setNet('busy', '正在创建房间…');
     const sentAt = Date.now();
     try {
-      const data = await arenaApi.createRoom({ name, laps, difficulty, trackId: this.selectedTrackId });
+      const data = await arenaApi.createRoom({ name, laps, difficulty, trackId: this.selectedTrackId, shipId: normalizeShipId(this.shipId) });
       this.clock.sample(data.serverNow, sentAt, Date.now());
       this._enterSession(data);
     } catch (error) {
@@ -429,7 +493,7 @@ class ArenaApp {
     this._setNet('busy', '正在加入房间…');
     const sentAt = Date.now();
     try {
-      const data = await arenaApi.joinRoom(code, name);
+      const data = await arenaApi.joinRoom(code, name, normalizeShipId(this.shipId));
       this.clock.sample(data.serverNow, sentAt, Date.now());
       this._enterSession(data);
     } catch (error) {
@@ -443,6 +507,8 @@ class ArenaApp {
     this._setHomeBusy(false);
     this._leaving = false;
     this.clock.bestRttMs = Infinity;
+    this.shipId = normalizeShipId(data.player?.shipId || this.shipId);
+    this._saveShipId();
     this.session = {
       wsUrl: data.wsUrl,
       inviteBaseUrl: data.inviteBaseUrl,
@@ -505,7 +571,7 @@ class ArenaApp {
     if (this.el.phoneStatus) {
       this.el.phoneStatus.textContent = connected
         ? '已连接 · 陀螺仪转向与手机按键正控制这台电脑的飞船'
-        : (this.phone.code ? `等待手机扫码绑定 · 配对码 ${this.phone.code}` : '未绑定 · 可点击右侧按钮扫码绑定，或直接用电脑键盘驾驶');
+        : (this.phone.code ? `等待手机扫码连接 · 配对码 ${this.phone.code} · 首次需在手机上安装一次证书` : '未绑定 · 可点击右侧按钮扫码绑定，或直接用电脑键盘驾驶');
     }
     if (this.el.btnPairPhone) this.el.btnPairPhone.textContent = connected ? '查看 / 更换手柄' : '绑定手机手柄';
     if (this.el.hudController) this.el.hudController.dataset.connected = connected ? 'true' : 'false';
@@ -529,7 +595,11 @@ class ArenaApp {
     }
     this.el.btnPhonePairRefresh.disabled = !!phone.busy;
     this.el.btnPhonePairRefresh.textContent = phone.code ? '刷新配对码' : '重新生成';
-    if (phone.controllerUrl) this._renderQr(phone.controllerUrl, this.el.phonePairQr);
+    // The plain-HTTP onboarding page is the reliable first entry point: phones
+    // cannot load the HTTPS controller until they trust the local root CA.
+    const handoffUrl = phone.bootstrapUrl || phone.controllerUrl;
+    if (this.el.phoneSetupLink) this.el.phoneSetupLink.textContent = handoffUrl || '--';
+    if (handoffUrl) this._renderQr(handoffUrl, this.el.phonePairQr);
   }
 
   async _onPairPhone() {
@@ -546,6 +616,7 @@ class ArenaApp {
       this.phone.code = String(data.code || '');
       this.phone.expiresAt = Number(data.expiresAt) || 0;
       this.phone.controllerUrl = String(data.controllerUrl || '');
+      this.phone.bootstrapUrl = String(data.bootstrapUrl || '');
       this.phone.connected = false;
       this.phone.busy = false;
       this._renderPhonePair();
@@ -554,6 +625,7 @@ class ArenaApp {
       this.phone.busy = false;
       this.phone.code = '';
       this.phone.controllerUrl = '';
+      this.phone.bootstrapUrl = '';
       this.el.phonePairCode.textContent = '----';
       this.el.phonePairStatus.dataset.state = 'error';
       this.el.phonePairStatus.textContent = error.message || '生成配对码失败，请重试';
@@ -995,6 +1067,15 @@ class ArenaApp {
       const nameText = document.createElement('span'); nameText.textContent = p.name + (p.id === selfId ? '（你）' : '');
       name.appendChild(nameText);
       if (p.isHost) { const tag = document.createElement('i'); tag.textContent = '房主'; name.appendChild(tag); }
+      const ship = getShip(p.shipId);
+      const shipChip = document.createElement('span');
+      shipChip.className = 'pilot-ship';
+      shipChip.style.setProperty('--ship-accent', ship.accent);
+      const shipImg = document.createElement('img');
+      shipImg.src = `../hexgl/ships/thumbs/${ship.id}.png`;
+      shipImg.alt = `${ship.name} 缩略图`; shipImg.width = 32; shipImg.height = 32; shipImg.draggable = false;
+      const shipTxt = document.createElement('span'); shipTxt.textContent = `座驾 · ${ship.name}`;
+      shipChip.append(shipImg, shipTxt);
       const sub = document.createElement('div'); sub.className = 'pilot-sub';
       const dot = document.createElement('i');
       let status;
@@ -1004,7 +1085,7 @@ class ArenaApp {
       else status = '已就绪 · 待准备';
       if (p.connected && p.controllerConnected) status += ' · 手机体感手柄已连接';
       sub.appendChild(dot); sub.appendChild(document.createTextNode(status));
-      info.appendChild(name); info.appendChild(sub);
+      info.appendChild(name); info.appendChild(shipChip); info.appendChild(sub);
       const state = document.createElement('span'); state.className = 'pilot-state';
       state.textContent = !p.connected ? 'OFFLINE' : p.ready ? 'READY' : p.prepared ? 'STANDBY' : 'LOADING';
       card.append(avatar, info, state);
@@ -1026,6 +1107,7 @@ class ArenaApp {
     this.engine.start({
       laps: this.race.laps, difficulty: this.race.difficulty, sync: true,
       goAt: this.race.startAt, clockOffsetMs: this.clock.offsetMs, gridSlot: this._selfPlayer()?.slot || 0,
+      shipId: normalizeShipId(this._selfPlayer()?.shipId || this.shipId),
     });
   }
 
@@ -1159,7 +1241,7 @@ class ArenaApp {
     const selfId = this.session.self.id;
     const list = (this.livePlayers.length ? this.livePlayers : (this.room?.players || []))
       .filter((p) => p.id !== selfId && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.z)))
-      .map((p) => ({ id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, z: p.z, yaw: p.yaw || 0, status: p.status, connected: p.connected }));
+      .map((p) => ({ id: p.id, name: p.name, color: p.color, shipId: normalizeShipId(p.shipId), x: p.x, y: p.y, z: p.z, yaw: p.yaw || 0, status: p.status, connected: p.connected }));
     this.engine.rivals(list);
   }
 

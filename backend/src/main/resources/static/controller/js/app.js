@@ -418,6 +418,13 @@
     watchTimer: null
   };
 
+  /** 清空仍在缓存的体感姿态，防止传感器停更/旋转后把旧的后仰刹车当成实时输入继续重发。 */
+  function neutralizeTiltOutput() {
+    if (!tilt.last) return;
+    tilt.last = Object.assign({}, tilt.last, { steer: 0, throttle: 0, brake: 0, deltaX: 0, deltaY: 0 });
+    tilt.lastAt = performance.now();
+  }
+
   function readAngle() {
     return Core.readOrientationAngle(window);
   }
@@ -545,7 +552,7 @@
     if (tilt.status === 'active' && tilt.last) {
       tilt.mapper.calibrate();
       // 立即把输出归零，避免传感器事件暂停时仍沿用旧姿态；后续样本到达后由映射器继续计算
-      tilt.last = Object.assign({}, tilt.last, { steer: 0, throttle: 0, brake: 0, deltaX: 0, deltaY: 0 });
+      neutralizeTiltOutput();
       sendInput(true);
       toast('已校准：当前姿态设为中立位');
       return true;
@@ -562,6 +569,8 @@
       state.recalTimer = null;
       if (tilt.status === 'active' && tilt.want) {
         tilt.mapper.calibrate();
+        neutralizeTiltOutput();
+        sendInput(true);
         if (why) toast(why, { ms: 1600 });
       }
     }, delay);
@@ -572,6 +581,8 @@
     if (state.lastAngle === angle) return;
     state.lastAngle = angle;
     if (tilt.want && (tilt.status === 'active' || tilt.status === 'waiting')) {
+      neutralizeTiltOutput();
+      sendInput(true);
       scheduleRecalibrate(450, '屏幕方向变化，已重新校准');
     }
   }
@@ -633,7 +644,20 @@
       sentinel.addEventListener('release', function () {
         if (state.wakeLock === sentinel) {
           state.wakeLock = null;
-          if (document.visibilityState === 'visible') setWake('off', '关');
+          // Some Android browsers release a screen wake lock after a while or
+          // during a transient visibility change. Keep the controller awake by
+          // re-acquiring it while the page is visibly paired, instead of silently
+          // letting the screen sleep and freezing the sensor/WebSocket timers.
+          if (document.visibilityState === 'visible' && state.started && state.wakeEnabled) {
+            setWake('off', '重新获取…');
+            setTimeout(function () {
+              if (state.started && state.wakeEnabled && !state.wakeLock && document.visibilityState === 'visible') {
+                requestWakeLock();
+              }
+            }, 600);
+          } else {
+            setWake('off', '关');
+          }
         }
       });
     } catch (err) {
@@ -801,6 +825,8 @@
 
   function computeInput() {
     const dbg = state.debugInput;
+    const throttleButton = state.buttons.throttle || state.keys.up;
+    const brakeButton = state.buttons.brake || state.keys.down;
     let base;
     if (dbg.active) {
       base = {
@@ -809,8 +835,11 @@
         brake: Core.clamp(dbg.brake + dbg.kbBrake, 0, 1),
         drift: dbg.drift ? 1 : 0
       };
-    } else if (state.mode === 'tilt' && tilt.status === 'active' && tilt.last) {
+    } else if (state.mode === 'tilt' && Core.isTiltSampleFresh(tilt, performance.now())) {
       base = { steer: tilt.last.steer, throttle: tilt.last.throttle, brake: tilt.last.brake };
+      // 明确的“推进”按钮必须能覆盖体感误判出的刹车；若同时按住刹车按钮/键盘 S，
+      // 仍由显式刹车优先。这样旋转瞬间的旧姿态不会让手机油门静默失效。
+      if (throttleButton && !brakeButton) base.brake = 0;
     } else if (state.mode === 'keyboard') {
       const k = state.keys;
       base = {
@@ -823,8 +852,8 @@
     }
     return Core.composeInput({
       base: base,
-      throttleButton: state.buttons.throttle || state.keys.up,
-      brakeButton: state.buttons.brake || state.keys.down,
+      throttleButton: throttleButton,
+      brakeButton: brakeButton,
       driftButton: state.buttons.drift || state.keys.drift,
       airbrakeLeft: state.keys.airLeft,
       airbrakeRight: state.keys.airRight
@@ -1305,6 +1334,22 @@
     el.confirmCancel.addEventListener('click', function () { hideOverlay('confirm'); });
     el.confirmOk.addEventListener('click', function () { doRestart(); });
 
+    // Hotspot hand-off, screen unlock and bfcache restore may resume timers late.
+    // Ask the connection manager to probe/accelerate reconnect and push a fresh
+    // input immediately instead of waiting for the next frozen timer tick.
+    const resumeLink = function () {
+      if (!state.conn || state.conn.state === 'rejected' || state.conn.state === 'stopped') return;
+      state.conn.resume();
+      if (isPaired()) {
+        startTicker();
+        sendInput(true);
+      }
+      if (state.started) requestWakeLock();
+    };
+    window.addEventListener('online', resumeLink);
+    window.addEventListener('pageshow', resumeLink);
+    window.addEventListener('focus', resumeLink);
+
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('keyup', onKeyUp);
     // 失焦（切换窗口 / Alt+Tab）时松开所有键盘按键，避免角色持续前进或转向
@@ -1327,12 +1372,20 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         state.hiddenAt = performance.now();
+        if (state.mode === 'tilt') {
+          neutralizeTiltOutput();
+          sendInput(true);
+        }
         releaseAllKeys(true);
         releaseWakeLock();
       } else {
         requestWakeLock();
         if (state.conn && state.conn.state !== 'rejected' && state.conn.state !== 'stopped') {
           state.conn.resume();
+        }
+        if (isPaired()) {
+          startTicker();
+          sendInput(true);
         }
         if (tilt.status === 'active' && tilt.want) {
           scheduleRecalibrate(350, '已回到前台，已重新校准');
@@ -1465,6 +1518,7 @@
         status: tilt.status,
         samples: tilt.samples,
         lastAt: tilt.lastAt,
+        fresh: Core.isTiltSampleFresh(tilt, performance.now()),
         last: tilt.last ? { steer: tilt.last.steer, throttle: tilt.last.throttle, brake: tilt.last.brake, deltaX: tilt.last.deltaX, deltaY: tilt.last.deltaY, angle: tilt.last.angle } : null
       },
       angle: readAngle(),

@@ -1,0 +1,21 @@
+{
+  "name": "hexrush-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HexRush 极速光轨 · 独立离线桌面版（Electron 壳 + 本地离线单机服务，画面与网页版同一 WebGL 渲染栈）",
+  "main": "main.cjs",
+  "author": "HexRush",
+  "license": "MIT",
+  "scripts": {
+    "sync-game": "node scripts/sync-game.mjs",
+    "prestart": "node scripts/sync-game.mjs",
+    "start": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "prepackage": "node scripts/sync-game.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

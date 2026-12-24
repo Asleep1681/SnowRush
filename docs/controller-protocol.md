@@ -10,7 +10,7 @@
 1. 玩家先建立 WS，网关绑定配对码；手柄再连接，两端各收到一次 `{"type":"paired","ok":true,"code":"1234"}`。
 2. 码不存在/过期为 `{"type":"paired","ok":false,"message":"配对码无效或已过期"}` 并关闭；码存在但一方暂时不在线时另一端可先绑定等待。
 3. 任一端断线清理（`clearPlayer/clearController`）或同一端用新通道替换（`bindPlayer/bindController`）时都会复位 `pairedSent`；双方再次就绪会重新向两端发 `paired`。因此手机 watchdog 自动重连、PC 网关重连后不会卡在 PAIRING/等待状态。首次正常配对仍只通知一次，不会重复。
-4. 手柄 5s 发 ping，网关回 pong；20s 无任何入站消息由看门狗断开并退避重连（1/2/4/5s）。玩家心跳同样处理。
+4. 手柄 5s 发 ping，网关回 pong；手柄 20s 无服务端消息由看门狗断开并退避重连（1/2/4/5s）。网关默认 45s 无任何入站消息才清理失活通道（`GATEWAY_HEARTBEAT_TIMEOUT_SECONDS`），留出热点抖动/手机重连窗口。手机从后台或网络切换恢复时（`visibilitychange/pageshow/focus/online`）立即补发 ping 和最新输入；若静默已超过看门狗阈值则立即重建连接。
 
 ## 手柄 → 玩家：`input`（约 30Hz）
 
@@ -30,6 +30,12 @@
 旧字段 `tuck`、`jump`、`pause` 不属于 v3；即使夹带也被忽略/丢弃。真实网关 `forwardInput` 只重新构造 `type,seq,steer,throttle,brake,airbrake,drift` 七字段，数值钳制到上表范围并四舍五入 4 位。mock 网关对非数字 `drift` 报错，越界数字钳制并计入 `invalidFields`；缺省 `drift` 按 0。
 
 体感映射（`ControllerCore.createTiltMapper`）：`steer` 来自标定后左右倾角，前倾为正 `throttle`，后仰为正 `brake`；死区/范围/平滑见 `TILT_DEFAULTS`。`composeInput` 将大按钮的 throttle/brake/drift 强制为 1，并保留 `airbrake` 兼容输入。
+
+输入可靠性补充：
+
+- 只有最近 `250ms` 内更新过方向样本的 `active` 体感姿态才参与 `steer/throttle/brake` 合成（`TILT_SAMPLE_TTL_MS`）。切后台、旋转屏幕或传感器暂停前缓存的后仰刹车会被立即清零，不会由 30Hz ticker 当作新鲜姿态反复重发；推进/刹车等按钮输入不依赖体感样本，仍可独立发送。
+- 仅按住“推进”按钮（且没有同时按住刹车/键盘 S）时，显式推进优先并清除体感误判的 `brake`；同时按刹车时仍由刹车优先。
+- 浏览器 WebSocket 的 `bufferedAmount > 1024` 时，新的 `input` 姿态帧直接丢弃，让下一次 ticker 发送最新姿态；`ping` 与 `event` 不受该丢弃规则影响。丢帧计入 `connStats.inputsSkipped`，不递增已成功发送的 `seq`。
 
 ## 手柄事件 `event`（白名单）
 
@@ -75,7 +81,9 @@ PC 主机在竞速中约 10Hz 发遥测；检测到真实碰撞计数上升沿�
 
 ## 已知限制
 
-- PC 前端 `NetClient` 尚不会像手机端那样自动重连；后端已支持同一配对码重连并重发 paired，手机侧自动重连已可用。PC 刷新/重新打开后重新登录申请新码即可；不自动重连时仍可用键盘继续当前比赛。
+- 旧单人模式配对码（5000–9999）采用滑动有效期：等待配对且从未活动时仍按签发后 10 分钟过期；一旦 PC 或手机通道绑定并有输入/心跳，就从最近活动起重新获得 10 分钟窗口。仅靠 PC 心跳保持在线也可以让手机短暂断线后使用原码重连；双方都停止活动超过 TTL 后正常回收。
+- PC 旧单人 `NetClient` 断线后保留同一配对码/token 自动重连（500ms 起、2× 退避、5s 封顶），重连后由网关重新下发 `paired` 恢复输入；主动关闭或重新配对不会残留重连定时器。Arena 电脑端与手柄端也均会自动重连。
 - 没有 WebRTC/低延迟 UDP；30Hz WebSocket+LAN 已可操控。`race_state` 为尽力而为遥测，不用于成绩结算。
+- 首次使用本地 HTTPS 时必须让手机信任 `snowrush-local-ca.crt`。电脑端二维码在 HTTPS 模式下先指向明文 `http://<热点IP>:8088/controller/setup` 引导页（只提供说明与公开证书下载），避免手机在未信任证书时直接被 TLS 警告拦截。
 - 真机陀螺仪需要安全上下文：HTTPS 或 localhost；后端 HTTPS 模式的 LAN 明文手柄入口见根 README。实际振动手感与 iOS 不支持振动 API 的边界需真机确认。
 - 跨公网/VPN 延迟与 NAT 不在演示范围。

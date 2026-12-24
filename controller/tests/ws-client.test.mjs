@@ -415,6 +415,19 @@ test('resume：rejected / stopped 状态下不重连', () => {
   assert.equal(FakeWS.instances.length, 1);
 });
 
+test('resume：仍处于有效期的配对立即补发 ping 探测，不等待周期心跳', () => {
+  const env = setup({ watchdogMs: 60000 });
+  const { clock, conn } = env;
+  conn.start();
+  const ws = env.pair(); // t=0：配对首包 ping
+  clock.advance(5000); // t=5000：一次周期心跳
+  const before = ws.sent.length;
+  conn.resume();
+  assert.equal(ws.sent.length, before + 1);
+  assert.deepEqual(JSON.parse(ws.sent[ws.sent.length - 1]), { type: 'ping', t: 5000 });
+  assert.equal(conn.state, 'paired');
+});
+
 test('send：仅配对成功后发送；超长消息拒绝；stop 后不再发送', () => {
   const env = setup();
   const { conn, clock } = env;
@@ -527,4 +540,18 @@ test('不注入 WebSocket 实现且环境无 WebSocket 时进入 rejected 并提
   } finally {
     globalThis.WebSocket = orig;
   }
+});
+
+test('拥塞保护：输入缓冲积压时丢弃旧姿态帧，心跳/事件不被连带丢弃', () => {
+  const env = setup();
+  env.conn.start();
+  const ws = env.pair();
+  const sentBefore = ws.sent.length;
+  ws.bufferedAmount = 2048;
+  assert.equal(env.conn.send({ type: 'input', seq: 1, steer: 0.8, throttle: 1, brake: 0 }), false);
+  assert.equal(ws.sent.length, sentBefore, '积压期间不得继续排队旧输入');
+  assert.equal(env.conn.getStats().inputsSkipped, 1);
+  assert.equal(env.conn.send({ type: 'ping', t: 99 }), true, '心跳仍应发送以维护连接');
+  ws.bufferedAmount = 0;
+  assert.equal(env.conn.send({ type: 'input', seq: 2, steer: 0.1, throttle: 1, brake: 0 }), true, '链路排空后立即恢复最新输入');
 });

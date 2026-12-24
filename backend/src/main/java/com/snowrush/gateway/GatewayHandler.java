@@ -170,6 +170,9 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             return;
         }
         heartbeatTracker.touch(ch);
+        // 旧单人配对码原本从签发起固定 10 分钟过期；正在比赛的活跃通道继续
+        // 有输入/心跳时应滑动续期，否则第 10 分钟会无提示地失去转发。
+        pairService.touch(new ChannelImpl(ch));
         String payload = text.text();
         try {
             JsonNode node = json.readTree(payload);
@@ -229,6 +232,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
                     pong.put("serverNow", arenaService.serverNow());
                     sendText(ch, toJson(pong));
                 }
+                case "ship" -> arenaService.setShip(room, player, node.path("shipId").asText("feisar"));
                 case "ready" -> arenaService.setReady(room, player, node.path("ready").asBoolean(false));
                 case "prepared" -> arenaService.setPrepared(room, player, node.path("ready").asBoolean(false));
                 case "start" -> arenaService.startRace(room, player);
@@ -356,6 +360,9 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             ack.put("bestLapMs", result.bestLapMs());
             ack.put("rank", result.rank());
             ack.put("pointsAwarded", result.pointsAwarded());
+            ack.put("stars", result.stars());
+            ack.put("starsTotal", result.starsTotal());
+            ack.put("balanceStars", result.balanceStars());
             sendText(ch, toJson(ack));
         } catch (com.snowrush.common.ApiException e) {
             sendError(ch, e.getMessage());

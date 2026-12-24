@@ -1,6 +1,7 @@
 package com.snowrush.arena;
 
 import com.snowrush.config.GatewayProperties;
+import com.snowrush.config.OnboardingProperties;
 import com.snowrush.gateway.GatewayServer;
 import com.snowrush.game.PairService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URLEncoder;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,21 +29,25 @@ public class ArenaController {
     private final ArenaService arena;
     private final GatewayProperties gateway;
     private final GatewayServer gatewayServer;
+    private final OnboardingProperties onboarding;
 
-    public ArenaController(ArenaService arena, GatewayProperties gateway, GatewayServer gatewayServer) {
+    public ArenaController(ArenaService arena, GatewayProperties gateway, GatewayServer gatewayServer,
+                           OnboardingProperties onboarding) {
         this.arena = arena;
         this.gateway = gateway;
         this.gatewayServer = gatewayServer;
+        this.onboarding = onboarding;
     }
 
     @PostMapping("/rooms")
     public Map<String, Object> create(@RequestBody(required = false) Map<String, Object> body,
                                       HttpServletRequest request) {
         String name = string(body, "name");
+        String shipId = string(body, "shipId");
         int laps = integer(body, "laps", 1);
         int difficulty = integer(body, "difficulty", 0);
         String trackId = string(body, "trackId");
-        Map<String, Object> result = new LinkedHashMap<>(arena.createRoom(name, laps, difficulty, trackId));
+        Map<String, Object> result = new LinkedHashMap<>(arena.createRoom(name, laps, difficulty, trackId, shipId));
         decorateUrls(result, request);
         return result;
     }
@@ -50,7 +56,7 @@ public class ArenaController {
     public Map<String, Object> join(@PathVariable String code,
                                     @RequestBody(required = false) Map<String, Object> body,
                                     HttpServletRequest request) {
-        Map<String, Object> result = new LinkedHashMap<>(arena.joinRoom(code, string(body, "name")));
+        Map<String, Object> result = new LinkedHashMap<>(arena.joinRoom(code, string(body, "name"), string(body, "shipId")));
         decorateUrls(result, request);
         return result;
     }
@@ -69,7 +75,10 @@ public class ArenaController {
                                               HttpServletRequest request) {
         Map<String, Object> result = new LinkedHashMap<>(arena.issueControllerCode(
                 string(body, "room"), string(body, "player"), string(body, "token")));
-        result.put("controllerUrl", controllerUrl(request, String.valueOf(result.get("code"))));
+        String controllerUrl = controllerUrl(request, String.valueOf(result.get("code")));
+        result.put("controllerUrl", controllerUrl);
+        String bootstrapUrl = onboardingUrl(request, controllerUrl);
+        if (bootstrapUrl != null) result.put("bootstrapUrl", bootstrapUrl);
         return result;
     }
 
@@ -102,6 +111,43 @@ public class ArenaController {
         return pageScheme + "://" + authority(host, pagePort) + "/controller?code="
                 + URLEncoder.encode(code, StandardCharsets.UTF_8)
                 + "&ws=" + URLEncoder.encode(wsUrl, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 手机首次连接的 HTTP 引导地址。证书未安装前，HTTPS 手柄页会被浏览器直接拦截；
+     * 引导页只提供公开根证书下载，安装后再打开 HTTPS 手柄页。目标放在 #fragment 中，
+     * 因而配对码不会出现在明文 HTTP 请求里；未启用引导端口或非 HTTPS 时不返回该字段。
+     */
+    private String onboardingUrl(HttpServletRequest request, String controllerUrl) {
+        boolean secure = request.isSecure() || "https".equalsIgnoreCase(request.getScheme());
+        if (!secure || onboarding.port() <= 0) return null;
+        return onboardingUrl(advertisedHost(request), onboarding.port(), controllerUrl);
+    }
+
+    static String onboardingUrl(String host, int port, String controllerUrl) {
+        try {
+            URI target = URI.create(controllerUrl);
+            String rawQuery = target.getRawQuery() == null ? "" : target.getRawQuery();
+            String code = null;
+            String ws = null;
+            for (String pair : rawQuery.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) continue;
+                String key = pair.substring(0, eq);
+                String value = pair.substring(eq + 1);
+                if ("code".equals(key)) code = value;
+                else if ("ws".equals(key)) ws = value;
+            }
+            if (code == null || ws == null || target.getPort() <= 0) {
+                throw new IllegalArgumentException("controller URL missing code/ws/port");
+            }
+            // Keep the QR compact: the HTTP setup page rebuilds the HTTPS target
+            // from these fragment fields. Nothing after '#' is sent over HTTP.
+            return "http://" + authority(host, port) + "/controller/setup#code=" + code
+                    + "&port=" + target.getPort() + "&ws=" + ws;
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("无法构造手机首次连接地址", e);
+        }
     }
 
     private String advertisedHost(HttpServletRequest request) {

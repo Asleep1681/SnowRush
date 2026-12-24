@@ -24,4 +24,10 @@ public class StaticPageController {
         String query = request.getQueryString();
         return "redirect:/controller/index.html" + (query == null || query.isBlank() ? "" : "?" + query);
     }
+
+    /** 手机首次连接的明文 HTTP 引导页；配对目标放在 #fragment 中，不经过 HTTP 请求日志。 */
+    @GetMapping("/controller/setup")
+    public String controllerSetup() {
+        return "redirect:/controller/setup.html";
+    }
 }

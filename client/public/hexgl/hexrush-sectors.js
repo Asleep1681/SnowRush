@@ -26,6 +26,7 @@
   function gateMath(g) {
     return {
       id: g.id, label: g.label, halfWidth: g.halfWidth,
+      archHalfWidth: g.archHalfWidth || g.halfWidth,
       x: g.x, z: g.z, tx: g.tx, tz: g.tz, rx: g.rx, rz: g.rz
     };
   }
@@ -134,10 +135,24 @@
   function rawDeck(heightData, maps, x, z) {
     var px = Math.round(maps.width / 2 + x * maps.ratio);
     var py = Math.round(maps.height / 2 + z * maps.ratio);
-    if (px < 0 || py < 0 || px >= maps.width || py >= maps.height) return 0;
+    if (px < 0 || py < 0 || px >= maps.width || py >= maps.height) return null;
     var i = (py * maps.width + px) * 4;
     var v = heightData[i] + heightData[i + 1] * 255 + heightData[i + 2] * 65025;
-    return v < 16777 ? v / 10 - 1 : 0;
+    return v < 16777 ? v / 10 - 1 : null;
+  }
+
+  /** Lateral reach of the pavement from a gate centre along its right vector. */
+  function deckReach(gd, sign, heightData, maps) {
+    var last = 0, gap = 0;
+    for (var o = 0.25; o <= 110; o += 0.25) {
+      var y = rawDeck(heightData, maps, gd.x + gd.rx * sign * o, gd.z + gd.rz * sign * o);
+      if (y !== null) { last = o; gap = 0; }
+      else {
+        gap += 0.25;
+        if (gap > 3.0) break; // bridge one quantised pixel, stop at the sky
+      }
+    }
+    return last;
   }
 
   function signTexture(gd, accent, kind) {
@@ -234,7 +249,11 @@
   }
 
   function buildGate(scene, gd, kind, index, shared, heightData, maps) {
-    var gy = rawDeck(heightData, maps, gd.x, gd.z);
+    var deckY = rawDeck(heightData, maps, gd.x, gd.z);
+    var gy = deckY === null ? 0 : deckY;
+    // v7.2: the visual arch is wider than the old 60 half-width so the pylon
+    // feet stand beside the real deck edge instead of inside the outer lane.
+    var archHW = gd.archHalfWidth || gd.halfWidth;
     var group = new THREE.Object3D();
     group.name = 'v7-gate:' + gd.id;
     group.position.set(gd.x, gy, gd.z);
@@ -283,7 +302,7 @@
       return out;
     }
 
-    var pylonX = gd.halfWidth + 6.6;
+    var pylonX = archHW + 6.6;
     // Kept low enough that the whole arch + sign stay in the chase-camera
     // frame even on uphill bends, while leaving >20 units for the ship.
     var pylonH = 34;
@@ -325,12 +344,12 @@
     // Light curtain across the middle of the road; brighter on the next
     // required checkpoint, green once its timing plane has been cleared.
     if (kind === 'sector') {
-      var curtain = new THREE.Mesh(new THREE.PlaneGeometry(gd.halfWidth * 2 - 6, 32), curtainMat);
+      var curtain = new THREE.Mesh(new THREE.PlaneGeometry(archHW * 2 - 6, 32), curtainMat);
       curtain.position.set(0, 16.9, 0.6); curtain.doubleSided = true; curtain.frustumCulled = false;
       group.add(curtain); out.curtain = curtain;
       for (var li = -3; li <= 3; li++) {
         var strand = new THREE.Mesh(new THREE.CubeGeometry(0.28, 30, 0.28), lightMat);
-        strand.position.set(li * (gd.halfWidth * 2 - 12) / 7, 16.9, 0.62);
+        strand.position.set(li * (archHW * 2 - 12) / 7, 16.9, 0.62);
         strand.doubleSided = true; group.add(strand);
       }
     }
@@ -341,14 +360,26 @@
     var geo = new THREE.Geometry();
     var uvs = [];
     geo.faceVertexUvs = [uvs];
-    var cols = 28, halfW = 57, halfL = 3.0;
-    for (var i = 0; i <= cols; i++) {
-      var lx = -halfW + (i / cols) * halfW * 2;
-      for (var j = 0; j < 2; j++) {
+    // v7.2: span the measured finish deck (it is asymmetric: ~70 on the left,
+    // ~55 on the right) instead of a fixed +/-57 that left the outer lane bare.
+    var leftReach = deckReach(gd, -1, heightData, maps);
+    var rightReach = deckReach(gd, 1, heightData, maps);
+    var lo = -(leftReach > 1 ? leftReach - 0.3 : 57);
+    var hi = rightReach > 1 ? rightReach - 0.3 : 57;
+    var cols = 30, halfL = 3.0, i, j;
+    var lxAt = [], yAt = [];
+    for (i = 0; i <= cols; i++) {
+      var lx = lo + (hi - lo) * (i / cols);
+      var wy0 = rawDeck(heightData, maps, gd.x + gd.rx * lx - gd.tx * halfL, gd.z + gd.rz * lx - gd.tz * halfL);
+      var wy1 = rawDeck(heightData, maps, gd.x + gd.rx * lx + gd.tx * halfL, gd.z + gd.rz * lx + gd.tz * halfL);
+      lxAt.push(lx); yAt.push(wy0 === null ? null : wy0); yAt.push(wy1 === null ? null : wy1);
+    }
+    for (i = 0; i <= cols; i++) {
+      lx = lxAt[i];
+      for (j = 0; j < 2; j++) {
         var lz = j === 0 ? -halfL : halfL;
-        var wx = gd.x + gd.rx * lx + gd.tx * lz;
-        var wz = gd.z + gd.rz * lx + gd.tz * lz;
-        var y = rawDeck(heightData, maps, wx, wz) + 1.21 - gy;
+        var wy = yAt[i * 2 + j];
+        var y = (wy === null ? gy - 1.0 : wy) + 1.21 - gy;
         geo.vertices.push(new THREE.Vector3(lx, y, lz));
       }
     }

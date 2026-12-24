@@ -30,6 +30,20 @@ CREATE TABLE IF NOT EXISTS `race_record` (
     KEY idx_race_user_mode (user_id, mode)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- v7.2 皮肤商店：已兑换皮肤。星星不单独记账（由各赛制个人最佳按阈值派生，只会增加不会丢失），
+-- 已花费星星 = 本表 price_paid 之和；可用余额 = 已获得星星 - 已花费星星。
+CREATE TABLE IF NOT EXISTS `user_skin` (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id     BIGINT      NOT NULL,
+    skin_id     VARCHAR(32) NOT NULL,
+    price_paid  INT         NOT NULL DEFAULT 0,
+    created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_user_skin_user FOREIGN KEY (user_id) REFERENCES `user` (id),
+    UNIQUE KEY uk_user_skin (user_id, skin_id),
+    KEY idx_user_skin_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS `admin_user` (
     id            BIGINT AUTO_INCREMENT PRIMARY KEY,
     username      VARCHAR(64)  NOT NULL,

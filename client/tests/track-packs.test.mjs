@@ -294,8 +294,8 @@ test('v8 运行时与联机端接线：race.html 按序加载赛道包、Citysca
   assert.match(jumps, /if \(J\.prebaked\) return preparePrebaked\(env\)/);
   const bridge = fs.readFileSync(path.join(hexgl, 'race-bridge.js'), 'utf8');
   assert.match(bridge, /HEXRUSH_TRACK_ID/);
-  assert.match(bridge, /post\('ready', \{ quality: quality, track: 'Cityscape', trackId: trackId, name: trackName \}\)/);
-  assert.match(bridge, /post\('started', \{ laps: laps, difficulty: difficulty, sync: !!cfg\.sync, goAt: cfg\.goAt \|\| null, trackId: trackId \}\)/);
+  assert.match(bridge, /post\('ready', \{ quality: quality, track: 'Cityscape', trackId: trackId, name: trackName, shipId: [^}]*\}\)/);
+  assert.match(bridge, /post\('started', \{ laps: laps, difficulty: difficulty, shipId: [^}]*trackId: trackId \}\)/);
   const arena = fs.readFileSync(path.join(hexgl, 'hexrush-arena.js'), 'utf8');
   assert.match(arena, /hexrushTrackPack\.buildWorld/);
   assert.match(arena, /hexrushTrackPack\.updateWorld/);
@@ -307,11 +307,11 @@ test('v8 运行时与联机端接线：race.html 按序加载赛道包、Citysca
   assert.match(engineHost, /trackId: this\.trackId/);
   const app = fs.readFileSync(path.join(root, 'client', 'public', 'arena', 'js', 'app.js'), 'utf8');
   assert.match(app, /arena-tracks\.json/);
-  assert.match(app, /arenaApi\.createRoom\(\{ name, laps, difficulty, trackId: this\.selectedTrackId \}\)/);
+  assert.match(app, /arenaApi\.createRoom\(\{ name, laps, difficulty, trackId: this\.selectedTrackId, shipId: normalizeShipId\(this\.shipId\) \}\)/);
   assert.match(app, /_syncRoomTrack\(/);
   assert.match(app, /this\.engine\.trackId !== trackId/);
   const net = fs.readFileSync(path.join(root, 'client', 'public', 'arena', 'js', 'net.js'), 'utf8');
-  assert.match(net, /body: \{ name, laps, difficulty, trackId \}/);
+  assert.match(net, /body: \{ name, laps, difficulty, trackId, shipId \}/);
   const arenaHtml = fs.readFileSync(path.join(root, 'client', 'public', 'arena', 'index.html'), 'utf8');
   for (const id of ['trackGrid', 'heroTrackName', 'heroTrackNameZh', 'trackTagline', 'trackStats', 'lobbyTrackTag', 'minimapTrackName']) {
     assert.ok(arenaHtml.includes(`id="${id}"`), `arena index missing #${id}`);
@@ -321,7 +321,7 @@ test('v8 运行时与联机端接线：race.html 按序加载赛道包、Citysca
   assert.match(config, /export function resolveTrackId/);
   const main = fs.readFileSync(path.join(root, 'client', 'src', 'main.js'), 'utf8');
   assert.match(main, /frame\.src = `\$\{CONFIG\.engine\.page\}\?v=8&track=\$\{encodeURIComponent\(this\.trackId\)\}`/);
-  assert.match(main, /_postFrame\(\{ type: 'boot', quality, trackId: this\.trackId \}\)/);
+  assert.match(main, /_postFrame\(\{ type: 'boot', quality, shipId: this\.shipId, trackId: this\.trackId \}\)/);
   assert.match(main, /_switchTrack\(id\)/);
   const ui = fs.readFileSync(path.join(root, 'client', 'src', 'ui', 'ui.js'), 'utf8');
   assert.match(ui, /track-picker/);
@@ -329,8 +329,8 @@ test('v8 运行时与联机端接线：race.html 按序加载赛道包、Citysca
   assert.match(map, /_drawFeatures\(layout, hero\)/);
   const service = fs.readFileSync(path.join(root, 'backend', 'src', 'main', 'java', 'com', 'snowrush', 'arena', 'ArenaService.java'), 'utf8');
   assert.match(service, /TRACK_IDS = Set\.of\("aurora", "magma", "neon", "cryo", "solar"\)/);
-  assert.match(service, /public Map<String, Object> createRoom\(String rawName, int laps, int difficulty, String rawTrackId\)/);
+  assert.match(service, /public Map<String, Object> createRoom\(String rawName, int laps, int difficulty, String rawTrackId, String rawShipId\)/);
   assert.match(service, /out\.put\("trackId", room\.trackId\)/);
   const controller = fs.readFileSync(path.join(root, 'backend', 'src', 'main', 'java', 'com', 'snowrush', 'arena', 'ArenaController.java'), 'utf8');
-  assert.match(controller, /arena\.createRoom\(name, laps, difficulty, trackId\)/);
+  assert.match(controller, /arena\.createRoom\(name, laps, difficulty, trackId, shipId\)/);
 });

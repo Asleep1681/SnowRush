@@ -31,11 +31,11 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
 }
 
 export const arenaApi = {
-  createRoom({ name, laps = 1, difficulty = 0, trackId = 'aurora' }) {
-    return apiRequest('/api/arena/rooms', { method: 'POST', body: { name, laps, difficulty, trackId } });
+  createRoom({ name, laps = 1, difficulty = 0, trackId = 'aurora', shipId = 'feisar' }) {
+    return apiRequest('/api/arena/rooms', { method: 'POST', body: { name, laps, difficulty, trackId, shipId } });
   },
-  joinRoom(code, name) {
-    return apiRequest(`/api/arena/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: { name } });
+  joinRoom(code, name, shipId = 'feisar') {
+    return apiRequest(`/api/arena/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: { name, shipId } });
   },
   /** This computer asks the server for a 4-digit code its own phone gyro controller can pair with. */
   pairController({ room, player, token }) {

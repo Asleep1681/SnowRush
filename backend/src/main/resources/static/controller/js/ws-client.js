@@ -78,6 +78,7 @@
       msgsIn: 0,
       msgsOut: 0,
       pairedCount: 0,
+      inputsSkipped: 0,
       droppedByWatchdog: 0,
       lastError: null
     };
@@ -104,6 +105,7 @@
       msgsIn: s.msgsIn,
       msgsOut: s.msgsOut,
       pairedCount: s.pairedCount,
+      inputsSkipped: s.inputsSkipped,
       droppedByWatchdog: s.droppedByWatchdog,
       lastError: s.lastError,
       lastRx: this._lastRx,
@@ -181,6 +183,13 @@
       if (this._state === STATES.PAIRED && silent > this.offlineMs) {
         this.log('resume: 已 ' + Math.round(silent) + 'ms 无消息，强制重连');
         this._dropSocket(this._ws, 4004, 'resume-stale');
+      } else if (this._state === STATES.PAIRED && this._ws.readyState === 1) {
+        // Returning from background/network hand-off: probe immediately instead
+        // of waiting up to five seconds for the periodic heartbeat tick.
+        const t = this.now();
+        this._lastPingT = t;
+        this._stats.pings += 1;
+        this._sendRaw(this._ws, JSON.stringify(Core.buildPingMessage(t)));
       }
     }
   };
@@ -468,6 +477,13 @@
     if (this._state !== STATES.PAIRED) return false;
     const ws = this._ws;
     if (!ws || ws.readyState !== 1) return false;
+    // 连续姿态是“最新值覆盖”语义。网络拥塞时浏览器 send 会排队；宁可丢掉
+    // 尚未发出的旧输入，也不能让几帧前的转向/刹车排在链路里继续制造延迟。
+    if (payload && typeof payload === 'object' && payload.type === 'input'
+        && Number(ws.bufferedAmount) > 1024) {
+      this._stats.inputsSkipped += 1;
+      return false;
+    }
     const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
     return this._sendRaw(ws, text);
   };

@@ -16,6 +16,8 @@ spring:
       data-locations: classpath:db/data.sql
 
 snowrush:
+  onboarding:
+    port: 0
   pair:
     lan-http-port: 0
     lan-ws-port: 0

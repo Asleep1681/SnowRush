@@ -3,7 +3,8 @@
  *
  * Places the original hard-surface models built in design/sculta/:
  *   aurora_crown    → hero start / finish monument at gate 0
- *   aegis_gate      → 7 armoured checkpoint halos + 4 short-cut needle crowns
+ *   aegis_gate      → retired from the main line in v7 (see hexrush-sectors.js
+ *                      for the three new road-spanning timing gantries)
  *   frost_sentinel  → paired anti-grav trackside beacons around the lap
  *   aurora_citadel  → five floating lotus-reactor sanctuaries in the skyline
  *
@@ -60,8 +61,10 @@
       if (refs[key]) refs[key].visible = false;
     });
 
-    // ── 8 main-line gates: first is the Crown monument, others Aegis halos ──
-    for (i = 0; i < DATA.gates.length; i++) {
+    // ── v7: only the Aurora Crown remains. The seven decorative Aegis halos
+    // were replaced by three functional, labelled checkpoint gantries in
+    // hexrush-sectors.js so a checkpoint is no longer just background art.
+    for (i = 0; i < 1 && i < DATA.gates.length; i++) {
       var gd = DATA.gates[i];
       var gp = routeAt(gd.s);
       var gp2 = routeAt((gd.s + 0.012) % 1);

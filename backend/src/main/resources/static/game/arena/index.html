@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06111f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>HexRush 极光联机赛 · AURORA PARTY</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./arena.css">
+</head>
+<body>
+<div id="app" class="app" data-screen="home">
+  <div class="ambient" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-glow glow-a"></div>
+    <div class="ambient-glow glow-b"></div>
+    <div class="ambient-glow glow-c"></div>
+    <div class="scanlines"></div>
+  </div>
+
+  <header class="topbar">
+    <button class="brand" id="brandBtn" type="button" aria-label="返回 HexRush 首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48"><path d="M24 3 42 13v22L24 45 6 35V13z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m14 31 10-18 10 18-10-6z" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-words"><b>HEXRUSH</b><small>AURORA PARTY · V7</small></span>
+    </button>
+    <div class="topbar-right">
+      <span class="net-pill" id="netPill" data-state="offline"><i></i><span id="netText">未连接</span></span>
+      <span class="version-pill">手机同场竞速</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- ═══════════════ HOME ═══════════════ -->
+    <section id="homeScreen" class="screen home" aria-labelledby="homeTitle">
+      <div class="hero">
+        <div class="eyebrow"><span class="eyebrow-line"></span>AURORA VERTIGO // MULTIPLAYER EDITION</div>
+        <h1 id="homeTitle">同一赛道，<br><span class="title-glow">同场争锋。</span></h1>
+        <p class="lede">不用下载 App，也不用注册账号。和朋友的手机连上同一个房间，在极光回旋赛道上同钟发车、实时追赶、冲过终点。</p>
+        <div class="badge-row">
+          <span class="badge"><i class="badge-dot mint"></i>2–8 人同场</span>
+          <span class="badge"><i class="badge-dot cyan"></i>三个中央检查点</span>
+          <span class="badge"><i class="badge-dot amber"></i>手机 / 电脑都能赛</span>
+        </div>
+        <div class="hero-map-wrap">
+          <div class="hero-map-head">
+            <div><span>TRACK BLUEPRINT</span><b>AURORA VERTIGO · 霜锻极光回旋</b></div>
+            <span class="live-tag"><i></i>LIVE CIRCUIT</span>
+          </div>
+          <div class="hero-map-stage"><canvas id="heroMap" aria-label="极光回旋赛道蓝图"></canvas></div>
+          <div class="hero-map-legend">
+            <span><i class="legend-start">S</i>起点</span>
+            <span><i class="legend-cp"></i>检查点 01–03</span>
+            <span><i class="legend-finish">F</i>终点</span>
+            <em>一条环道 · 一圈定胜负 / 三圈正赛</em>
+          </div>
+        </div>
+      </div>
+
+      <section class="play-card" aria-labelledby="playTitle">
+        <div class="card-corner tl"></div><div class="card-corner br"></div>
+        <div class="play-head">
+          <div><span class="mini-kicker">QUICK RACE</span><h2 id="playTitle">手机即刻开赛</h2></div>
+          <span class="signal-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </div>
+        <p class="play-sub">取个昵称；房主创建房间，其他选手用房间码或扫码加入。</p>
+        <label class="field" for="nameInput">
+          <span class="field-label">选手昵称 <em>最多 12 个字符</em></span>
+          <span class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8c0-4 3-6 7-6s7 2 7 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="nameInput" type="text" maxlength="12" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="例如：极光一号" enterkeyhint="done"></span>
+        </label>
+        <div class="settings-row">
+          <fieldset class="setting-group">
+            <legend>赛程</legend>
+            <div class="segmented">
+              <label><input type="radio" name="laps" value="1" checked><span>1 圈冲刺</span></label>
+              <label><input type="radio" name="laps" value="3"><span>3 圈正赛</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="setting-group">
+            <legend>调校</legend>
+            <div class="segmented">
+              <label><input type="radio" name="difficulty" value="0" checked><span>新秀</span></label>
+              <label><input type="radio" name="difficulty" value="1"><span>专业</span></label>
+            </div>
+          </fieldset>
+        </div>
+        <button id="btnCreate" class="btn btn-primary btn-xl" type="button">
+          <span class="btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="btn-copy"><b>创建房间</b><small>成为房主 · 生成邀请码</small></span>
+          <span class="btn-glow" aria-hidden="true"></span>
+        </button>
+        <div class="or-divider"><span>已有房间码？加入好友的战局</span></div>
+        <div class="join-row">
+          <input id="joinCodeInput" class="code-input" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="6 位房间码" aria-label="6 位房间码" enterkeyhint="go">
+          <button id="btnJoin" class="btn btn-secondary btn-join" type="button">加入房间</button>
+        </div>
+        <p id="homeError" class="form-error" role="alert" hidden></p>
+        <p class="privacy-tip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>免注册 · 同一 Wi-Fi / 热点即可联机 · 房间仅保存在本次服务器运行中</p>
+      </section>
+
+      <section class="feature-row" aria-label="赛道改版亮点">
+        <article class="feature-card">
+          <span class="feature-no">01</span>
+          <div class="feature-symbol road-symbol" aria-hidden="true"><i></i><i></i></div>
+          <h3>路障融进路面</h3>
+          <p>发车区障碍彻底移除；两座低矮装甲分流岛锚定路肩，与警示铺装、蝶形护栏连成一体。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-no">02</span>
+          <div class="feature-symbol gate-symbol" aria-hidden="true"><i></i><i></i><b></b></div>
+          <h3>三个真实检查点</h3>
+          <p>赛道 25% / 50% / 75% 中央设置 01→02→03 光幕门；必须按序通过，再冲过霜冠 FINISH。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-no">03</span>
+          <div class="feature-symbol map-symbol" aria-hidden="true"><svg viewBox="0 0 48 34"><path d="M4 24C8 6 26 2 33 10s4 20-11 19S-1 20 19 12s23 2 25 15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="19" cy="12" r="3.5" fill="currentColor"/></svg></div>
+          <h3>实时全局地图</h3>
+          <p>右上角常驻整条环道：你的箭头、对手的彩色光点、检查点与起终点，一眼看清全场位置。</p>
+        </article>
+      </section>
+    </section>
+
+    <!-- ═══════════════ LOBBY ═══════════════ -->
+    <section id="lobbyScreen" class="screen lobby" hidden aria-labelledby="lobbyTitle">
+      <div class="lobby-heading">
+        <div><div class="eyebrow"><span class="eyebrow-line"></span>RACE CONTROL // LOBBY</div><h1 id="lobbyTitle">候场区 <span>等朋友一起起飞</span></h1></div>
+        <div class="lobby-tags"><span id="roomMetaTag" class="tag">1 圈 · 新秀</span><span class="tag soft">AURORA VERTIGO V7</span></div>
+      </div>
+      <div class="lobby-grid">
+        <section class="panel invite-panel">
+          <div class="panel-kicker">ROOM INVITE <span>/ 手机扫码或输入房间码</span></div>
+          <div class="room-code-row">
+            <div><small>房间码</small><div id="roomCode" class="room-code" aria-label="房间码">------</div></div>
+            <button id="btnCopyCode" class="btn btn-ghost btn-small" type="button">复制</button>
+          </div>
+          <div class="qr-shell">
+            <div class="qr-frame"><canvas id="qrCanvas" width="280" height="280" aria-label="手机加入房间的二维码"></canvas><i class="qr-corner c1"></i><i class="qr-corner c2"></i><i class="qr-corner c3"></i><i class="qr-corner c4"></i></div>
+            <div class="qr-copy"><b>用手机相机 / 浏览器扫码</b><p>打开邀请链接 → 输入昵称 → 立即入座。房间码只有 6 位，也可以手动输入。</p><span><i></i>2–8 台手机 · 同一局域网</span></div>
+          </div>
+          <div class="invite-link-row"><code id="inviteLink">--</code><button id="btnCopyLink" class="btn btn-ghost btn-small" type="button">复制邀请链接</button></div>
+          <p class="lobby-warning">手机打不开？请确认手机与这台设备连接同一个 Wi-Fi / 热点，并允许防火墙访问游戏端口。</p>
+        </section>
+
+        <section class="panel roster-panel">
+          <div class="roster-heading">
+            <div><div class="panel-kicker">PILOT ROSTER</div><h2>参赛选手 <b id="rosterCount">1</b><small>/ 8</small></h2></div>
+            <span class="room-state" id="roomState">候场中</span>
+          </div>
+          <div id="roster" class="roster" aria-live="polite"></div>
+          <div class="preheat-line"><span id="preheatDot" class="pulse-dot"></span><span id="preheatStatus">正在载入赛道资源…</span></div>
+          <p id="lobbyMessage" class="lobby-message">准备就绪后点击“准备”。</p>
+          <div class="lobby-actions">
+            <button id="btnLeave" class="btn btn-ghost" type="button">退出房间</button>
+            <button id="btnReady" class="btn btn-secondary" type="button">准备</button>
+            <button id="btnStart" class="btn btn-primary" type="button" disabled>开始比赛</button>
+          </div>
+          <p class="lobby-note"><b>发车规则</b>：至少 2 名手机选手在线，所有人完成“赛道预热 + 准备”后由房主发车。倒计时以服务器时钟为准，同时放行。</p>
+        </section>
+      </div>
+      <div class="lobby-steps">
+        <div><span>01</span><b>把房间码告诉朋友</b><p>或直接展示二维码 / 邀请链接。</p></div>
+        <div><span>02</span><b>各自点击“准备”</b><p>看到“赛道预热完成”后才能就绪。</p></div>
+        <div><span>03</span><b>房主发车，同场竞速</b><p>3、2、1 同步放行；右上角地图追踪全场。</p></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ RACE ═══════════════ -->
+    <section id="raceScreen" class="race-screen" hidden aria-label="联机竞速现场">
+      <iframe id="gameFrame" class="game-frame" title="HexRush v7 极光回旋赛道引擎" allow="autoplay; fullscreen" allowtransparency="false"></iframe>
+      <div id="raceHud" class="race-hud">
+        <div class="hud-top">
+          <div class="hud-chip"><small>LAP</small><b id="hudLap">1/1</b></div>
+          <div class="hud-chip time"><small>TIME</small><b id="hudTime">00:00.000</b></div>
+          <div class="hud-chip checkpoint-chip"><small>检查点</small><div id="cpPips" class="cp-pips" aria-label="检查点进度"></div><b id="cpText">0/3</b></div>
+          <div class="hud-spacer"></div>
+          <button id="btnAuto" class="auto-toggle" type="button" aria-pressed="true" title="自动推进开关"><span>自动推进</span><i></i></button>
+          <button id="btnForfeit" class="hud-icon-btn" type="button" title="退出本局" aria-label="退出本局"><svg viewBox="0 0 24 24"><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <aside class="hud-left">
+          <div class="rank-badge"><small>POS</small><b><span id="rankNumber">1</span><em>/<span id="rankTotal">1</span></em></b></div>
+          <div class="leaders-panel"><div class="panel-kicker">LIVE TIMING</div><ol id="leaders"></ol></div>
+        </aside>
+        <aside class="minimap-panel" aria-label="全局地图，显示所有飞船位置">
+          <div class="minimap-head"><span>GLOBAL MAP</span><small>全局赛道</small></div>
+          <div class="minimap-canvas-wrap"><canvas id="minimap"></canvas></div>
+          <div class="minimap-foot"><span><i class="local-arrow"></i>你</span><span><i class="opp-dot"></i>对手</span><b id="mapCount">1 艘</b></div>
+        </aside>
+        <div class="speed-cluster">
+          <div class="speed-readout"><b id="hudSpeed">000</b><span>KM/H</span></div>
+          <div class="meter-row"><span>护盾</span><div class="meter"><i id="hudShieldBar"></i></div><b id="hudShieldText">100</b></div>
+          <div class="meter-row drift"><span>充能</span><div class="meter"><i id="hudDriftBar"></i></div><b id="hudDriftText">0%</b></div>
+        </div>
+        <div class="controls" id="controls">
+          <div class="steer-pad">
+            <button id="btnLeft" class="ctrl-btn steer left" type="button" aria-label="按住左转"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 8 12 24l16 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>左转</span></button>
+            <button id="btnRight" class="ctrl-btn steer right" type="button" aria-label="按住右转"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="m20 8 16 16-16 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>右转</span></button>
+          </div>
+          <div class="action-pad">
+            <button id="btnBrake" class="ctrl-btn brake" type="button" aria-label="按住刹车"><span>刹车</span><small>BRAKE</small></button>
+            <button id="btnDrift" class="ctrl-btn drift" type="button" aria-label="按住漂移并配合转向"><span>漂移</span><small>DRIFT</small></button>
+            <button id="btnThrottle" class="ctrl-btn throttle" type="button" aria-label="按住推进"><span>推进</span><small>THROTTLE</small></button>
+          </div>
+        </div>
+        <div class="keyboard-hint" id="keyboardHint"><kbd>W</kbd>/<kbd>↑</kbd> 推进 <kbd>A</kbd><kbd>D</kbd> 转向 <kbd>Space</kbd> 漂移 <kbd>S</kbd> 刹车</div>
+        <div id="countdownOverlay" class="countdown-overlay">
+          <small id="countdownEyebrow">RACE START</small>
+          <b id="countdownText">准备</b>
+          <span id="countdownSub">等待服务器统一发车信号…</span>
+        </div>
+        <div id="sectorToast" class="sector-toast" role="status" hidden></div>
+        <div id="finishBanner" class="finish-banner" role="status" hidden>
+          <small>RACE STATUS</small><b id="finishBannerTitle">已冲线</b><span id="finishBannerText">等待其他选手完赛…</span>
+        </div>
+        <div id="reconnectOverlay" class="reconnect-overlay" role="alert" hidden>
+          <div class="spinner"></div><div><b>连接中断，正在重连…</b><span id="reconnectText">请保持页面打开</span><button id="btnReconnectExit" class="btn btn-ghost btn-small reconnect-exit" type="button">退出本局</button></div>
+        </div>
+        <div id="resultsOverlay" class="results-overlay" hidden>
+          <div class="results-card">
+            <div class="results-topline"><span>FINAL CLASSIFICATION</span><span>最终成绩</span></div>
+            <h2 id="resultTitle">冲线！</h2>
+            <p id="resultSubtitle">极光回旋 · 1 圈冲刺</p>
+            <div id="resultRows" class="result-rows"></div>
+            <div id="resultMeta" class="result-meta"></div>
+            <div class="result-actions">
+              <button id="btnResultHome" class="btn btn-ghost" type="button">返回首页</button>
+              <button id="btnRematch" class="btn btn-primary" type="button">再来一局</button>
+            </div>
+            <p id="resultWait" class="result-wait" hidden>等待房主发起下一局…</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="confirmLayer" class="confirm-layer" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="confirm-card">
+    <div class="mini-kicker">CONFIRM</div>
+    <h3 id="confirmTitle">确认操作</h3>
+    <p id="confirmText"></p>
+    <div class="confirm-actions"><button id="confirmCancel" class="btn btn-ghost" type="button">继续比赛</button><button id="confirmOk" class="btn btn-danger" type="button">确认退出</button></div>
+  </div>
+</div>
+<div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+<script src="./js/vendor/qrcode.js"></script>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

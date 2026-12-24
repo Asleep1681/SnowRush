@@ -48,6 +48,11 @@ snowrush:
     key-store-password: ${GATEWAY_SSL_PASSWORD:changeit}
     # 对外通告的网关地址（手机页面拼接 wss URL 用）；留空则运行时按请求 Host 推断
     public-host: ${GATEWAY_PUBLIC_HOST:}
+  arena:
+    # v7 手机同场联机：候场统一倒计时、断线宽限、单局最长时长（内存房间，重启清空）
+    countdown-ms: ${ARENA_COUNTDOWN_MS:6500}
+    disconnect-grace-ms: ${ARENA_DISCONNECT_GRACE_MS:15000}
+    max-race-ms: ${ARENA_MAX_RACE_MS:600000}
 
 logging:
   level:

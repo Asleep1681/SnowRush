@@ -1,0 +1,13 @@
+{
+  "name": "HexRush 极光联机赛",
+  "short_name": "HexRush",
+  "description": "手机同场联机竞速：同一赛道、三个检查点、实时全局地图。",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#06111f",
+  "theme_color": "#06111f",
+  "icons": [
+    { "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

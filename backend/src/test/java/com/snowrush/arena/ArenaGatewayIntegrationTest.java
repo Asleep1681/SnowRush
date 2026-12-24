@@ -14,6 +14,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -129,6 +131,83 @@ class ArenaGatewayIntegrationTest {
 
         host.closeBlocking();
         guest.closeBlocking();
+    }
+
+    @Test
+    void computerSeatsBindTheirOwnGyroControllerAndRelayOnlyInputs() throws Exception {
+        Map<String, Object> hostSession = post("/api/arena/rooms", Map.of("name", "Desk-A", "laps", 1, "difficulty", 0));
+        String wsUrl = (String) hostSession.get("wsUrl");
+        @SuppressWarnings("unchecked") Map<String, Object> room = (Map<String, Object>) hostSession.get("room");
+        String code = (String) room.get("code");
+        Map<String, Object> guestSession = post("/api/arena/rooms/" + code + "/join", Map.of("name", "Desk-B"));
+        WsClient hostPc = connect(wsUrl, hostSession);
+        WsClient guestPc = connect(wsUrl, guestSession);
+        List<WsClient> opened = new ArrayList<>(List.of(hostPc, guestPc));
+        try {
+            assertNotNull(hostPc.await("arena_hello", 2));
+            assertNotNull(guestPc.await("arena_hello", 2));
+            @SuppressWarnings("unchecked") Map<String, Object> hostSelf = (Map<String, Object>) hostSession.get("player");
+            @SuppressWarnings("unchecked") Map<String, Object> guestSelf = (Map<String, Object>) guestSession.get("player");
+
+            // Only the authenticated PC seat can request its own phone controller link.
+            ResponseEntity<Map> denied = rest.postForEntity("http://localhost:" + httpPort + "/api/arena/controller-code",
+                    Map.of("room", code, "player", hostSelf.get("id"), "token", guestSelf.get("token")), Map.class);
+            assertEquals(403, denied.getStatusCode().value());
+            Map<String, Object> pair = post("/api/arena/controller-code",
+                    Map.of("room", code, "player", hostSelf.get("id"), "token", hostSelf.get("token")));
+            String pairCode = (String) pair.get("code");
+            String controllerUrl = (String) pair.get("controllerUrl");
+            assertTrue(pairCode.matches("[1-4][0-9]{3}"), pairCode);
+            assertTrue(controllerUrl.contains("/controller?code=" + pairCode), controllerUrl);
+            assertTrue(controllerUrl.contains("ws%3A%2F%2F") && controllerUrl.contains("%3A" + gateway.getActualPort() + "%2Fws"),
+                    "控制手柄页必须回到真实 Netty 网关端口: " + controllerUrl);
+
+            String phoneWs = "ws://localhost:" + gateway.getActualPort() + "/ws?role=controller&code=" + pairCode;
+            WsClient phone = new WsClient(URI.create(phoneWs), json);
+            opened.add(phone);
+            assertTrue(phone.connectBlocking(5, TimeUnit.SECONDS));
+            JsonNode paired = phone.await("paired", 2);
+            assertNotNull(paired, "Arena 手柄绑定成功应立即收到 paired");
+            assertTrue(paired.path("ok").asBoolean());
+            assertTrue(hostPc.await("controller_status", 2, n -> n.path("connected").asBoolean()).path("connected").asBoolean());
+
+            phone.send("{\"type\":\"input\",\"seq\":1,\"steer\":0.55,\"throttle\":0.8,\"brake\":0,\"drift\":0.4,\"evil\":\"drop\"}");
+            JsonNode input = hostPc.await("controller_input", 2);
+            assertNotNull(input, "电脑 A 应收到自己手机手柄的体感输入");
+            assertEquals(0.55, input.path("steer").asDouble(), 0.0001);
+            assertEquals(0.4, input.path("drift").asDouble(), 0.0001);
+            assertFalse(input.toString().contains("evil"));
+            assertNull(guestPc.await("controller_input", 1), "电脑 B 不得收到电脑 A 的手柄输入");
+
+            hostPc.send("{\"type\":\"telemetry\",\"phase\":\"racing\",\"lap\":1,\"maxLaps\":1,\"speed\":388,\"shield\":90,\"driftActive\":true,\"driftCharge\":0.6,\"impact\":true,\"impactId\":2,\"intensity\":1}");
+            JsonNode readout = phone.await("race_state", 2);
+            assertNotNull(readout, "手机手柄收到所绑定电脑的仪表/撞击反馈");
+            assertEquals(388, readout.path("speed").asInt());
+            assertTrue(readout.path("impact").asBoolean());
+
+            phone.closeBlocking();
+            JsonNode detached = hostPc.await("controller_status", 2, n -> !n.path("connected").asBoolean());
+            assertNotNull(detached, "手机断开后电脑端状态应更新");
+
+            // A transient phone disconnect may reconnect with the same valid code.
+            WsClient phoneAgain = new WsClient(URI.create(phoneWs), json);
+            opened.add(phoneAgain);
+            assertTrue(phoneAgain.connectBlocking(5, TimeUnit.SECONDS));
+            assertNotNull(phoneAgain.await("paired", 2), "同一配对码应允许手柄自动重连");
+            assertNotNull(hostPc.await("controller_status", 2, n -> n.path("connected").asBoolean()));
+            phoneAgain.closeBlocking();
+
+            WsClient invalid = new WsClient(URI.create("ws://localhost:" + gateway.getActualPort() + "/ws?role=controller&code=1999"), json);
+            opened.add(invalid);
+            assertTrue(invalid.connectBlocking(5, TimeUnit.SECONDS));
+            JsonNode invalidErr = invalid.await("error", 2);
+            assertNotNull(invalidErr, "未由电脑签发的码不能绑定");
+            invalid.closeBlocking();
+        } finally {
+            for (WsClient c : opened) {
+                try { c.closeBlocking(); } catch (Exception ignored) { }
+            }
+        }
     }
 
     @Test

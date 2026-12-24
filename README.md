@@ -1,148 +1,144 @@
-# HexRush 极速光轨 · v7 AURORA PARTY
+# HexRush 极速光轨 · v7.1 AURORA PARTY（电脑联机 / 手机纯体感手柄）
 
-基于开源 [HexGL](https://github.com/BKcore/HexGL)（上游索引：[opensourcegames/entries/hexgl.md](https://github.com/Trilarion/opensourcegames/blob/master/entries/hexgl.md)）的 **手机优先、同场实时联机竞速游戏**。v7 在原有 Aurora Vertigo 极光回旋赛道上完成四项改造：
+基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v7.1 保留单机竞速、账号与排行榜，同时把联机模式升级为 **电脑显示并驾驶、手机只做本机玩家的陀螺仪手柄**。
 
-1. **道路与障碍结合更紧密**：删除 v6 发车格正前方的 `weave-1` 障碍；剩余两枚不再使用悬空高圆筒，而是重做为低矮的**装甲分流岛**——警示斜纹与冰蓝灯轨成为路面语言，路障底部有金属裙边，外端锚定到加宽路肩护栏，障碍周围直接涂刷琥珀色警示导流铺装，碰撞图与渲染同步更新。
-2. **起点清空 + 真实检查点 + 起终点标识**：发车格前方 300 世界单位内不再有任何新增障碍；赛道 **25% / 50% / 75%** 中心线上新增三座发光 **CHECKPOINT 01 / 02 / 03** 门，必须按序通过再冲过金色 **FINISH** 线才计一圈；发车格前方有清晰可读的 **START** 门，霜冠终点前悬挂金色 **FINISH** 标牌与黑白格终点线。
-3. **全局地图**：HUD 右上角常驻整条环道的实时地图，自己的飞船是白色高亮箭头，对手是不同颜色的光点；地图同时标出起点、终点和三个检查点。联机时地图与 3D 场景的对手飞船使用同一份服务器位置快照。
-4. **真正的多人在线竞技**：手机浏览器免注册、免安装 App；房主创建 6 位房间码，2–8 名选手扫码/输入房间码加入。每台手机**各自运行完整 3D 游戏并本地驾驶**，WebSocket 房间统一进行候场、就绪、服务器时钟对齐的 `3·2·1·GO` 发车、实时位置/圈速/检查点进度广播、冲线排名、结算与“再来一局”。PC 浏览器使用同一页面，也可用键盘同场参赛。
+## 当前功能
 
-仓库已初始化 Git 并保留 v3–v6 历史提交；v7 的改动以独立提交记录在 `main` 分支。
-
-## 界面预览（真实浏览器渲染）
-
-| v7 手机优先联机首页 | 房间候场：二维码 / 选手就绪 |
+| 需求 | v7.1 实现 |
 |---|---|
-| ![v7 首页](docs/screenshots/v7-party-home.jpg) | ![v7 候场](docs/screenshots/v7-party-lobby.jpg) |
+| 道路与两侧边界线更紧密结合 | `hexrush-runway.js` 将外圈边界光带、深蓝合金槽直接绘制进路肩铺装，与中央路面共用冷海军蓝色阶和同一张曲面；删除悬浮在路面上方的独立灯轨/接缝网格，只保留与路面等高采样、紧贴铺装的低矮裙边。 |
+| 删除起点障碍、路中检查点、标注起终点 | 发车格前方净空 300 世界单位；旧 `weave-1` 彻底移除，仅保留两座与路面一体化的后方分流岛。环道 25% / 50% / 75% 中心线是三座真实发光检查门（01 极光 / 02 日冕 / 03 暮星），HUD 显示检查点进度；发车直道有 **START / 起点 · START LINE** 门架，霜冠终点有金色 **FINISH** 标牌、光柱与黑白格子线。 |
+| 静止全局地图显示飞船位置 | HUD 右上角常驻 `GLOBAL MAP`，整条闭合赛道、起终点、编号 01–03 检查点全部固定不动，只有飞船标记随位置更新。**本地玩家是带白色高亮箭头与光环的大标记；其他玩家是更小、更暗的彩色圆点**，并始终最后绘制以突出自己。3D 场景中的位置与地图使用同一份实时遥测/服务器快照。 |
+| 保留单人竞速和排行榜 | 根页面保留醒目的「单人竞速 / 排行榜」入口，直达 `/game/index.html`；原账号注册/登录、三种单人赛制、个人最佳与 `/api/leaderboard` 排行榜继续使用原数据库和接口。 |
+| 多人在线竞技（≥2 台电脑） | 2–8 台连接同一局域网的电脑可免注册进入同一房间。**每台电脑各自显示并驾驶自己的飞船**；其他电脑显示为彩色幽灵对手船（带名牌、光晕、插值移动）。每台电脑可为自己的座位单独绑定一部手机陀螺仪手柄，输入只转发到绑定电脑，手机页**没有任何游戏画布/iframe，也不投射比赛画面**。 |
 
-| 发车同步倒计时：START 门与清空的发车格 | 与道路一体化的装甲分流岛与警示铺装 |
-|---|---|
-| ![v7 START](docs/screenshots/v7-start-gantry.jpg) | ![v7 一体化路障](docs/screenshots/v7-integrated-divider.jpg) |
+## 启动服务
 
-| 道路中央 CHECKPOINT 03 光幕门 | 霜冠终点：FINISH 标牌与格子线 |
-|---|---|
-| ![v7 检查点](docs/screenshots/v7-checkpoint-gantry.jpg) | ![v7 终点](docs/screenshots/v7-finish-sign.jpg) |
-
-| 两台独立浏览器进程的真实联机比赛中（地图显示 2 艘） | 手机横屏 HUD、全局地图与虚拟按键（三船地图/排名视觉夹具） |
-|---|---|
-| ![v7 实时竞速](docs/screenshots/v7-live-race-desktop.jpg) | ![v7 手机 HUD](docs/screenshots/v7-race-phone-hud.jpg) |
-
-| 手机竖屏扫码进入首页 | 手机竖屏候场：房间码、二维码、参赛名单 |
-|---|---|
-| ![v7 手机首页](docs/screenshots/v7-phone-home.jpg) | ![v7 手机候场](docs/screenshots/v7-phone-lobby.jpg) |
-
-手机端结算画面（真实服务端结果）：![v7 手机结算](docs/screenshots/v7-results-phone.jpg)
-
-> 图中 `v7-integrated-divider`、`v7-checkpoint-gantry`、`v7-finish-sign`、START 倒计时为赛道视觉巡检截图（冻结相机位置）；`v7-live-race-desktop` 来自两台独立 Chrome 进程真实加入同一房间并同时驾驶；`v7-race-phone-hud` 的 2 个对手是为检查三名选手时的 HUD/地图排版注入的客户端夹具，并非真实比赛成绩。详见 [v7 实现与验证说明](docs/v7-party-checkpoints.md)。
-
-## 快速启动
-
-### 1. 启动游戏服务（无需 MySQL）
+需要 Java 17 + Maven。无需 MySQL，使用 H2 文件数据库（`backend/data/`）。
 
 ```powershell
 cd F:\snow\SnowRush\backend
 mvn spring-boot:run "-Dspring-boot.run.profiles=h2,dev"
 ```
 
-- 电脑打开 **https://localhost:8443/**，会自动跳转到新版 **`/game/arena/index.html`**。
-- 旧版单人 PC 客户端 / 旧版手机体感手柄仍保留在 **`/game/index.html`**、**`/controller`**，不作为 v7 主流程。
-- 默认使用 HTTPS 8443 + WSS 9443（房间地址由后端按实际访问主机生成）。首次启动或新环境需信任开发证书，见下节。
+看到 Tomcat `8443 (https)` 与 Netty 网关 `9443` 启动后，在房主电脑用 **Chrome / Edge** 打开：
 
-#### 仅局域网 HTTP 调试（无需证书）
-
-```powershell
-$env:SSL_ENABLED='false'; $env:GATEWAY_SSL_ENABLED='false'
-$env:SERVER_PORT='8080'; $env:GATEWAY_PORT='9080'
-mvn spring-boot:run "-Dspring-boot.run.profiles=h2,dev"
+```text
+https://localhost:8443/
 ```
 
-然后电脑打开 `http://localhost:8080/game/arena/index.html`。房主用 `localhost` 打开时，后端会把二维码里的邀请地址改写为检测到的局域网 IPv4；手机与电脑连同一 Wi-Fi/热点后扫码或输入 6 位房间码即可。若多网卡选错地址，设置 `GATEWAY_PUBLIC_HOST=<电脑局域网 IP>`。本仓库的浏览器验收是在此 HTTP/WSS 调试拓扑下进行的。
+首页即电脑联机竞速入口。`/game/index.html` 仍是在线账号 + 单人竞速 + 排行榜。
 
-### 2. 手机联机步骤
+## 两台电脑局域网联机步骤
 
-1. 房主在首页输入昵称，选择 **1 圈冲刺 / 3 圈正赛**、**新秀 / 专业调校**，点「创建房间」。
-2. 候场页展示 6 位房间码、二维码与邀请链接；其他 2–8 名选手用手机相机/浏览器扫码，输入昵称加入；也可手动输入房间码。
-3. 每台手机会在候场时自动预热 3D 赛道引擎（显示百分比与完成状态），预热完成后点击「准备」。
-4. 至少 2 名手机在线且所有人完成“预热 + 准备”后，房主的「开始比赛」可用。服务器下发统一 GO 时间戳；各端用 ping/pong 估计服务器时钟偏移，收到 `3·2·1·GO` 同步放行。
-5. 手机横屏比赛：左下 ◀ ▶ 转向，右下「刹车 / 漂移 / 推进」。**自动推进默认开启**，可以双手只管转向，也可关闭后用「推进」键手动给油；漂移需同时按住漂移并转向，松开蓄能释放 mini-boost。PC 键盘：`W/↑` 推进、`S/↓` 刹车、`A/D/←/→` 转向、`Space` 漂移。
-6. 右上角全局地图实时显示自己和所有对手；左侧为实时名次，上方为圈数、用时、检查点进度与自动推进开关。冲线后等待其他选手；全部完赛/判负后弹出结算，房主可立即「再来一局」，所有人回到原房间并重新预热/准备。
+1. **同一局域网**：两台（或更多）电脑、以及要使用的手机连接同一个 Wi‑Fi / 热点；Windows 防火墙允许 Java 接受 TCP `8443` 与 `9443` 入站。
+2. **访客电脑信任根证书**：把 `backend/certs/snowrush-local-ca.crt` 复制到第二台电脑并安装到「受信任的根证书颁发机构」（当前用户即可），例如：
+   ```powershell
+   certutil -user -addstore -f Root .\snowrush-local-ca.crt
+   ```
+   然后重启浏览器。根证书也由 `https://<房主局域网IP>:8443/snowrush-local-ca.crt` 提供。
+3. **房主建房**：房主在 `https://localhost:8443/` 输入昵称，选圈数/调校，点「创建房间」。候场区展示 6 位房间码、邀请链接和二维码，邀请地址会自动使用房主的局域网 IP。
+4. **玩家用电脑加入**：玩家在自己的电脑浏览器打开 `https://<房主局域网IP>:8443/game/arena/index.html?room=CODE`（扫描房主电脑上的邀请二维码或手动输入房间码亦可），输入昵称加入。每台电脑候场时自动预热 3D 引擎。
+5. **各自绑定手机手柄（可选）**：每台电脑候场区的「本机手机体感手柄」栏点击「绑定手机手柄」，出现**该电脑专属**的 4 位配对码和二维码。玩家用手机相机/系统浏览器扫码 → 打开零构建 `/controller` 体感手柄页 → 点启用体感并允许动作与方向访问。手机屏只有陀螺仪姿态、速度/护盾小读数和推进/刹车/漂移按钮，不会加载赛道或显示任何游戏画面。每台电脑的手机只操作该电脑的飞船，刷新配对码会使旧码/旧手柄失效。
+6. **准备并发车**：所有在线电脑预热完成后各自点「准备」；≥2 台电脑在线且全员就绪后，房主点「开始比赛」。服务器统一下发 GO 时间戳，每台电脑以 3、2、1 同步放行；服务器还广播各电脑的发车格位姿，因此倒计时时每台电脑已经渲染 1 艘本地飞船 + N−1 艘对手飞船。
+7. **比赛与结算**：每台电脑的相机、HUD、名次、右上角固定地图与 3D 场景都只在本机屏幕。完赛/护盾耗尽/断线判负后出最终排名；房主可「再来一局」，所有人回到原房间重新准备；房主离开则自动迁移给下一位在线玩家。
 
-### 3. 默认 HTTPS 与手机证书
+### 操作
 
-- 仓库包含开发服务器证书与本地根证书 `backend/certs/snowrush-local-ca.crt`。证书有固定局域网 IP SAN；**如果电脑当前局域网 IP 与 README 旧记录不同或证书过期，请重新运行** `pwsh -File backend/scripts/setup-https.ps1`，重启后端后再出示二维码。
-- 手机需安装并完全信任该本地根证书（Android：设置→安全→加密与凭据→安装 CA 证书；iOS：安装描述文件后到“关于本机→证书信任设置”开启完全信任）。根证书也可从 `https://<PC-IP>:8443/snowrush-local-ca.crt` 下载。
-- 手机必须和电脑处于同一局域网/热点，Windows 防火墙允许 Java 的 8443/TCP 与 9443/TCP。不要用微信/QQ 内置浏览器；请用系统 Chrome/Edge/Safari。新版的虚拟按钮本身不依赖陀螺仪权限，但 WSS 仍需信任证书或使用上面的 HTTP 调试拓扑。
+- **电脑键盘（始终可用）**：`W/↑` 推进，`S/↓` 刹车，`A/D` 或 `←/→` 转向，按住 `Space` 漂移（松开释放蓄能）。HUD 顶栏显示当前是「键盘操控」还是「手机体感手柄」。
+- **手机体感手柄**：横屏握持，左右倾斜控制方向；前倾推进、后仰刹车；大按钮为推进/刹车/漂移。电脑的「自动推进」默认开启，轻点 HUD 开关后可完全用手机前倾/推进按钮给油；刹车/后仰始终切断推进。松手/停止传感器帧 450ms 后模拟量自动失效，PC 键盘仍可随时接管转向。手机端只发送白名单 `input` 帧，接收的遥测仅用于速度和撞击振动显示。
 
-## v7 玩法与规则
+### HTTPS 与证书
 
-### AURORA VERTIGO · SECTOR CIRCUIT
+- 默认 `https://…:8443` 页面 + `wss://…:9443/ws` 网关。仓库内 `backend/src/main/resources/keystore.p12` 与 `backend/certs/server.crt` 已按本次环境 WLAN IP `10.13.32.176`、`localhost`、`127.0.0.1`、主机名重签（至 2029-03-28），同一份根证书签发，已信任旧根的设备无需换根。
+- 若 DHCP 后来更换 IP，执行 `pwsh -File backend/scripts/setup-https.ps1 -LanIp <新房主IP>` 后重启后端；所有电脑/手机仍需信任 `snowrush-local-ca.crt`。手机必须信任根证书并使用系统浏览器，否则陀螺仪在不受信任的 HTTPS/HTTP 上可能被禁用。
+- 仅想用键盘、无证书调试时可显式设 `SSL_ENABLED=false GATEWAY_SSL_ENABLED=false SERVER_PORT=8080 GATEWAY_PORT=9080` 后重启，访问 `http://localhost:8080/`；此时手机体感不可用，不推荐用于正式验收。
 
-- **环道**：沿用 v5 加宽 Cityscape / Aurora Vertigo 立体环道、MAGLEAP 磁跃飞坡、600 km/h 正常极速 / 700 km/h 临时过载、护盾与漂移物理。
-- **障碍**：旧 `weave-1 / weave-2 / weave-3` 三根胶囊管道全部退役。`divider-1`（约 11.4% 处，内侧/右侧）和 `divider-2`（约 18.1% 处，另一侧）为半径 11、轴心 24→62、高 3.35 的低矮分流岛；外端延伸到锚定外沿 64 与路肩护栏相接。地面涂刷斜纹警示区宽出障碍 7 单位；顶面是分段警示甲板与铆钉，边缘是冰蓝灯轨。物理碰撞写入 `collision-aurora.png`，非致命 `R160`，只允许覆盖原本可行驶铺装。
-- **起终点**：START 门在发车格前方约 130 世界单位（同一发车直道），让追尾相机能看到完整门架与中英标识；实际发车格记录在 `grid`。FINISH 门与格子线位于 Aurora Crown 霜冠处（环道 2.5%）；金色 FINISH 标牌悬于拱门内，三枚检查点通过后才高亮为可计圈目标。
-- **检查点**：`CHECKPOINT 01` 极光门（25%）、`CHECKPOINT 02` 日冕门（50%）、`CHECKPOINT 03` 暮星门（75%）。皆为道路中心线上的实际几何平面，门宽 120，端柱在路肩之外；光幕颜色青/金/紫，通过后变绿色。手机无需手动按任何确认键，穿过即由本地引擎记录并由服务端同步进度。
-- **计圈**：`Gameplay.js` 中旧的颜色像素检查点仅作为无 v7 数据的回退。v7 使用 `hexrush-sectors.js` 的纯几何跟踪器：`START → CP01 → CP02 → CP03 → FINISH`。漏过检查点、逆穿或倒车均不会计圈；完成最后一圈的 FINISH 即结束并生成圈时。
+## 界面预览（v7.1 真实浏览器验证）
 
-### 联机房间与协议
-
-| 层 | 实现 |
+| 电脑联机首页：明确区分电脑画面与手机手柄 | 每台电脑专属的手机体感手柄绑定码 / 二维码 |
 |---|---|
-| REST | `POST /api/arena/rooms` `{name,laps,difficulty}` 创建；`POST /api/arena/rooms/{code}/join` `{name}` 加入；`GET /api/arena/rooms/{code}` 查看公开状态。返回 `player.token`（私有恢复凭证）、`wsUrl`、`inviteBaseUrl`（扫码邀请地址）。临时内存态，**无需账号**。 |
-| WebSocket | 复用 Netty 网关 `<wsUrl>?role=arena&room=CODE&player=ID&token=TOKEN`；默认 `wss://<host>:9443/ws`。旧 PC→手柄 `role=player/controller` 协议保持兼容。 |
-| 客户端→服务端 | `ping{t}`、`prepared{ready}`、`ready{ready}`、`start`（仅房主）、`state{seq,x,y,z,yaw,roll,speedKph,shield,lap,checkpoint,drifting}`、`finish{totalMs,bestLapMs,topSpeedKph,collisions,lapTimesMs}`、`retire{reason}`、`rematch`（仅房主）、`leave`。 |
-| 服务端→客户端 | `arena_hello{serverNow,selfPlayerId,room}`、`room_state{room}`、`race_started{raceId,startAt,laps,difficulty,room}`、`race_live`、`snapshot{raceId,phase,players,results}`、`race_finished{results,room}`、`pong{t,serverNow}`、`error`。 |
-| 状态机 | `waiting → countdown → racing → finished → (rematch) waiting`。同一 `Room` 监视器内完成校验/变更；所有广播是服务端重新构造的白名单字段，不反射客户端任意字段。 |
-| 发车 | 至少 2 名在线（实际到场手机），所有在线选手 `prepared=true && ready=true`，房主才可发车；倒计时默认 6500ms（`ARENA_COUNTDOWN_MS` 可配）；`startAt` 为服务器 epoch ms。 |
-| 位置广播 | 每名本地飞船约 20Hz 上报白名单遥测；服务端限制在赛道包围范围/合理数值内，忽略旧 `seq`，最多约 15–20Hz 及额外 15Hz 心跳快照广播；其他端插值渲染对手 Feisar、彩色光晕和名牌。 |
-| 排名/结算 | 已完赛按服务器收到的官方用时（`min(客户端总用时, 服务器从 GO 起算的 elapsed)`，并校验总时长与 elapsed 差值范围）升序；未完赛/DNF 排后。全部完赛/主动退出/断线宽限 15s 超时/单局 10 分钟上限后生成最终结果。圈速与圈数规则与计分保存在结算字段中。 |
-| 断线重连 | 使用同一 `player.id + token` 自动重连，浏览器显示重连遮罩；候场重连需重新预热/准备，比赛中的重连恢复原座位并继续接收快照；`disconnected` 超过宽限判 DNF。房主离开后自动迁移给下一位在线选手。 |
+| ![v7.1 电脑联机首页](docs/screenshots/v71-pc-home.jpg) | ![v7.1 手柄绑定](docs/screenshots/v71-pc-pair-controller.jpg) |
 
-房间、比分与重连状态只保存在内存，**重启后清空**；不写入原有账号/排行榜。更多字段、测试夹具和限制见 [docs/v7-party-checkpoints.md](docs/v7-party-checkpoints.md)。
-
-## 架构
-
-| 目录 | 角色 |
+| 两台电脑候场，房主已绑定手机，选手状态实时同步 | 电脑端实机比赛：本地飞船在赛道行驶（键盘操控） |
 |---|---|
-| `client/public/arena/` | v7 **零构建、手机优先**主客户端：`index.html`、`arena.css`、`js/{app,clock,controls,map,net,engine-host}.js`、内置 MIT `qrcode-generator` 生成邀请二维码、PWA manifest/icon。由 Vite 原样复制到 `dist/arena/`。 |
-| `client/public/hexgl/` | vendored HexGL r53 + HexRush 升级：`hexrush-arena.js` 演出层、`hexrush-roadworks.js` 装甲分流岛、`hexrush-sectors.js` 检查点渲染/计圈、`hexrush-rivals.js` 联机对手船、`race-bridge.js` iframe 桥、`bkcore/hexgl/Gameplay.js` 同步时钟与计圈。 |
-| `client/src/` | 保留的 v6 旧 PC 登录/单人/配对客户端构建（供 `/game/index.html` 历史入口使用）；不是 v7 主界面。`client/public/arena` 会随 `vite build` 同步。 |
-| `controller/` | 保留的 v6 手机陀螺仪手柄（旧单人 PC 模式的 `/controller`）；v7 房间赛由手机直接运行完整游戏，无需另开手柄页。 |
-| `backend/` | 原有账号、旧排行榜、配对、Netty WSS；新增 `com.snowrush.arena`：`ArenaService` 内存房间、`ArenaController` REST。`GatewayHandler` 按 `role=arena` 路由到联机协议。静态资源同时打包新版 `game/arena/`。 |
-| `client/tests/`、`backend/src/test/`、`controller/tests/` | Node / JUnit 自动测试。v7 新增客户端 6 项、后端 7 项（5 房间单测 + 2 真实 Spring REST+Netty WSS 集成）。 |
-| `tools/build-v7-circuit.py` | Pillow/numpy 离线派生 v7 碰撞图、`design/exports/circuit-v7.json`、`data/aurora-v7.js`、`data/arena-track.json`（地图/对手/后端均同源）。 |
-| `design/`、`docs/` | v7 调研/验收文档/截图；v3–v6 历史产物与说明继续保留。 |
+| ![v7.1 候场](docs/screenshots/v71-pc-lobby.jpg) | ![v7.1 电脑竞速](docs/screenshots/v71-pc-race.jpg) |
 
-### 关键设计决定
+| 手机端仅陀螺仪手柄与仪表，无游戏画面 | 主机电脑视线前方渲染的对手船名牌与彩色定位 |
+|---|---|
+| ![v7.1 纯体感手柄](docs/screenshots/v71-phone-gyro-controller.jpg) | ![v7.1 对手船可见性](docs/screenshots/v71-host-sees-rival.jpg) |
 
-- **本地物理 + 服务端房间权威**：要在手机浏览器中维持 HexGL 旧引擎手感与低延迟操控，各端本地模拟，服务端权威管理房间阶段、GO 时钟、检查点/圈数进度、冲线排序与结算。不是反作弊级 lockstep/服务端物理；对手只是可见的实时“幽灵舰船”，不与本地飞船发生碰撞（避免不同步的推挤）。课程/局域网演示足够，公网高奖赛事应改为服务端权威物理与输入回放。
-- **v7 代码沿用旧静态架构**：`arena` 页面由 Spring 静态托管，无 Node 运行时依赖；Vite 仅作现有静态复制工具。更新 `client/public/arena/` 或 `client/public/hexgl/` 后重新 `npm run build` + `node ../tools/sync-static.mjs`。本次环境 Node 不在全局 PATH，使用 `tools`/运行时中 Node 路径调用 Vite CLI 等价。
-- **r53 特有坑已修**：WebGL 渲染器在主线程隐藏 iframe 中 `innerWidth=0` 会创建 0×0 画布 → 主客户端显式下发横向视口尺寸；r53 `PlaneGeometry` 是水平的 → START/CHECKPOINT/FINISH 标牌与对手名牌改用自建竖直 XY `Geometry`；`faceVertexUvs[0]` 必须按面存 UV 数组；共享 GO 的剩余时间必须 `externalGoAt - now`。这些均有回归测试/浏览器验证。
+> 截图来自 Chrome 136 headless 的真实双进程房间，非合成界面。软件 WebGL 下字体/远景清晰度低于硬件 GPU。测试夹具中的浏览器为自动化忽略证书校验；实际第二台电脑请按上文信任本地根证书。详细实现、证据数据与限制见 [v7.1 实现与验证记录](docs/v7.1-pc-arena.md)。旧 `docs/screenshots/v7-*` 与 `docs/v7-party-checkpoints.md` 是已退役的手机渲染版 v7.0 历史证据。
+
+## 技术与协议
+
+### 目录
+
+| 路径 | 角色 |
+|---|---|
+| `client/public/arena/` | 零构建电脑竞速客户端：首页/候场/本机手柄绑定、引擎宿主、固定地图、HUD、房间网络状态机。Vite `build` 原样复制进 `dist/arena/`。 |
+| `client/public/hexgl/` | vendored HexGL r53 + HexRush 场景层：`hexrush-runway.js` 路肩/内嵌边界、`hexrush-roadworks.js` 一体化分流岛、`hexrush-sectors.js` 三检查门与计圈、`hexrush-rivals.js` 3D 对手船、`race-bridge.js` iframe 桥、`Gameplay.js` 同步 GO 与检查点计圈。 |
+| `client/src/` | 原账号/单人/排行榜客户端（`/game/index.html`），Vite 同时构建。 |
+| `controller/` | 零构建手机陀螺仪手柄页（`/controller`），v7.1 由电脑候场绑定码接入 Arena 通道；旧单人配对码段保持兼容。 |
+| `backend/…/arena/` | `ArenaService` 内存房间、计时、白名单位置广播、排位；本机手机手柄码、绑定/解绑、输入/遥测定向转发。 |
+| `backend/…/gateway/` | Netty WSS。`role=arena` 电脑玩家；`role=controller` + Arena 码段 `1000–4999` 识别为某台电脑专属手柄，输入只发给绑定座位；旧单人码段 `5000–9999` 仍走原 `PairService`。 |
+| `backend/…/game/PairService.java` | 旧 PC/手机单人配对；码段让位给 Arena 后不再与其冲突。 |
+| `client/tests/`、`backend/src/test/`、`controller/tests/` | Node/JUnit 自动化回归。 |
+
+### REST
+
+- `POST /api/arena/rooms` `{name,laps,difficulty}`：建房，返回 `player{id,name,color,token,slot,isHost}`、`room`、`wsUrl`、`inviteBaseUrl`（房主用 localhost 时自动替换为局域网 IP）。
+- `POST /api/arena/rooms/{code}/join` `{name}`：加入电脑座位。
+- `GET /api/arena/rooms/{code}`：房间公开状态。
+- **`POST /api/arena/controller-code`** `{room,player,token}`：电脑用自己座位的私有凭证申请本机专属 4 位手机手柄码；返回 `code`、`expiresAt`、`controllerUrl`。该 URL 指向 `/controller?code=…&ws=wss://…`，非电脑邀请链接。
+- 原有 `/api/auth/*`、`/api/leaderboard`、`/api/best`、`/api/pair` 等单人/账号接口保留。
+
+### WebSocket 消息
+
+- 电脑 `role=arena`：`ping`、`prepared`、`ready`、`start`、`state`、`telemetry`、`finish`、`retire`、`rematch`、`leave`。
+- 服务端→电脑：`arena_hello`、`room_state`、`race_started`、`race_live`、`snapshot`、`race_finished`、`controller_status{connected}`、`controller_input{seq,steer,throttle,brake,airbrake,drift}`、`controller_event`、`pong`、`error`。
+- `room.players[]` 与快照含 `controllerConnected`，候场名单显示「手机体感手柄已连接」；HUD 顶栏同步显示当前输入来源。
+- 手机→服务端（复用原 `/controller` 零改动页面）：`input`（模拟量 30Hz）、`event`、`ping`；服务端→手机：`paired`、`pong`、`race_state`（仅速度/圈/护盾/漂移/撞击小读数）。
+- 发车前倒计时：电脑可以上报**仅位姿** `state{x,y,z,yaw,roll}`，服务端只保存位置朝向、强制速度 0/护盾 100/圈 1/检查点 0并在约 15Hz 快照中广播，因此各电脑在倒数时已能看到与参赛电脑数一致的飞船；GO 之前不能推进计时/计圈/检查点。
+
+### 设计边界
+
+- 各电脑本地运行 HexGL 物理并上传遥测，服务端权威管理房间阶段、统一 GO、检查点/圈数校验、完赛排序、断线与重赛。对手船是无碰撞的实时幽灵船，不做服务器权威推挤。
+- 房间和手柄配对码在内存中，重启服务后清空；多人房间成绩不写入单人排行榜。单人模式数据和排名不变。
+- 轨迹/帧率依赖 HexGL 旧引擎：软件 WebGL 帧率较低时本地模拟可能大幅跳跃；真实 GPU 电脑体验更好。未在实体手机上验证硬件传感器与振动，自动化的手机视角用移动 UA/视口 + 合成方向事件走同一真实陀螺仪映射与 30Hz WebSocket 路径。
 
 ## 验证
 
-> v7 最终自动化回归与浏览器验收完整记录见 [docs/v7-party-checkpoints.md](docs/v7-party-checkpoints.md)。以下命令在仓库根目录运行（PATH 无 Node 时使用你机器上的 Node 可执行文件）。
-
 ```powershell
 cd F:\snow\SnowRush\client
-node --test tests/*.test.mjs        # 28 项：原 v4/v5/v6 兼容 + v7 赛道/计圈 + arena 时钟/控制/地图
-node node_modules\vite\bin\vite.js build
-node ..\tools\sync-static.mjs
+node --test tests/*.test.mjs                         # v7.1: 29/29
+node node_modules\vite\bin\vite.js build             # Vite 生产构建
+node ..\tools\sync-static.mjs                        # 同步 client/dist → backend static
 
 cd F:\snow\SnowRush\backend
-mvn test                            # 37 项：含 ArenaServiceTest(5) 与 ArenaGatewayIntegrationTest(2)
-
+mvn test                                             # v7.1: 39/39（含新手柄配对/路由/倒计时位姿）
 cd F:\snow\SnowRush\controller
-node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs   # 旧手柄 54 项回归
+node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs  # 54/54
 ```
 
-- **客户端 28/28**、**后端 37/37**、**旧手柄 54/54** 全部通过（最终提交前执行）。
-- **真实浏览器 E2E（Chrome136 headless，两独立进程/手机模拟）**：一台 1440×900 桌面房主 + 一台 844×390 触控手机加入同一真实 Spring+Netty 房间。确认房主 slot0 / 访客 slot1 分列发车；两端预热完成，准备后房主按钮解锁；服务器 `race.startAt` 前帧 `phase=countdown/time=0/speed=0`，到点同步放行；约 0.75–2 秒时两端飞船实际移动、HUD 速度/时间变化、`rivals=1`、各端 `snapshot` 同时含两人的实时坐标；地图 Canvas 有非零像素并显示 2 艘；`console.error/Runtime.exception` 均为空。键盘 `KeyA` 和真实 CDP 触控按压 `#btnLeft` 都使 `controls.isHeld('left')` 为真、按钮 `aria-pressed=true/is-held`，释放归零。竖向 390×844 扫码首页与候场页无横向溢出、名字输入与加入按钮首屏可见。
-- **结算/重赛**：另一次完整浏览器流程中，通过客户端真实 `finish` 事件（在服务器 elapsed>3.6s 时注入完赛遥测）经真实 WS 上报，服务端将房主列第 1、手机列第 2，两端收到 `race_finished` 并展示结算；房主点击“再来一局”后两端回到 waiting、ready 清零并自动重新预热；房主退出后访客成为新房主。**说明**：此流程验证了 finish UI/服务端排名/重赛/迁移，不是由人工在浏览器中完整跑完一圈；完整一圈的检查点几何由 `v7-sector.test.mjs` 用真实 268 段中心线逐点仿真验证（两圈事件序列均为 CP1,CP2,CP3,LAP，遗漏/逆穿不计圈）。
-- **赛道视觉验收**：Chrome136 软件 WebGL 截图逐一确认 START 标牌、集成式分流岛（两侧）、CP03 门架/光幕、FINISH 标牌/格子线实际渲染；截图在 `docs/screenshots/v7-*.jpg`。CP01/CP02 在个别近距离/上坡机位被追尾相机上缘裁切，但测试确认位置、光幕与几何穿越正常；真实驾驶时建议继续观察实体手机上的可读性。
-- **未验证边界**：没有实体 Android/iPhone 设备，没有真实重力传感器/振动/真实 GPU 帧率验证；两个浏览器均为桌面 Chrome136 手机视口+触控模拟、软件 WebGL（SwiftShader），帧率低于实体机。高负载时客户端本地模拟墙钟依赖帧率；若需严格同速竞技，后续应加固定步长或服务端权威物理。HTTPS/WSS 手机证书安装未在实体手机测试；旧手柄 54 项测试与 v3–v6 原测试仍通过。
+v7.1 在 Chrome136 headless、真实 Spring Boot(H2,dev)+Netty、三独立 Chrome 进程（房主电脑/访客电脑/Android 移动模拟）中验证：
+
+- 房主电脑用 localhost 建房，返回 LAN 邀请 `https://10.13.32.176:8443/game/arena/index.html?room=…`；访客电脑用该地址真实加入，两端各自完成引擎预热、准备、服务器同步发车。未参与输入时两台电脑无人转向都会驶离赛道并 DNF，这是正常物理结果；独立输入响应及静止地图移动在专门的受控运行中测得。
+- **飞船数与画面**：`race_started` 后倒计时阶段两台电脑 `__hexRushFrame.snapshot().rivals === 1`、`livePlayers.length === 2`、地图 2 艘；实际引擎 `components.arena.rivals.holders` 各包含 1 个可见对手，顶点 832 / 面 1676，修复后使用不依赖灯光的 `MeshBasicMaterial` 并关闭错误视锥剔除。桌面截图确认主机前方出现「访客星尘」对手名牌与对应船体/定位标记。受控运行中两端同时行驶时各端本地和对手坐标均在赛道发车段。
+- **固定地图**：比赛中主机本地 telemetry 从发车格行驶 >500 世界单位，而地图布局/路线点不变；同一时刻地图同时含本地高亮标记和对手暗色圆点。
+- **输入归属**：主机电脑在候场绑定手机码后，手机页 `canvas/iframe` 数量为 0，仅显示控件；手机合成右倾 `steer≈0.8455`、30Hz 发送，仅主机 `controls.analog` 收到；主机推进到 361 km/h、护盾100、仍在 racing 时航向从 0 变为 -0.136、横滚 +0.030；同一时刻访客电脑手机模拟量 null。访客用电脑键盘 `A`：仅访客收到 steer=-1，在 348 km/h 时航向 0→+0.234、横滚 -0.081，主机输入未被抢占。两路输入各归本机，地图和 3D 中同步为各自飞船。
+- 手机误开电脑房间邀请链接会在加载应用前跳转到 `/controller/index.html`，不创建游戏 iframe，不显示游戏 UI；必须到电脑候场区领取本机专属手柄码。
+- 真实手机仪表回传：主机 `telemetry` → 绑定手机收到 `race_state`（racing、速度、护盾）；手机没有全场景画面。
+- 单人入口 `/game/index.html` 在最终构建上正常加载登录界面且 `/api/leaderboard?mode=sprint` 返回 200；自动化见 [v7.1 记录](docs/v7.1-pc-arena.md)。
+
+### 重新签发证书（IP 变化时）
+
+```powershell
+pwsh -File F:\snow\SnowRush\backend\scripts\setup-https.ps1 -LanIp 10.13.32.176
+# 重启后端；根证书不变时，已信任它的电脑/手机无需重新安装
+```
 
 ## 历史与许可
 
-- v3–v6 的极光回旋高低差、MAGLEAP 磁跃飞坡、Feisar Aero Kit、霜锻极光 Sculta 建筑美术、旧 PC/手柄、HTTPS 证书脚本和文档继续保留；完整旧说明见 [docs/hexgl-integration.md](docs/hexgl-integration.md)、[docs/aurora-v4-sculpt.md](docs/aurora-v4-sculpt.md)、[docs/v5-wide-circuit.md](docs/v5-wide-circuit.md)、[docs/v6-weave-overboost.md](docs/v6-weave-overboost.md)。
-- **v7 已退役**：`collision-apex.png`、`aurora-chicanes.js`、`hexrush-chicanes.js`、`build-apex-circuit.py` 及三个 v6 圆筒障碍；仅留在 Git 历史/旧文档中。新主碰撞图是 `collision-aurora.png`。
-- 上游 HexGL 为 MIT / CC-BY-NC；`qrcode-generator 2.0.4` 为 MIT（见 [vendor NOTICE](client/public/arena/js/vendor/NOTICE.txt)）。完整来源与许可见 [docs/third-party-notices.md](docs/third-party-notices.md)。仅用于课程演示，不用于商业发布。
+- v7.1 保留 v6/v7 的加宽赛道、MAGLEAP 飞坡、三检查点计圈、Sculta 场景、原始账号/排行榜/单人竞速与旧单人手机配对。旧版 v7.0 把手机当独立游戏终端的实现仅留 Git 历史与历史文档，不再是当前行为。
+- 上游 HexGL 为 MIT / CC-BY-NC；内置 `qrcode-generator 2.0.4` 为 MIT（[NOTICE](client/public/arena/js/vendor/NOTICE.txt)）。完整来源见 [第三方声明](docs/third-party-notices.md)。仅用于课程/演示，不用于商业发布。

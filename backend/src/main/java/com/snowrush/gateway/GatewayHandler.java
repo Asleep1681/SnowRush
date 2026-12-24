@@ -76,7 +76,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         String role = q.get("role");
         ch.attr(ROLE).set(role);
 
-        // v7: 手机同场联机使用独立的房间/选手凭证，不经过 PC 手柄的 4 位配对码。
+        // v7: 电脑竞速端使用独立的房间/选手凭证进入 Arena 房间。
         if ("arena".equals(role)) {
             String room = q.get("room");
             String player = q.get("player");
@@ -93,6 +93,20 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         }
 
         String code = q.get("code");
+        // v7.1: 每台电脑可在房间内为自己的飞船签发一个 Arena 手柄码。手机仍使用
+        // 同一个零构建陀螺仪手柄页和 role=controller，但输入只转发到绑定的那台电脑。
+        // Arena 码段（1000–4999）与旧 PC 单人模式码段（5000–9999）互不重叠。
+        if ("controller".equals(role) && code != null && pairService.lookup(code) == null) {
+            try {
+                ArenaService.ClientChannel handle = new ChannelImpl(ch);
+                Map<String, Object> binding = arenaService.bindController(code, handle);
+                sendText(ch, toJson(Map.of("type", "paired", "ok", true, "code", code.strip())));
+                log.info("体感手柄 {} 已绑定房间 {} 的电脑选手 {}", code.strip(), binding.get("room"), binding.get("playerName"));
+            } catch (ApiException e) {
+                sendErrorAndClose(ch, e.getMessage());
+            }
+            return;
+        }
         PairService.PairState state = (code == null) ? null : pairService.lookup(code);
         if (state == null) {
             sendErrorAndClose(ch, "配对码无效或已过期");
@@ -164,6 +178,14 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             String role = ch.attr(ROLE).get();
             if ("arena".equals(role)) {
                 handleArena(ch, node, type);
+            } else if ("controller".equals(role) && arenaService.isArenaController(new ChannelImpl(ch))) {
+                ArenaService.ClientChannel client = new ChannelImpl(ch);
+                switch (type) {
+                    case "input" -> arenaService.forwardControllerInput(client, node);
+                    case "event" -> arenaService.forwardControllerEvent(client, node);
+                    case "ping" -> sendText(ch, toJson(Map.of("type", "pong", "t", node.path("t").asLong())));
+                    default -> sendError(ch, "Arena 手柄仅可发送 input/event/ping");
+                }
             } else if ("controller".equals(role)) {
                 switch (type) {
                     case "input" -> forwardInput(ch, node);
@@ -215,6 +237,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
                 case "retire" -> arenaService.retire(room, player, node.path("reason").asText("DNF"));
                 case "rematch" -> arenaService.rematch(room, player);
                 case "leave" -> arenaService.leave(room, player);
+                case "telemetry" -> arenaService.ingestTelemetry(room, player, node);
                 default -> arenaService.sendError(client, "未知联机指令: " + type);
             }
         } catch (ApiException e) {
@@ -353,6 +376,12 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
                 arenaService.detach(room, player, new ChannelImpl(ch));
             }
             log.info("联机通道断开: {}", ch);
+            return;
+        }
+        ChannelImpl handle = new ChannelImpl(ch);
+        if ("controller".equals(ch.attr(ROLE).get()) && arenaService.isArenaController(handle)) {
+            arenaService.detachController(handle);
+            log.info("Arena 体感手柄断开: {}", ch);
             return;
         }
         // O(1) 解绑：反向索引直查，再清空该会话中的本通道

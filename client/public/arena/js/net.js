@@ -20,7 +20,7 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
     });
   } catch (error) {
     if (error && error.name === 'AbortError') throw error;
-    throw new ApiError('无法连接游戏服务器，请确认仍在同一 Wi-Fi / 热点并重试', 0);
+    throw new ApiError('无法连接游戏服务器，请确认所有电脑仍连接同一个 Wi-Fi / 热点并重试', 0);
   }
   let data = null;
   try { data = await response.json(); } catch (error) { /* non-JSON error page */ }
@@ -36,6 +36,10 @@ export const arenaApi = {
   },
   joinRoom(code, name) {
     return apiRequest(`/api/arena/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: { name } });
+  },
+  /** This computer asks the server for a 4-digit code its own phone gyro controller can pair with. */
+  pairController({ room, player, token }) {
+    return apiRequest('/api/arena/controller-code', { method: 'POST', body: { room, player, token } });
   },
 };
 

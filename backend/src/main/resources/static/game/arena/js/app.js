@@ -1,5 +1,5 @@
 import { ServerClock, formatRaceTime } from './clock.js';
-import { ControlModel, NEUTRAL_INPUT, bindKeyboard, bindHoldButton } from './controls.js';
+import { ControlModel, NEUTRAL_INPUT, bindKeyboard } from './controls.js';
 import { TrackMap } from './map.js';
 import { arenaApi, ArenaSocket } from './net.js';
 import { EngineHost } from './engine-host.js';
@@ -48,6 +48,9 @@ class ArenaApp {
     this.race = this._blankRace();
     this.telemetry = null;
     this.livePlayers = [];
+    this.phone = this._blankPhone();
+    this._impactSequence = 0;
+    this._lastCollisionCount = 0;
     this._raceLoopBound = (ts) => this._raceLoop(ts);
     this._heroLoopBound = (ts) => this._heroLoop(ts);
   }
@@ -57,7 +60,12 @@ class ArenaApp {
       id: null, startAt: 0, laps: 1, difficulty: 0, active: false, started: false,
       localFinished: false, localDnf: false, sequence: 0, finishPayload: null,
       serverPhase: 'waiting', results: [],
+      lastControllerTelemetryAt: 0,
     };
+  }
+
+  _blankPhone() {
+    return { code: '', expiresAt: 0, controllerUrl: '', connected: false, busy: false };
   }
 
   async init() {
@@ -116,11 +124,17 @@ class ArenaApp {
     el.btnResultHome.addEventListener('click', () => this._leaveToHome());
     el.btnRematch.addEventListener('click', () => this._requestRematch());
     el.btnAuto.addEventListener('click', () => this._toggleAutoThrottle());
+    el.btnPairPhone.addEventListener('click', () => this._onPairPhone());
+    el.btnPhonePairRefresh.addEventListener('click', () => this._onPairPhone());
+    el.btnPhonePairClose.addEventListener('click', () => { this.el.phonePairLayer.hidden = true; });
+    el.phonePairLayer.addEventListener('click', (e) => { if (e.target === el.phonePairLayer) el.phonePairLayer.hidden = true; });
     el.confirmCancel.addEventListener('click', () => this._closeConfirm(false));
     el.confirmOk.addEventListener('click', () => this._closeConfirm(true));
     el.confirmLayer.addEventListener('click', (e) => { if (e.target === el.confirmLayer) this._closeConfirm(false); });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !el.confirmLayer.hidden) this._closeConfirm(false);
+      if (e.key !== 'Escape') return;
+      if (!el.phonePairLayer.hidden) { el.phonePairLayer.hidden = true; return; }
+      if (!el.confirmLayer.hidden) this._closeConfirm(false);
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -131,11 +145,6 @@ class ArenaApp {
         this._sendPing();
       }
     });
-    const holds = [
-      [el.btnLeft, 'left'], [el.btnRight, 'right'], [el.btnThrottle, 'throttle'],
-      [el.btnBrake, 'brake'], [el.btnDrift, 'drift'],
-    ];
-    for (const [button, control] of holds) bindHoldButton(button, this.controls, control);
   }
 
   _formatJoinCode() {
@@ -313,6 +322,10 @@ class ArenaApp {
     };
     this.room = data.room;
     this.livePlayers = [];
+    this.phone = this._blankPhone();
+    this._impactSequence = 0;
+    this._lastCollisionCount = 0;
+    this.el.phonePairLayer.hidden = true;
     this.phase = 'lobby';
     this._socketHello = false;
     this._showScreen('lobby');
@@ -328,9 +341,8 @@ class ArenaApp {
     return `${base}?room=${encodeURIComponent(this.room.code)}`;
   }
 
-  _renderQr(text) {
-    const canvas = this.el.qrCanvas;
-    if (typeof qrcode !== 'function') return false;
+  _renderQr(text, canvas = this.el.qrCanvas) {
+    if (!canvas || !text || typeof qrcode !== 'function') return false;
     try {
       const qr = qrcode(0, 'M');
       qr.addData(text, 'Byte');
@@ -350,6 +362,123 @@ class ArenaApp {
       }
       return true;
     } catch (e) { console.warn('[HexRush] QR', e); return false; }
+  }
+
+  // ───────────────────────── this PC's own gyro controller ─────────────────────────
+  _syncControllerUi() {
+    const connected = !!this.phone.connected;
+    if (this.el.phonePairBar) {
+      this.el.phonePairBar.dataset.state = connected ? 'connected' : (this.phone.code ? 'pending' : 'none');
+    }
+    if (this.el.phoneStatus) {
+      this.el.phoneStatus.textContent = connected
+        ? '已连接 · 陀螺仪转向与手机按键正控制这台电脑的飞船'
+        : (this.phone.code ? `等待手机扫码绑定 · 配对码 ${this.phone.code}` : '未绑定 · 可点击右侧按钮扫码绑定，或直接用电脑键盘驾驶');
+    }
+    if (this.el.btnPairPhone) this.el.btnPairPhone.textContent = connected ? '查看 / 更换手柄' : '绑定手机手柄';
+    if (this.el.hudController) this.el.hudController.dataset.connected = connected ? 'true' : 'false';
+    if (this.el.hudControllerText) this.el.hudControllerText.textContent = connected ? '手机体感手柄' : '键盘操控';
+  }
+
+  _renderPhonePair() {
+    if (!this.el.phonePairCode) return;
+    const phone = this.phone;
+    this.el.phonePairCode.textContent = phone.code || '----';
+    const status = this.el.phonePairStatus;
+    if (phone.busy) {
+      status.dataset.state = 'loading';
+      status.textContent = '正在生成这台电脑专属的配对码…';
+    } else if (phone.connected) {
+      status.dataset.state = 'connected';
+      status.textContent = '已绑定并连接 · 手机只发送体感操控，不接收游戏画面';
+    } else if (phone.code) {
+      status.dataset.state = 'waiting';
+      status.textContent = `等待手机扫码绑定…配对码 ${phone.code}（仅控制这台电脑，10 分钟内有效）`;
+    }
+    this.el.btnPhonePairRefresh.disabled = !!phone.busy;
+    this.el.btnPhonePairRefresh.textContent = phone.code ? '刷新配对码' : '重新生成';
+    if (phone.controllerUrl) this._renderQr(phone.controllerUrl, this.el.phonePairQr);
+  }
+
+  async _onPairPhone() {
+    if (!this.session || !this.room || this.phone.busy) return;
+    this.phone.busy = true;
+    this.el.phonePairLayer.hidden = false;
+    this.el.phonePairStatus.dataset.state = 'loading';
+    this._renderPhonePair();
+    try {
+      const data = await arenaApi.pairController({
+        room: this.room.code, player: this.session.self.id, token: this.session.self.token,
+      });
+      if (!this.session || !this.room) return;
+      this.phone.code = String(data.code || '');
+      this.phone.expiresAt = Number(data.expiresAt) || 0;
+      this.phone.controllerUrl = String(data.controllerUrl || '');
+      this.phone.connected = false;
+      this.phone.busy = false;
+      this._renderPhonePair();
+      this._syncControllerUi();
+    } catch (error) {
+      this.phone.busy = false;
+      this.phone.code = '';
+      this.phone.controllerUrl = '';
+      this.el.phonePairCode.textContent = '----';
+      this.el.phonePairStatus.dataset.state = 'error';
+      this.el.phonePairStatus.textContent = error.message || '生成配对码失败，请重试';
+      this._syncControllerUi();
+    }
+  }
+
+  _applyRoomPhoneState() {
+    const me = this._selfPlayer();
+    if (me && typeof me.controllerConnected === 'boolean') {
+      if (this.phone.connected && !me.controllerConnected) this.controls.clearAnalog();
+      this.phone.connected = !!me.controllerConnected;
+    }
+    this._syncControllerUi();
+    this._renderPhonePair();
+  }
+
+  _onControllerStatus(msg) {
+    const wasConnected = this.phone.connected;
+    this.phone.connected = !!msg.connected;
+    if (!msg.connected) this.controls.clearAnalog();
+    this._syncControllerUi();
+    this._renderPhonePair();
+    if (this.phone.connected && !wasConnected) {
+      this._toast('本机手机体感手柄已连接 · 倾斜转向，手机按键控制漂移与刹车', 'ok', 3000);
+    } else if (!this.phone.connected && wasConnected && this.session) {
+      this._toast('手机手柄已断开 · 可继续使用电脑键盘驾驶', 'info', 2800);
+    }
+  }
+
+  _onControllerEvent(msg) {
+    if (!msg) return;
+    if (msg.event === 'restart' || msg.event === 'toggle-pause' || msg.event === 'pause') {
+      this._toast('手机按键已送达；联机赛程由房主统一控制，继续用倾斜、推进、刹车和漂移驾驶', 'info', 2800);
+    }
+  }
+
+  _sendControllerTelemetry(t, now = Date.now()) {
+    const race = this.race;
+    if (!race.active || !race.started || !this.phone.connected || !this.ws.isOpen || !this._socketHello) return;
+    if (now - race.lastControllerTelemetryAt < 80) return;
+    race.lastControllerTelemetryAt = now;
+    const collisions = Math.max(0, Math.round(Number(t?.collisions) || 0));
+    const impact = collisions > this._lastCollisionCount;
+    if (impact) this._impactSequence += 1;
+    this._lastCollisionCount = collisions;
+    const phase = this.phase === 'countdown' ? 'countdown' : (race.localFinished ? 'finished' : 'racing');
+    this.ws.send({
+      type: 'telemetry', phase,
+      lap: clamp(Math.round(Number(t?.lap) || 1), 0, 20),
+      maxLaps: clamp(Number(race.laps) || 1, 1, 20),
+      speed: clamp(Math.round(Number(t?.speed) || 0), 0, 2000),
+      shield: clamp(Math.round(Number(t?.shield ?? 100)), 0, 100),
+      driftActive: !!t?.drifting,
+      driftCharge: clamp(Number(t?.driftCharge) || 0, 0, 1),
+      impact, impactId: impact ? this._impactSequence : 0, intensity: impact ? 1 : 0,
+    });
   }
 
   _selfPlayer() {
@@ -452,6 +581,11 @@ class ArenaApp {
         break;
       case 'snapshot': this._onSnapshot(msg); break;
       case 'race_finished': this._onRaceFinished(msg); break;
+      case 'controller_status': this._onControllerStatus(msg); break;
+      case 'controller_input':
+        if (this.session && msg) this.controls.setAnalog(msg);
+        break;
+      case 'controller_event': this._onControllerEvent(msg); break;
       case 'error':
         this._toast(msg.message || '联机操作失败', 'error', 3400);
         if (this.screen === 'lobby') {
@@ -470,6 +604,7 @@ class ArenaApp {
     if (!this.clock.synced) this.clock.sample(msg.serverNow, Date.now(), Date.now());
     this.room = msg.room;
     this._updateSessionHost();
+    this._applyRoomPhoneState();
     this._hideReconnect();
     this._setNet('online', '实时房间已连接');
     if (this.room.phase === 'waiting') {
@@ -514,6 +649,7 @@ class ArenaApp {
     if (!this.session || !msg.room) return;
     this.room = msg.room;
     this._updateSessionHost();
+    this._applyRoomPhoneState();
     if (this.room.phase === 'waiting') {
       if (this.phase === 'lobby') {
         this._renderLobby();
@@ -551,6 +687,8 @@ class ArenaApp {
     this.phase = 'countdown';
     this.telemetry = null;
     this.livePlayers = msg.room.players || [];
+    this._impactSequence = 0;
+    this._lastCollisionCount = 0;
     this._showScreen('race');
     this._prepareRaceVisuals();
     this._syncRivals();
@@ -577,6 +715,7 @@ class ArenaApp {
     this._unbindKeys = bindKeyboard(this.controls, window);
     this._updateHud(null);
     this._renderLeaderboard();
+    this._syncControllerUi();
   }
 
   _hideRaceOverlays() {
@@ -679,18 +818,20 @@ class ArenaApp {
     this.el.roomState.classList.toggle('ready', !!room.canStart);
     this.el.roomState.textContent = room.canStart ? '全员就绪' : (online < 2 ? '等待选手' : '候场中');
     this._renderPreheat();
+    this._applyRoomPhoneState();
 
     let message;
     if (!connected) message = '实时连接中断，正在重新接入房间…';
-    else if (this.engineFailed) message = '手机无法启动 WebGL 赛道引擎，请更换支持 WebGL 的浏览器。';
-    else if (!this.engineReady) message = '正在预热赛道资源；完成后才能点击准备。';
-    else if (online < 2) message = '等待其他手机加入 · 至少 2 名手机选手到场才能发车。';
-    else if (!allPrepared) message = '还有选手正在预热赛道，全员完成即可准备。';
+    else if (this.engineFailed) message = '这台电脑无法启动 WebGL 赛道引擎，请更换支持 WebGL 的 Chrome / Edge 浏览器。';
+    else if (!this.engineReady) message = '这台电脑正在预热赛道资源；完成后才能点击准备。';
+    else if (online < 2) message = '等待其他电脑加入 · 至少 2 台电脑的选手到场才能发车；可先绑定本机手机体感手柄。';
+    else if (!allPrepared) message = '还有电脑正在预热赛道，全员完成即可准备。';
     else if (!allReady) message = self.isHost ? '等待所有在线选手点击“准备”，之后即可开始比赛。' : '点击“准备”，等待房主发车。';
     else if (room.canStart) message = self.isHost ? '全员就绪！点击“开始比赛”，3、2、1 后同步放行。' : '全员就绪，等待房主发车…';
     else message = '等待所有在线选手完成准备。';
     this.el.lobbyMessage.textContent = message;
     this.el.btnReady.disabled = !connected || !this.engineReady || !me?.connected;
+    this.el.btnPairPhone.disabled = !connected || !me?.connected;
     this.el.btnReady.textContent = me?.ready ? '取消准备' : '准备';
     this.el.btnReady.setAttribute('aria-pressed', me?.ready ? 'true' : 'false');
     this.el.btnStart.disabled = !connected || !self.isHost || !room.canStart;
@@ -719,6 +860,7 @@ class ArenaApp {
       else if (!p.prepared) status = '赛道预热中…';
       else if (p.ready) status = '已准备 · 等待发车';
       else status = '已就绪 · 待准备';
+      if (p.connected && p.controllerConnected) status += ' · 手机体感手柄已连接';
       sub.appendChild(dot); sub.appendChild(document.createTextNode(status));
       info.appendChild(name); info.appendChild(sub);
       const state = document.createElement('span'); state.className = 'pilot-state';
@@ -779,7 +921,10 @@ class ArenaApp {
       this._setCountdown('tick', String(n), 'LAUNCH SEQUENCE', '3 · 2 · 1 · 全速出发！');
     } else if (remaining > -1000) {
       if (!this.race.localFinished && !this.race.localDnf) this.phase = 'racing';
-      this._setCountdown('go', 'GO!', 'GREEN LIGHTS', this.controls.autoThrottle ? '自动推进已开启 · 转向键控制走线 · 漂移过弯' : '全速出发！');
+      const goHint = this.phone.connected
+        ? '本机手机体感手柄已接管 · 倾斜转向 · 漂移键过弯'
+        : (this.controls.autoThrottle ? '自动推进已开启 · 转向键控制走线 · 漂移过弯' : '全速出发！');
+      this._setCountdown('go', 'GO!', 'GREEN LIGHTS', goHint);
     } else {
       overlay.classList.add('is-done');
     }
@@ -806,14 +951,19 @@ class ArenaApp {
     if (this.screen !== 'race') return;
     this._updateHud(t);
     if (this.race.active) {
-      if (this._socketHello && this.ws.isOpen) this._sendRaceState(t);
+      if (this._socketHello && this.ws.isOpen) {
+        this._sendRaceState(t);
+        this._sendControllerTelemetry(t);
+      }
     }
   }
 
   _sendRaceState(t) {
     const race = this.race;
     if (!race.active || !race.started || race.localFinished || race.localDnf) return;
-    if (this.clock.remaining(race.startAt) > 20) return;
+    // During the server countdown this sends only the grid pose; progress and
+    // timing are ignored by the server until GO. Every computer can therefore
+    // draw all rival ships before the lights turn green.
     const payload = {
       type: 'state', seq: ++race.sequence,
       x: round(t.x, 2), y: round(t.y, 2), z: round(t.z, 2),
@@ -972,6 +1122,11 @@ class ArenaApp {
     if (msg.phase) this.race.serverPhase = msg.phase;
     if (this.race.active) this.phase = this.race.serverPhase === 'racing' || this.phase === 'racing' ? 'racing' : this.phase;
     const me = this.livePlayers.find((p) => p.id === this.session.self.id);
+    if (me && typeof me.controllerConnected === 'boolean') {
+      if (this.phone.connected && !me.controllerConnected) this.controls.clearAnalog();
+      this.phone.connected = !!me.controllerConnected;
+      this._syncControllerUi();
+    }
     if (me?.status === 'finished' && !this.race.localFinished) {
       this.race.localFinished = true;
       this._showFinishBanner('已冲线！', `实时第 ${me.rank || 1} 名 · 等待其他选手完赛…`);
@@ -1107,14 +1262,14 @@ class ArenaApp {
   _toggleAutoThrottle() {
     this.controls.setAutoThrottle(!this.controls.autoThrottle);
     this.el.btnAuto.setAttribute('aria-pressed', this.controls.autoThrottle ? 'true' : 'false');
-    this._toast(this.controls.autoThrottle ? '自动推进已开启：无需一直按住推进键' : '自动推进已关闭：请按住“推进”或键盘 W', 'info', 2100);
+    this._toast(this.controls.autoThrottle ? '自动推进已开启：无需一直按住推进键' : '自动推进已关闭：请按住键盘 W、手机“推进”按钮或前倾手机', 'info', 2100);
   }
 
   // ───────────────────────────── exit / cleanup ─────────────────────────────
   async _requestForfeit() {
     if (!this.race.active) return;
     const ok = await this._confirm({
-      title: '退出本局比赛？', text: '现在退出将按未完赛处理，其他手机选手会继续比赛。',
+      title: '退出本局比赛？', text: '现在退出将按未完赛处理，其他电脑上的玩家会继续比赛。',
       confirmLabel: '确认退出', cancelLabel: '继续比赛',
     });
     if (ok) this._leaveToHome();
@@ -1154,12 +1309,14 @@ class ArenaApp {
     this.race = this._blankRace();
     this.telemetry = null;
     this.livePlayers = [];
+    this.phone = this._blankPhone();
     this._socketHello = false;
     this.reconnectAttempt = 0;
     this.el.resultsOverlay.hidden = true;
     this.el.finishBanner.hidden = true;
     this.el.reconnectOverlay.hidden = true;
     this.el.confirmLayer.hidden = true;
+    this.el.phonePairLayer.hidden = true;
     this.el.btnStart.textContent = '开始比赛';
     this.el.btnRematch.hidden = false;
     this.el.btnRematch.disabled = false;

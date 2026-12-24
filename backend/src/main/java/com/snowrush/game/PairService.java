@@ -139,7 +139,9 @@ public class PairService {
         String code;
         int tries = 0;
         do {
-            code = String.format("%04d", random.nextInt(10000));
+            // 5000–9999 留给旧 PC 单人模式；Arena 电脑竞速的手柄码使用 1000–4999，
+            // 两个码段不重叠，网关据 code 即可把同一手机手柄页路由到正确链路。
+            code = String.format("%04d", 5000 + random.nextInt(5000));
             tries++;
         } while (sessions.containsKey(code) && tries < 100);
         long now = System.currentTimeMillis();

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
@@ -46,6 +47,10 @@ public class ArenaService {
     private static final long SNAPSHOT_INTERVAL_MS = 50L;
     private static final long IDLE_ROOM_MS = 30 * 60 * 1000L;
     private static final long EMPTY_ROOM_GRACE_MS = 120_000L;
+    /** 电脑端为一部手机签发的体感手柄配对码有效期（绑定后每次输入会续期）。 */
+    static final long CONTROLLER_CODE_TTL_MS = 10 * 60 * 1000L;
+    private static final int CONTROLLER_CODE_BASE = 1000;
+    private static final int CONTROLLER_CODE_SPAN = 4000;
 
     private final ObjectMapper json;
     private final long countdownMs;
@@ -54,6 +59,8 @@ public class ArenaService {
     private final LongSupplier clock;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
+    private final Map<String, ControllerLink> controllerLinks = new ConcurrentHashMap<>();
+    private final Map<ClientChannel, ControllerLink> controllerChannels = new ConcurrentHashMap<>();
 
     @Autowired
     public ArenaService(ObjectMapper json,
@@ -97,6 +104,8 @@ public class ArenaService {
         double x, y, z, yaw, roll;
         int speedKph, shield = 100, lap = 1, checkpoint;
         boolean drifting;
+        String controllerCode;
+        boolean controllerConnected;
         Long totalMs, bestLapMs, topSpeedKph, collisions;
         String finishReason;
         long finishAt;
@@ -150,6 +159,22 @@ public class ArenaService {
             this.laps = laps;
             this.difficulty = difficulty;
             this.createdAt = this.updatedAt = createdAt;
+        }
+    }
+
+    /** 一部手机手柄与房间内某台电脑（选手）的绑定；输入只转发到该电脑。 */
+    static final class ControllerLink {
+        final String code;
+        final String roomCode;
+        final String playerId;
+        long expiresAt;
+        ClientChannel controller;
+
+        ControllerLink(String code, String roomCode, String playerId, long expiresAt) {
+            this.code = code;
+            this.roomCode = roomCode;
+            this.playerId = playerId;
+            this.expiresAt = expiresAt;
         }
     }
 
@@ -216,7 +241,232 @@ public class ArenaService {
         return rooms.size();
     }
 
-    /** 网关 pong 携带的服务器时钟采样，供手机估计时钟偏移。 */
+    /**
+     * 电脑竞速端为自己申请一个 4 位手柄配对码。手机只负责把陀螺仪/按键输入
+     * 发到这个座位对应的电脑，不接收也不渲染比赛画面。
+     */
+    public Map<String, Object> issueControllerCode(String rawCode, String playerId, String token) {
+        Room room = requireRoom(normalizeCode(rawCode));
+        long now = clock.getAsLong();
+        synchronized (room) {
+            Player player = playerId == null ? null : room.players.get(playerId);
+            if (player == null || !constantTimeEquals(player.token, token)) {
+                throw ApiException.forbidden("电脑选手凭证无效，无法绑定手机手柄");
+            }
+            if (player.channel == null || !player.connected) {
+                throw ApiException.conflict("电脑竞速端尚未连上实时房间，请稍后重试");
+            }
+            boolean hadController = player.controllerConnected;
+            revokeController(player, "电脑端已生成新的手柄配对码");
+            String code = null;
+            for (int tries = 0; tries < 200; tries++) {
+                String candidate = String.valueOf(CONTROLLER_CODE_BASE + random.nextInt(CONTROLLER_CODE_SPAN));
+                if (!controllerLinks.containsKey(candidate)) { code = candidate; break; }
+            }
+            if (code == null) throw ApiException.conflict("暂时无法分配手柄配对码，请重试");
+            ControllerLink link = new ControllerLink(code, room.code, player.id, now + CONTROLLER_CODE_TTL_MS);
+            controllerLinks.put(code, link);
+            player.controllerCode = code;
+            player.controllerConnected = false;
+            room.updatedAt = now;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("code", code);
+            out.put("expiresAt", link.expiresAt);
+            out.put("ttlMs", CONTROLLER_CODE_TTL_MS);
+            out.put("serverNow", now);
+            if (hadController) {
+                send(room, player, controllerStatus(false));
+                if (room.phase == Phase.WAITING || room.phase == Phase.FINISHED) broadcastRoom(room, now);
+            }
+            log.info("房间 {} 为电脑选手 {} 签发手柄配对码 {}", room.code, player.name, code);
+            return out;
+        }
+    }
+
+    /**
+     * 手机手柄通过 Netty 网关握手时调用：配对码只接受 {@link #issueControllerCode}
+     * 签发且未绑定的有效码。绑定成功会立即通知电脑端与手机端。
+     */
+    public Map<String, Object> bindController(String rawCode, ClientChannel channel) {
+        String code = rawCode == null ? "" : rawCode.strip();
+        ControllerLink link = controllerLinks.get(code);
+        if (link == null) throw ApiException.notFound("手柄配对码无效，请扫描电脑端最新的二维码");
+        Room room = rooms.get(link.roomCode);
+        if (room == null) {
+            controllerLinks.remove(code, link);
+            throw ApiException.notFound("电脑房间已关闭，请重新创建房间并绑定手柄");
+        }
+        long now = clock.getAsLong();
+        synchronized (room) {
+            Player p = room.players.get(link.playerId);
+            if (p == null || !code.equals(p.controllerCode)) {
+                controllerLinks.remove(code, link);
+                throw ApiException.notFound("这次手柄配对已失效，请扫描电脑端最新的二维码");
+            }
+            if (link.controller == null && now > link.expiresAt) {
+                controllerLinks.remove(code, link);
+                p.controllerCode = null;
+                throw ApiException.conflict("手柄配对码已过期，请在电脑端重新生成");
+            }
+            ClientChannel old = link.controller;
+            link.controller = channel;
+            link.expiresAt = now + CONTROLLER_CODE_TTL_MS;
+            controllerChannels.put(channel, link);
+            if (old != null && !old.equals(channel)) {
+                controllerChannels.remove(old, link);
+                try { old.close(); } catch (Exception ignored) { }
+            }
+            p.controllerConnected = true;
+            p.updatedAt = now;
+            room.updatedAt = now;
+            if (p.channel != null && p.connected) send(room, p, controllerStatus(true));
+            if (room.phase == Phase.WAITING || room.phase == Phase.FINISHED) broadcastRoom(room, now);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("room", room.code);
+            out.put("playerId", p.id);
+            out.put("playerName", p.name);
+            return out;
+        }
+    }
+
+    public boolean isArenaController(ClientChannel channel) {
+        return channel != null && controllerChannels.containsKey(channel);
+    }
+
+    /** 手机手柄断线：保留配对码供短暂自动重连，电脑端立即回到键盘/体感待连接状态。 */
+    public void detachController(ClientChannel channel) {
+        ControllerLink link = controllerChannels.remove(channel);
+        if (link == null) return;
+        Room room = rooms.get(link.roomCode);
+        if (room == null) return;
+        long now = clock.getAsLong();
+        synchronized (room) {
+            if (!channel.equals(link.controller)) return;
+            link.controller = null;
+            Player p = room.players.get(link.playerId);
+            if (p == null || !link.code.equals(p.controllerCode)) return;
+            p.controllerConnected = false;
+            p.updatedAt = now;
+            room.updatedAt = now;
+            if (p.channel != null && p.connected) send(room, p, controllerStatus(false));
+            if (room.phase == Phase.WAITING || room.phase == Phase.FINISHED) broadcastRoom(room, now);
+        }
+    }
+
+    /**
+     * 将一部手机手柄的白名单模拟量只转发给它绑定的电脑选手。返回 false 表示
+     * 该通道不是 Arena 手柄（由网关继续走旧单人手柄链路）。
+     */
+    public boolean forwardControllerInput(ClientChannel channel, JsonNode node) {
+        ControllerLink link = controllerChannels.get(channel);
+        if (link == null) return false;
+        Room room = rooms.get(link.roomCode);
+        if (room == null) return true;
+        long now = clock.getAsLong();
+        synchronized (room) {
+            if (!channel.equals(link.controller)) return true;
+            Player p = room.players.get(link.playerId);
+            if (p == null || p.channel == null || !p.connected) return true;
+            link.expiresAt = now + CONTROLLER_CODE_TTL_MS;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("type", "controller_input");
+            out.put("seq", Math.max(0, node.path("seq").asInt(0)));
+            out.put("steer", round4(clamp(doubleField(node, "steer", 0.0), -1.0, 1.0)));
+            out.put("throttle", round4(clamp(doubleField(node, "throttle", 0.0), 0.0, 1.0)));
+            out.put("brake", round4(clamp(doubleField(node, "brake", 0.0), 0.0, 1.0)));
+            out.put("airbrake", round4(clamp(doubleField(node, "airbrake", 0.0), -1.0, 1.0)));
+            out.put("drift", round4(clamp(doubleField(node, "drift", 0.0), 0.0, 1.0)));
+            send(room, p, out);
+        }
+        return true;
+    }
+
+    /** 手机手柄的暂停/重开事件只转发给对应电脑；联机权威发车/暂停仍由电脑端处理。 */
+    public boolean forwardControllerEvent(ClientChannel channel, JsonNode node) {
+        ControllerLink link = controllerChannels.get(channel);
+        if (link == null) return false;
+        String event = node.path("event").asText("");
+        if (!Set.of("toggle-pause", "restart", "pause").contains(event)) return true;
+        Room room = rooms.get(link.roomCode);
+        if (room == null) return true;
+        synchronized (room) {
+            if (!channel.equals(link.controller)) return true;
+            Player p = room.players.get(link.playerId);
+            if (p == null || p.channel == null || !p.connected) return true;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("type", "controller_event");
+            out.put("event", event);
+            send(room, p, out);
+        }
+        return true;
+    }
+
+    /** 电脑竞速端 → 自己绑定手机的小型读数与撞击反馈（仅本人可见）。 */
+    public void ingestTelemetry(String rawCode, String playerId, JsonNode node) {
+        Room room = rooms.get(safeUpper(rawCode));
+        if (room == null) return;
+        synchronized (room) {
+            Player p = room.players.get(playerId);
+            if (p == null || p.controllerCode == null) return;
+            ControllerLink link = controllerLinks.get(p.controllerCode);
+            if (link == null || link.controller == null || controllerChannels.get(link.controller) != link) return;
+            String phase = node.path("phase").asText("racing");
+            if (!Set.of("countdown", "racing", "paused", "finished").contains(phase)) phase = "racing";
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("type", "race_state");
+            out.put("phase", phase);
+            out.put("lap", (int) clamp(longField(node, "lap", 0), 0, 20));
+            out.put("maxLaps", (int) clamp(longField(node, "maxLaps", room.laps), 1, 20));
+            out.put("speed", (int) Math.round(clamp(doubleField(node, "speed", 0.0), 0.0, 2000.0)));
+            out.put("shield", (int) Math.round(clamp(doubleField(node, "shield", 100.0), 0.0, 100.0)));
+            out.put("driftActive", node.path("driftActive").asBoolean(false));
+            out.put("driftCharge", round4(clamp(doubleField(node, "driftCharge", 0.0), 0.0, 1.0)));
+            out.put("impact", node.path("impact").asBoolean(false));
+            out.put("impactId", (int) clamp(longField(node, "impactId", 0), 0, 1_000_000));
+            out.put("intensity", round4(clamp(doubleField(node, "intensity", 0.0), 0.0, 1.0)));
+            try {
+                link.controller.sendText(json.writeValueAsString(out));
+            } catch (Exception e) {
+                log.debug("房间 {} 手柄遥测发送失败: {}", room.code, e.getMessage());
+            }
+        }
+    }
+
+    private Map<String, Object> controllerStatus(boolean connected) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("type", "controller_status");
+        out.put("connected", connected);
+        return out;
+    }
+
+    /** 撤销某台电脑当前的手柄配对并关闭旧手机手柄通道（调用方持有 room 锁）。 */
+    private void revokeController(Player p, String message) {
+        String code = p.controllerCode;
+        p.controllerCode = null;
+        p.controllerConnected = false;
+        if (code == null) return;
+        ControllerLink link = controllerLinks.remove(code);
+        if (link == null) return;
+        ClientChannel ctrl = link.controller;
+        link.controller = null;
+        if (ctrl == null) return;
+        controllerChannels.remove(ctrl, link);
+        if (message != null) {
+            try { ctrl.sendText(json.writeValueAsString(Map.of("type", "error", "message", message))); } catch (Exception ignored) { }
+        }
+        try { ctrl.close(); } catch (Exception ignored) { }
+    }
+
+    /** 清理候场/重赛时已离线的座位，同时释放这些座位绑定的手机手柄。 */
+    private void removeDisconnectedPlayers(Room room) {
+        for (Player p : new ArrayList<>(room.players.values())) {
+            if (p.connected) continue;
+            revokeController(p, "电脑端已离开，本座位的手柄已释放");
+            room.players.remove(p.id);
+        }
+    }
+
+    /** 网关 pong 携带的服务器时钟采样，供竞速端估计时钟偏移。 */
     public long serverNow() {
         return clock.getAsLong();
     }
@@ -244,7 +494,7 @@ public class ArenaService {
                 player.prepared = false;
             }
             room.updatedAt = now;
-            if (old != null && old != channel) {
+            if (old != null && !old.equals(channel)) {
                 try { old.close(); } catch (Exception ignored) { }
             }
             // Direct hello carries the private player id mapping, current room
@@ -336,7 +586,7 @@ public class ArenaService {
             }
             // Remove seats that disconnected while waiting so no ghost racer
             // enters the shared race.
-            room.players.values().removeIf(p -> !p.connected);
+            removeDisconnectedPlayers(room);
             room.raceId = randomId(10);
             room.phase = Phase.COUNTDOWN;
             room.startAt = now + countdownMs;
@@ -367,7 +617,7 @@ public class ArenaService {
             Player p = requirePlayer(room, playerId);
             if (room.phase != Phase.FINISHED) throw ApiException.conflict("本局尚未结算");
             if (!p.id.equals(room.hostId)) throw ApiException.forbidden("只有房主可以发起下一局");
-            room.players.values().removeIf(pl -> !pl.connected);
+            removeDisconnectedPlayers(room);
             ensureHost(room);
             room.phase = Phase.WAITING;
             room.raceId = null;
@@ -388,6 +638,7 @@ public class ArenaService {
         synchronized (room) {
             Player p = room.players.get(playerId);
             if (p == null) return;
+            revokeController(p, "电脑端已离开房间");
             ClientChannel old = p.channel;
             p.channel = null;
             p.connected = false;
@@ -431,9 +682,10 @@ public class ArenaService {
         synchronized (room) {
             Player p = room.players.get(playerId);
             if (p == null || room.phase == Phase.WAITING || room.phase == Phase.FINISHED) return;
+            boolean poseOnly = false;
             if (room.phase == Phase.COUNTDOWN) {
-                if (now < room.startAt) return;
-                goLive(room, now);
+                if (now < room.startAt) poseOnly = true;
+                else goLive(room, now);
             }
             if (!"racing".equals(p.status)) return;
             long seq = longField(node, "seq", -1L);
@@ -444,6 +696,20 @@ public class ArenaService {
             p.z = clamp(doubleField(node, "z", p.z), -5000, 5000);
             p.yaw = clamp(doubleField(node, "yaw", p.yaw), -100, 100);
             p.roll = clamp(doubleField(node, "roll", p.roll), -2, 2);
+            if (poseOnly) {
+                // Before GO only the grid pose is accepted (so every computer can
+                // draw all rival ships during the countdown); progress/timing
+                // fields cannot be advanced before the shared start signal.
+                p.speedKph = 0;
+                p.shield = 100;
+                p.drifting = false;
+                p.lap = 1;
+                p.checkpoint = 0;
+                p.updatedAt = now;
+                room.updatedAt = now;
+                if (now - room.lastSnapshotAt >= SNAPSHOT_INTERVAL_MS) broadcastSnapshot(room, now, false);
+                return;
+            }
             p.speedKph = (int) Math.round(clamp(doubleField(node, "speedKph", 0), 0, 1000));
             p.shield = (int) Math.round(clamp(doubleField(node, "shield", 100), 0, 100));
             p.drifting = node.path("drifting").asBoolean(false);
@@ -537,6 +803,12 @@ public class ArenaService {
         for (Room room : rooms.values()) {
             synchronized (room) {
                 if (room.phase == Phase.COUNTDOWN && now >= room.startAt) goLive(room, now);
+                if (room.phase == Phase.COUNTDOWN && now < room.startAt
+                        && now - room.lastSnapshotAt >= 66) {
+                    // Grid poses arrive from every computer before GO. Broadcasting
+                    // them here makes all N ships visible while waiting on the lights.
+                    broadcastSnapshot(room, now, false);
+                }
                 if (room.phase == Phase.RACING) {
                     boolean changed = false;
                     for (Player p : room.players.values()) {
@@ -570,13 +842,24 @@ public class ArenaService {
                     rooms.remove(room.code, room);
                 } else if (room.phase == Phase.WAITING && now - room.updatedAt > IDLE_ROOM_MS) {
                     for (Player p : room.players.values()) {
+                        revokeController(p, "房间因长时间无人操作已关闭");
                         if (p.channel != null) {
                             try { p.channel.close(); } catch (Exception ignored) { }
                         }
                     }
                     rooms.remove(room.code, room);
                 } else if (now - room.createdAt > 4 * 60 * 60 * 1000L) {
+                    for (Player p : room.players.values()) revokeController(p, "房间已关闭");
                     rooms.remove(room.code, room);
+                } else {
+                    for (Player p : room.players.values()) {
+                        if (p.controllerCode == null) continue;
+                        ControllerLink link = controllerLinks.get(p.controllerCode);
+                        if (link != null && link.controller == null && now > link.expiresAt) {
+                            controllerLinks.remove(link.code, link);
+                            p.controllerCode = null;
+                        }
+                    }
                 }
             }
         }
@@ -681,6 +964,7 @@ public class ArenaService {
             row.put("isHost", p.id.equals(room.hostId));
             row.put("slot", p.slot);
             row.put("connected", p.connected);
+            row.put("controllerConnected", p.controllerConnected);
             row.put("ready", p.ready);
             row.put("prepared", p.prepared);
             row.put("status", p.status);
@@ -916,4 +1200,5 @@ public class ArenaService {
 
     private static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
     private static double round3(double v) { return Math.round(v * 1000.0) / 1000.0; }
+    private static double round4(double v) { return Math.round(v * 10_000.0) / 10_000.0; }
 }

@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -57,6 +59,19 @@ public class ArenaController {
         return arena.publicRoom(code);
     }
 
+    /**
+     * 电脑竞速端为自己绑定一部手机陀螺仪手柄。手机只连接零构建 /controller
+     * 手柄页接收体感输入，游戏画面始终留在电脑上。
+     */
+    @PostMapping("/controller-code")
+    public Map<String, Object> controllerCode(@RequestBody(required = false) Map<String, Object> body,
+                                              HttpServletRequest request) {
+        Map<String, Object> result = new LinkedHashMap<>(arena.issueControllerCode(
+                string(body, "room"), string(body, "player"), string(body, "token")));
+        result.put("controllerUrl", controllerUrl(request, String.valueOf(result.get("code"))));
+        return result;
+    }
+
     private void decorateUrls(Map<String, Object> result, HttpServletRequest request) {
         result.put("wsUrl", gatewayWsUrl(request));
         result.put("inviteBaseUrl", inviteBaseUrl(request));
@@ -71,6 +86,24 @@ public class ArenaController {
     }
 
     private String inviteBaseUrl(HttpServletRequest request) {
+        String host = advertisedHost(request);
+        String scheme = request.isSecure() || "https".equalsIgnoreCase(request.getScheme()) ? "https" : "http";
+        return scheme + "://" + authority(host, request.getServerPort()) + "/game/arena/index.html";
+    }
+
+    private String controllerUrl(HttpServletRequest request, String code) {
+        String host = advertisedHost(request);
+        boolean secure = request.isSecure() || "https".equalsIgnoreCase(request.getScheme());
+        String pageScheme = secure ? "https" : "http";
+        int pagePort = request.getServerPort() > 0 ? request.getServerPort() : (secure ? 443 : 80);
+        int wsPort = gatewayServer.getActualPort() > 0 ? gatewayServer.getActualPort() : gateway.port();
+        String wsUrl = (secure ? "wss" : "ws") + "://" + authority(host, wsPort) + "/ws";
+        return pageScheme + "://" + authority(host, pagePort) + "/controller?code="
+                + URLEncoder.encode(code, StandardCharsets.UTF_8)
+                + "&ws=" + URLEncoder.encode(wsUrl, StandardCharsets.UTF_8);
+    }
+
+    private String advertisedHost(HttpServletRequest request) {
         String host = request.getServerName();
         if (!isPrivateIpv4(host)) {
             String configured = gateway.publicHost();
@@ -80,8 +113,7 @@ public class ArenaController {
                 if (lan != null && (isLoopback(host) || "localhost".equalsIgnoreCase(host))) host = lan;
             }
         }
-        String scheme = request.isSecure() || "https".equalsIgnoreCase(request.getScheme()) ? "https" : "http";
-        return scheme + "://" + authority(host, request.getServerPort()) + "/game/arena/index.html";
+        return host;
     }
 
     private static String authority(String host, int port) {

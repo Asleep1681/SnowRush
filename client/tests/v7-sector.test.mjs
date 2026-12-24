@@ -93,6 +93,31 @@ test('v7 起点净空与路障融合：碰撞图在起点 300 单位内没有新
   }
 });
 
+test('v7.1 道路与两侧边界线融合：边界光带嵌入路肩铺装，只保留贴地裙边，不再有悬浮灯轨网格', () => {
+  const runway = fs.readFileSync(path.join(hexgl, 'hexrush-runway.js'), 'utf8');
+  // Both widened shoulders are still real meshes with sampled road height.
+  assert.match(runway, /boundaryMode: 'embedded-kerb'/);
+  assert.match(runway, /group\.add\(buildSide\(pts, -1, cfg, tex\)\)/);
+  assert.match(runway, /group\.add\(buildSide\(pts, 1, cfg, tex\)\)/);
+  assert.match(runway, /geo\.vertices\.push\(new THREE\.Vector3\(ix, iy \+ cfg\.lift, iz\)\)/);
+  assert.match(runway, /geo\.vertices\.push\(new THREE\.Vector3\(ox, oy \+ cfg\.lift, oz\)\)/);
+  // The old v5/v7 neon guards were separate meshes floating cfg.lift+0.62 above the centreline.
+  assert.doesNotMatch(runway, /function buildTrim/);
+  assert.doesNotMatch(runway, /runway-guard-ice|runway-seam-cyan/);
+  assert.doesNotMatch(runway, /cfg\.lift \+ 0\.62/);
+  // Boundary is painted into the same ribbon as the shoulder: dark navy alloy, bevel gutter, flush icy highlight.
+  assert.match(runway, /#061523/);
+  assert.match(runway, /#175172/);
+  assert.match(runway, /Outer boundary: a painted gutter/);
+  assert.match(runway, /fillStyle = '#124b68'; g\.fillRect\(239, 0, 15, 1024\)/);
+  assert.match(runway, /rgba\(174,238,252,0\.72\)'; g\.fillRect\(244\.5, 0, 2\.4, 1024\)/);
+  // A single low skirt closes the road edge below the asphalt and shares its height sampling.
+  assert.equal((runway.match(/group\.add\(/g) || []).length, 3, '仅左右路肩 + 一条贴地裙边');
+  assert.match(runway, /return \{ group: group, settings: cfg, samples: pts\.length, shoulders: 2, boundary: cfg\.boundaryMode \}/);
+  const arena = fs.readFileSync(path.join(hexgl, 'hexrush-arena.js'), 'utf8');
+  assert.match(arena, /shoulder ribbons, painted gutter boundary and low armour skirt/);
+});
+
 test('v7 检查点：三点位于 25/50/75% 赛道中心，起终点有独立标识，数据脚本与地图快照同源', () => {
   assert.deepEqual(Array.from(DATA.checkpoints, (c) => c.station), [0.25, 0.5, 0.75]);
   assert.ok(DATA.start.station > 0 && DATA.start.station <= 0.005, 'START 标识应位于发车格前方视锥内');
@@ -176,6 +201,13 @@ test('v7 引擎接线：Gameplay 使用检查点计圈与共享 GO 时钟，桥�
   assert.match(rivals, /labelTexture/);
   assert.match(rivals, /labelGeometry/);
   assert.match(rivals, /MAX_RIVALS = 7/);
+  // v7.1: rivals must be actually visible on the computer viewport.
+  assert.match(rivals, /new THREE\.MeshBasicMaterial\(\{\s*map: state\.diffuse, color: 0xffffff, side: THREE\.DoubleSide, fog: false\s*\}\)/);
+  assert.doesNotMatch(rivals, /new THREE\.MeshPhongMaterial/, '不能再用无灯光场景下不可见的 Phong 对手船');
+  assert.match(rivals, /mesh\.frustumCulled = false/);
+  assert.match(rivals, /ring\.frustumCulled = false/);
+  assert.match(rivals, /beacon\.frustumCulled = false/);
+  assert.match(rivals, /if \(camera\) h\.label\.quaternion\.copy\(camera\.quaternion\)/, '对手名牌须随相机朝向保持可读');
   const arena = fs.readFileSync(path.join(hexgl, 'hexrush-arena.js'), 'utf8');
   assert.match(arena, /hexrushSectors\.build/);
   assert.match(arena, /hexrushSectors\.updateVisual/);

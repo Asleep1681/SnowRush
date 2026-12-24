@@ -79,6 +79,22 @@ class ArenaServiceTest {
         assertNotNull(started);
         long startAt = started.path("startAt").asLong();
         assertEquals(clock.get() + 3000, startAt);
+        // Before GO every computer may publish its grid pose so all N ships are
+        // drawn during the countdown. Timing/progress fields stay locked.
+        clock.set(startAt - 1200);
+        guestCh.clear();
+        arena.ingestState(code, hostId, json.readTree("{\"seq\":1,\"x\":-2287.4,\"y\":389.5,\"z\":-880.1,\"yaw\":0.01,\"roll\":0,\"speedKph\":777,\"shield\":12,\"lap\":3,\"checkpoint\":3,\"drifting\":true}"));
+        JsonNode gridSnap = guestCh.nextOfType("snapshot", 1);
+        assertNotNull(gridSnap, "倒计时期间其他电脑也必须收到发车格位置以绘制对手飞船");
+        JsonNode hostGrid = find(gridSnap.path("players"), hostId);
+        assertEquals(-2287.4, hostGrid.path("x").asDouble(), 0.01);
+        assertEquals(389.5, hostGrid.path("y").asDouble(), 0.01);
+        assertEquals(-880.1, hostGrid.path("z").asDouble(), 0.01);
+        assertEquals(0, hostGrid.path("speedKph").asInt(), "发车前不能预热速度");
+        assertEquals(100, hostGrid.path("shield").asInt());
+        assertEquals(1, hostGrid.path("lap").asInt(), "发车前不能推进圈数");
+        assertEquals(0, hostGrid.path("checkpoint").asInt(), "发车前不能推进检查点");
+        assertEquals("racing", hostGrid.path("status").asText());
         arena.tick(startAt - 1);
         assertEquals("countdown", arena.publicRoom(code).get("room") instanceof Map<?, ?> m ? m.get("phase") : null);
         arena.tick(startAt);
@@ -231,6 +247,86 @@ class ArenaServiceTest {
         arena.tick(clock.get());
         assertEquals(0, arena.roomCount(), "长时间空置/超龄房间会被清理");
         assertNotNull(code2);
+    }
+
+    @Test
+    void controllerPairingIsBoundToOneComputerAndInputsStayOnThatPc() throws Exception {
+        var hostSession = arena.createRoom("PC-Host", 1, 0);
+        String code = roomCode(hostSession);
+        String hostId = (String) self(hostSession).get("id"), hostToken = (String) self(hostSession).get("token");
+        var guestSession = arena.joinRoom(code, "PC-Guest");
+        String guestId = (String) self(guestSession).get("id"), guestToken = (String) self(guestSession).get("token");
+        FakeChannel hostPc = new FakeChannel(), guestPc = new FakeChannel();
+        arena.attach(code, hostId, hostToken, hostPc);
+        arena.attach(code, guestId, guestToken, guestPc);
+        hostPc.clear(); guestPc.clear();
+
+        assertThrows(ApiException.class, () -> arena.issueControllerCode(code, hostId, "wrong-token"));
+        assertThrows(ApiException.class, () -> arena.issueControllerCode(code, guestId, hostToken));
+        Map<String, Object> pair = arena.issueControllerCode(code, hostId, hostToken);
+        String pairCode = (String) pair.get("code");
+        assertTrue(pairCode.matches("[1-4][0-9]{3}"), "Arena 手柄码独占 1000–4999 段: " + pairCode);
+        assertTrue(((Number) pair.get("expiresAt")).longValue() > clock.get());
+        assertThrows(ApiException.class, () -> arena.bindController("0000", new FakeChannel()), "未签发的手柄码不能绑定");
+
+        FakeChannel hostPhone = new FakeChannel(), guestPhone = new FakeChannel();
+        Map<String, Object> bound = arena.bindController(pairCode, hostPhone);
+        assertEquals(hostId, bound.get("playerId"));
+        assertEquals(true, hostPc.nextOfType("controller_status", 1).path("connected").asBoolean());
+        assertTrue(((Map<?, ?>) arena.publicRoom(code).get("room")).get("players") instanceof java.util.List<?> rows
+                && rows.stream().anyMatch(r -> hostId.equals(((Map<?, ?>) r).get("id")) && Boolean.TRUE.equals(((Map<?, ?>) r).get("controllerConnected"))));
+        assertThrows(ApiException.class, () -> arena.issueControllerCode(code, guestId, hostToken + "x"));
+
+        // The guest's phone code/code from another seat cannot secretly bind host; issue guest's own.
+        String guestCode = (String) arena.issueControllerCode(code, guestId, guestToken).get("code");
+        arena.bindController(guestCode, guestPhone);
+        assertNotEquals(pairCode, guestCode);
+
+        hostPc.clear(); guestPc.clear();
+        JsonNode phoneInput = json.readTree("{\"type\":\"input\",\"seq\":7,\"steer\":-4,\"throttle\":7,\"brake\":-3,\"airbrake\":9,\"drift\":0.75,\"evil\":\"drop\"}");
+        assertTrue(arena.forwardControllerInput(hostPhone, phoneInput));
+        JsonNode received = hostPc.nextOfType("controller_input", 1);
+        assertNotNull(received, "手机手柄输入必须送达它绑定的那台电脑");
+        assertEquals(-1.0, received.path("steer").asDouble());
+        assertEquals(1.0, received.path("throttle").asDouble());
+        assertEquals(0.0, received.path("brake").asDouble());
+        assertEquals(1.0, received.path("airbrake").asDouble());
+        assertEquals(0.75, received.path("drift").asDouble());
+        assertFalse(received.toString().contains("evil"));
+        assertNull(guestPc.nextOfType("controller_input", 1), "另一台电脑绝不能收到不属于它的手机输入");
+
+        // Telemetry directions: only this PC's bound phone receives its own readout.
+        hostPhone.clear(); guestPhone.clear();
+        arena.ingestTelemetry(code, hostId, json.readTree("{\"type\":\"telemetry\",\"phase\":\"racing\",\"lap\":1,\"maxLaps\":1,\"speed\":432,\"shield\":93,\"driftActive\":true,\"driftCharge\":0.4,\"impact\":true,\"impactId\":3,\"intensity\":1,\"evil\":\"no\"}"));
+        JsonNode readout = hostPhone.nextOfType("race_state", 1);
+        assertNotNull(readout);
+        assertEquals(432, readout.path("speed").asInt());
+        assertEquals(93, readout.path("shield").asInt());
+        assertTrue(readout.path("impact").asBoolean());
+        assertFalse(readout.toString().contains("no"));
+        assertNull(guestPhone.nextOfType("race_state", 1));
+
+        // Disconnect retains the code for automatic reconnect, clears the PC badge meanwhile.
+        arena.detachController(hostPhone);
+        assertFalse(hostPc.nextOfType("controller_status", 1).path("connected").asBoolean());
+        FakeChannel hostPhoneAgain = new FakeChannel();
+        assertEquals(hostId, arena.bindController(pairCode, hostPhoneAgain).get("playerId"));
+        assertTrue(hostPc.nextOfType("controller_status", 1).path("connected").asBoolean());
+
+        // Refresh replaces the old code and closes the old phone channel.
+        Map<String, Object> refreshed = arena.issueControllerCode(code, hostId, hostToken);
+        String newCode = (String) refreshed.get("code");
+        assertNotEquals(pairCode, newCode);
+        assertTrue(hostPhoneAgain.closed, "刷新配对码后旧手机通道应关闭");
+        assertFalse(arena.forwardControllerInput(hostPhoneAgain, phoneInput), "已撤销的手机通道不再转发");
+        assertThrows(ApiException.class, () -> arena.bindController(pairCode, new FakeChannel()));
+        FakeChannel hostPhone3 = new FakeChannel();
+        assertEquals(hostId, arena.bindController(newCode, hostPhone3).get("playerId"));
+
+        // Leaving the PC seat also revokes its phone controller.
+        arena.leave(code, hostId);
+        assertTrue(hostPhone3.closed);
+        assertFalse(arena.isArenaController(hostPhone3));
     }
 
     private static Map<?, ?> self(Map<String, Object> session) { return (Map<?, ?>) session.get("player"); }

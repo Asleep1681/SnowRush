@@ -409,6 +409,49 @@ a { color: var(--cyan); }
 .toast.error { border-color: rgba(255, 117, 133, 0.5); color: #ffc2c9; }
 .toast.info { color: #d1edf9; }
 
+/* ───────────────────── v7.1 PC-view / phone-gyro-only additions ───────────────────── */
+.top-link { display: inline-flex; align-items: center; padding: 6px 12px; border: 1px solid rgba(116, 207, 238, 0.26); border-radius: 999px; color: #c8effa; background: rgba(6, 29, 48, 0.62); font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-decoration: none; white-space: nowrap; transition: 0.16s ease; }
+.top-link:hover { color: #f2fdff; border-color: rgba(127, 232, 255, 0.58); background: rgba(12, 53, 78, 0.78); }
+.solo-entry { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; margin-top: 14px; padding: 11px 12px; border: 1px dashed rgba(119, 205, 235, 0.25); border-radius: 12px; background: linear-gradient(125deg, rgba(11, 43, 67, 0.42), rgba(5, 21, 37, 0.32)); }
+.solo-entry > div { display: flex; flex-direction: column; gap: 2px; min-width: 180px; flex: 1; }
+.solo-entry small { color: #79d7ed; font-size: 8.5px; font-weight: 800; letter-spacing: 0.17em; }
+.solo-entry b { color: #dff7ff; font-size: 12.5px; font-weight: 700; }
+.solo-entry span { color: #81a4bb; font-size: 10.5px; line-height: 1.55; }
+.solo-entry .btn { flex: none; text-decoration: none; }
+.phone-pair-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 11px; border: 1px solid rgba(117, 191, 220, 0.2); border-radius: 12px; background: rgba(4, 18, 34, 0.58); transition: border-color 0.18s, background 0.18s; }
+.phone-pair-bar[data-state="connected"] { border-color: rgba(60, 242, 212, 0.46); background: linear-gradient(125deg, rgba(14, 74, 77, 0.38), rgba(5, 28, 43, 0.6)); box-shadow: inset 2px 0 var(--mint); }
+.phone-pair-bar[data-state="pending"] { border-color: rgba(255, 185, 92, 0.38); }
+.phone-pair-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(103, 205, 235, 0.25); color: #88dcef; background: rgba(8, 39, 60, 0.6); }
+.phone-pair-icon svg { width: 21px; height: 21px; }
+.phone-pair-bar[data-state="connected"] .phone-pair-icon { color: var(--mint); border-color: rgba(60, 242, 212, 0.4); background: rgba(19, 81, 79, 0.34); }
+.phone-pair-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.phone-pair-copy b { color: #d9f4ff; font-size: 12px; font-weight: 700; }
+.phone-pair-copy span { color: #86a8bd; font-size: 10.5px; line-height: 1.55; }
+.phone-pair-bar[data-state="connected"] .phone-pair-copy span { color: #9cf5df; }
+.phone-pair-bar .btn { flex: none; white-space: nowrap; }
+.hud-controller { pointer-events: none; display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid rgba(125, 193, 221, 0.22); border-radius: 9px; color: #a9c8d8; background: rgba(3, 14, 26, 0.63); font-size: 10.5px; font-weight: 600; white-space: nowrap; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.hud-controller i { width: 6px; height: 6px; border-radius: 50%; background: #6f8fa3; }
+.hud-controller[data-connected="true"] { color: #a6fff0; border-color: rgba(60, 242, 212, 0.38); background: rgba(5, 39, 43, 0.74); }
+.hud-controller[data-connected="true"] i { background: var(--mint); box-shadow: 0 0 8px rgba(60, 242, 212, 0.9); }
+.phone-pair-layer { z-index: 320; }
+.phone-pair-card { position: relative; width: min(570px, 100%); padding: 25px 26px 21px; border-radius: 21px; border: 1px solid rgba(120, 207, 236, 0.33); background: linear-gradient(145deg, #0d2b46 0%, #071b30 58%, #051526 100%); box-shadow: 0 30px 85px rgba(0, 3, 10, 0.62), inset 0 1px rgba(196, 240, 255, 0.1); }
+.phone-pair-close { position: absolute; top: 12px; right: 13px; width: 31px; height: 31px; border-radius: 50%; border: 1px solid rgba(135, 203, 228, 0.25); color: #b9e1ef; background: rgba(4, 18, 33, 0.56); font-size: 20px; line-height: 1; cursor: pointer; }
+.phone-pair-close:hover { color: #fff; border-color: rgba(135, 225, 249, 0.55); }
+.phone-pair-card h3 { margin: 8px 32px 8px 0; font-family: var(--display); font-size: clamp(23px, 3vw, 30px); line-height: 1.2; color: #effcff; }
+.phone-pair-intro { margin: 0; max-width: 47em; color: #a5c9dd; font-size: 12.5px; line-height: 1.75; }
+.phone-pair-intro b { color: #ffe0a3; font-weight: 700; }
+.phone-pair-body { display: flex; align-items: center; flex-wrap: wrap; gap: 19px 23px; margin-top: 17px; padding: 15px 17px; border: 1px solid rgba(113, 194, 224, 0.17); border-radius: 15px; background: rgba(3, 15, 28, 0.57); }
+.phone-pair-qr { flex: none; width: 196px; height: 196px; display: flex; align-items: center; justify-content: center; padding: 8px; border-radius: 12px; background: #eefcff; box-shadow: 0 0 28px rgba(88, 221, 255, 0.15); }
+.phone-pair-qr canvas { display: block; width: 180px; height: 180px; image-rendering: pixelated; }
+.phone-pair-info { flex: 1; min-width: 172px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.phone-pair-info small { color: #86bfd5; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; }
+.phone-pair-code { color: #dffcff; font-family: var(--display); font-size: clamp(46px, 7vw, 63px); font-weight: 900; line-height: 1.05; letter-spacing: 0.13em; text-indent: 0.06em; text-shadow: 0 0 25px rgba(67, 222, 242, 0.33); }
+.phone-pair-status { margin: 1px 0 6px; color: #8eb2c8; font-size: 11.5px; line-height: 1.65; }
+.phone-pair-status[data-state="waiting"], .phone-pair-status[data-state="connected"] { color: #8effdf; }
+.phone-pair-status[data-state="error"] { color: #ffbac3; }
+.phone-pair-tip { margin: 14px 0 0; color: #759ab2; font-size: 10.8px; line-height: 1.75; }
+.phone-pair-tip kbd { display: inline-block; margin: 0 2px; padding: 1px 4px; border: 1px solid rgba(170, 213, 232, 0.29); border-radius: 3px; color: #c8e9f6; background: rgba(4, 16, 30, 0.55); font-family: Consolas, monospace; font-size: 9.5px; }
+
 /* ───────────────────────── responsive ───────────────────────── */
 @media (max-width: 1120px) {
   .home { grid-template-columns: minmax(0, 1fr) minmax(370px, 0.86fr); gap: 26px 30px; }

@@ -1,5 +1,5 @@
 /*
- * HexRush v7 · online rivals. Lightweight ghost ships for other phone racers.
+ * HexRush v7/v7.1 · online rivals. Lightweight ghost ships for other PC racers.
  *
  * The host posts sanitised snapshots into the iframe (type: "rivals"). This
  * module instantiates a recoloured Feisar per opponent, smoothly interpolates
@@ -89,27 +89,32 @@
   function makeHolder(state, info) {
     ensureResources(state);
     var hex = asInt(info.color, 0x39f3d2);
-    var mat = new THREE.MeshPhongMaterial({
-      map: state.diffuse, color: 0xffffff, ambient: 0x4c6b80,
-      emissive: darkColor(hex, 0.42), specular: 0xc8efff, shininess: 46
+    // The arena scene is lit by emissive/Basic materials rather than classic
+    // light sources, so MeshPhong rivals were effectively unlit and invisible
+    // on a real computer viewport. A fog-independent Basic material keeps the
+    // textured Feisar ghost readable at every distance and on every GPU.
+    var mat = new THREE.MeshBasicMaterial({
+      map: state.diffuse, color: 0xffffff, side: THREE.DoubleSide, fog: false
     });
-    mat.side = THREE.DoubleSide;
     var mesh = new THREE.Mesh(state.geometry, mat);
     mesh.name = 'v7-rival:' + info.id;
     mesh.scale.set(1.06, 1.06, 1.06);
     mesh.position.set(Number(info.x) || 0, Number(info.y) || 400, Number(info.z) || 0);
+    mesh.frustumCulled = false;
 
     // A low additive ring under each rival + a thin vertical locator beam
-    // make opponents readable on phones even at 600–700 km/h.
+    // make opponents readable on computer screens even at 600–700 km/h.
     var glowMat = new THREE.MeshBasicMaterial({
       color: hex, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending,
       depthWrite: false, fog: false
     });
     var ring = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.48, 6, 26), glowMat);
     ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.6, -1.0); ring.doubleSided = true;
+    ring.frustumCulled = false;
     mesh.add(ring);
     var beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 1.9, 24, 6, 1, true), glowMat);
     beacon.position.set(0, 19, -0.6); beacon.doubleSided = true;
+    beacon.frustumCulled = false;
     mesh.add(beacon);
 
     var labelMat = new THREE.MeshBasicMaterial({
@@ -192,6 +197,8 @@
       h.ship.rotation.y = h.currentYaw;
       var bob = Math.sin(time * 0.075 + h.phase) * 0.35;
       h.label.position.set(h.ship.position.x, h.ship.position.y + 23 + bob, h.ship.position.z);
+      // XY nameplate is authored front-facing (+Z); copying the camera's
+      // orientation billboards it while keeping the Chinese name readable.
       if (camera) h.label.quaternion.copy(camera.quaternion);
       var pulse = 0.88 + 0.12 * Math.sin(time * 0.14 + h.phase);
       h.ring.scale.set(pulse, pulse, pulse);

@@ -1,13 +1,15 @@
 /*
- * HexRush v5 · WIDE RUNWAY — visible frost-alloy shoulders.
+ * HexRush v5/v7.1 · WIDE RUNWAY — frost-alloy shoulders with an integrated edge.
  *
  * The v5 collision/height maps grow the drivable deck by 24 world units on
  * both sides. This module renders that extra width along the live centreline:
  *   · densified closed Catmull-Rom route (smooth at speed)
- *   · two additive-looking dark-steel shoulder ribbons textured procedurally
- *   · ice-blue outer kerb lights + deep navy armour skirts
- * The central v4 frost-forged Cityscape texture stays visible, so the road
- * reads as the original deck plus widened runway lanes rather than a replace.
+ *   · two dark-steel shoulder ribbons textured procedurally in the same cold
+ *     navy palette as the original v4 frost-forged Cityscape centre deck
+ *   · the outer boundary line is painted into the road ribbon as a bevelled
+ *     gutter, followed by a low armour skirt — there is no separate floating
+ *     neon guard rail or detached inner seam mesh any more.
+ * The boundary therefore reads as the embedded edge of one continuous road.
  */
 (function () {
   var bkcore = window.bkcore = window.bkcore || {};
@@ -20,7 +22,8 @@
     outerOffset: 62.5,   // new outer kerb; physical widened edge is ≈64
     lift: 0.96,
     subdivisions: 4,
-    repeatV: 210
+    repeatV: 210,
+    boundaryMode: 'embedded-kerb'
   };
 
   function decodeHeight(data, i) { return data[i] + data[i + 1] * 255 + data[i + 2] * 65025; }
@@ -63,13 +66,13 @@
     var g = c.getContext('2d');
     // Cold brushed alloy across one widened lane (inner x=0 → outer x=256).
     var grad = g.createLinearGradient(0, 0, 256, 0);
-    grad.addColorStop(0.0, '#071726');
-    grad.addColorStop(0.12, '#0b2940');
-    grad.addColorStop(0.36, '#155077');
-    grad.addColorStop(0.50, '#1a608c');
-    grad.addColorStop(0.64, '#155077');
-    grad.addColorStop(0.88, '#0b2940');
-    grad.addColorStop(1.0, '#071726');
+    grad.addColorStop(0.0, '#061523');
+    grad.addColorStop(0.12, '#0a2236');
+    grad.addColorStop(0.36, '#12415f');
+    grad.addColorStop(0.50, '#175172');
+    grad.addColorStop(0.64, '#12415f');
+    grad.addColorStop(0.88, '#0a2236');
+    grad.addColorStop(1.0, '#061523');
     g.fillStyle = grad; g.fillRect(0, 0, 256, 1024);
     var seed = 90817;
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
@@ -101,12 +104,17 @@
     for (var dy = 0; dy < 1024; dy += 128) { g.fillRect(126.5, dy + 16, 3, 58); }
     g.globalAlpha = 0.21; g.fillStyle = '#70e7ff'; g.fillRect(122, 0, 12, 1024);
     g.globalAlpha = 1;
-    // Inner boundary light strip (joins the original frost-forged deck).
-    g.fillStyle = 'rgba(211,246,255,0.82)'; g.fillRect(5, 0, 2.5, 1024);
-    g.fillStyle = 'rgba(87,228,255,0.44)'; g.fillRect(8, 0, 5, 1024);
-    // Outer kerb gutter.
-    g.fillStyle = '#3c9ac4'; g.fillRect(244, 0, 12, 1024);
-    g.fillStyle = '#d2f4ff'; g.fillRect(246, 0, 3, 1024);
+    // Inner light strip is painted flush into the same brushed-alloy surface
+    // (it also overlaps the original deck, so no second mesh seam is visible).
+    g.fillStyle = 'rgba(160,225,244,0.46)'; g.fillRect(5, 0, 1.8, 1024);
+    g.fillStyle = 'rgba(87,228,255,0.23)'; g.fillRect(7.5, 0, 4, 1024);
+    // Outer boundary: a painted gutter with a soft icy highlight, physically
+    // part of this ribbon rather than a separate glowing rail floating above it.
+    g.fillStyle = '#082034'; g.fillRect(233, 0, 23, 1024);
+    g.fillStyle = '#124b68'; g.fillRect(239, 0, 15, 1024);
+    g.fillStyle = 'rgba(174,238,252,0.72)'; g.fillRect(244.5, 0, 2.4, 1024);
+    g.fillStyle = 'rgba(47,181,221,0.26)'; g.fillRect(239.5, 0, 12.5, 1024);
+    g.fillStyle = 'rgba(4,17,30,0.7)'; g.fillRect(251.5, 0, 4.5, 1024);
     var tex = new THREE.Texture(c);
     tex.needsUpdate = true;
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -149,29 +157,6 @@
     return mesh;
   }
 
-  function buildTrim(pts, cfg, color, offset, width, lift, name) {
-    var n = pts.length, i, geo = new THREE.Geometry();
-    for (i = 0; i < n; i++) {
-      var p = pts[i];
-      for (var side = -1; side <= 1; side += 2) {
-        var a = p.x + p.tz * side * (offset - width * 0.5), b = p.z - p.tx * side * (offset - width * 0.5);
-        var c = p.x + p.tz * side * (offset + width * 0.5), d = p.z - p.tx * side * (offset + width * 0.5);
-        geo.vertices.push(new THREE.Vector3(a, p.cy + lift, b));
-        geo.vertices.push(new THREE.Vector3(c, p.cy + lift, d));
-      }
-    }
-    for (i = 0; i < n; i++) {
-      var j = (i + 1) % n, a = i * 4, b = j * 4;
-      geo.faces.push(new THREE.Face3(a, a + 1, b + 1)); geo.faces.push(new THREE.Face3(a, b + 1, b));
-      geo.faces.push(new THREE.Face3(a + 2, b + 3, a + 3)); geo.faces.push(new THREE.Face3(a + 2, b + 2, b + 3));
-    }
-    geo.computeFaceNormals(); geo.computeVertexNormals();
-    var mat = new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide, fog: false });
-    var mesh = new THREE.Mesh(geo, mat);
-    mesh.doubleSided = true; mesh.frustumCulled = false; mesh.name = name;
-    return mesh;
-  }
-
   function skirt(pts, cfg) {
     var n = pts.length, i, geo = new THREE.Geometry();
     for (i = 0; i < n; i++) {
@@ -203,11 +188,11 @@
     var tex = shoulderTexture();
     group.add(buildSide(pts, -1, cfg, tex));
     group.add(buildSide(pts, 1, cfg, tex));
-    // Subtle warm/cold guidance rails: ice outer guard + inner cyan seam.
-    group.add(buildTrim(pts, cfg, 0xa9ecff, cfg.outerOffset - 0.25, 1.7, cfg.lift + 0.62, 'runway-guard-ice'));
-    group.add(buildTrim(pts, cfg, 0x42dfff, cfg.innerOffset + 3.8, 1.25, cfg.lift + 0.22, 'runway-seam-cyan'));
+    // v7.1: the gutter line, ice highlight and inner seam are painted into the
+    // shoulder ribbons above. Only the low armour skirt remains below the
+    // asphalt edge, meeting the deck flush instead of hovering as a neon rail.
     group.add(skirt(pts, cfg));
     env.scene.add(group);
-    return { group: group, settings: cfg, samples: pts.length, shoulders: 2 };
+    return { group: group, settings: cfg, samples: pts.length, shoulders: 2, boundary: cfg.boundaryMode };
   };
 })();

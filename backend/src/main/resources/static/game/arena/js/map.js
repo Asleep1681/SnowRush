@@ -52,6 +52,16 @@ function rgba(hex, alpha) {
 }
 function css(hex) { return /^#[0-9a-f]{6}$/i.test(String(hex || '')) ? hex : '#5ce8ff'; }
 
+/**
+ * Race HUD emphasis (px at DPR 1). The player's own craft is deliberately a
+ * much larger white arrow with a bright ring, while rivals are small, softer
+ * coloured dots so they remain visible without competing with "you".
+ */
+export const RACER_STYLES = Object.freeze({
+  local: Object.freeze({ radius: 12, arrowSize: 7.8, glow: 17, alpha: 1 }),
+  rival: Object.freeze({ radius: 3.1, glow: 4, alpha: 0.58 }),
+});
+
 export class TrackMap {
   constructor(canvas, track, options = {}) {
     this.canvas = canvas;
@@ -211,26 +221,26 @@ export class TrackMap {
       const dim = p.status === 'dnf' || p.connected === false;
       const hero = this.options.hero;
       ctx.save();
-      ctx.globalAlpha = dim ? 0.44 : 1;
+      ctx.globalAlpha = dim ? 0.3 : (hero ? 1 : (p.local ? RACER_STYLES.local.alpha : RACER_STYLES.rival.alpha));
       if (p.local) {
-        const radius = hero ? 18 : 11;
-        ctx.shadowColor = rgba(color, 0.9); ctx.shadowBlur = hero ? 22 : 13;
-        ctx.fillStyle = rgba(color, 0.18);
-        ctx.strokeStyle = rgba('#ffffff', 0.85); ctx.lineWidth = hero ? 2.2 : 1.4;
+        const radius = hero ? 18 : RACER_STYLES.local.radius;
+        ctx.shadowColor = rgba(color, 0.9); ctx.shadowBlur = hero ? 22 : RACER_STYLES.local.glow;
+        ctx.fillStyle = rgba(color, 0.22);
+        ctx.strokeStyle = rgba('#ffffff', 0.94); ctx.lineWidth = hero ? 2.2 : 1.7;
         ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.shadowBlur = 0;
         ctx.translate(x, y);
         ctx.rotate(Math.atan2(Math.cos(Number(p.yaw) || 0), Math.sin(Number(p.yaw) || 0)));
-        const size = hero ? 10.5 : 6.6;
+        const size = hero ? 10.5 : RACER_STYLES.local.arrowSize;
         ctx.beginPath();
         ctx.moveTo(size * 1.65, 0); ctx.lineTo(-size, size * 0.85); ctx.lineTo(-size * 0.48, 0); ctx.lineTo(-size, -size * 0.85); ctx.closePath();
         ctx.fillStyle = '#f6feff'; ctx.fill();
         ctx.strokeStyle = color; ctx.lineWidth = hero ? 2.8 : 2; ctx.stroke();
       } else {
-        const radius = hero ? 6.2 : 3.8;
-        ctx.shadowColor = rgba(color, 0.9); ctx.shadowBlur = hero ? 12 : 7;
+        const radius = hero ? 6.2 : RACER_STYLES.rival.radius;
+        ctx.shadowColor = rgba(color, 0.72); ctx.shadowBlur = hero ? 12 : RACER_STYLES.rival.glow;
         ctx.fillStyle = color;
-        ctx.strokeStyle = 'rgba(3,14,25,0.95)'; ctx.lineWidth = hero ? 2.4 : 1.6;
+        ctx.strokeStyle = 'rgba(3,14,25,0.9)'; ctx.lineWidth = hero ? 2.4 : 1.3;
         ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.restore();

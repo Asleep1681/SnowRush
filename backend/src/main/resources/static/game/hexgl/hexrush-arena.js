@@ -782,8 +782,9 @@
     if (jumps && bkcore.hexgl.hexrushJumps) {
       state.jumpVisuals = bkcore.hexgl.hexrushJumps.build({ scene: scene, ctx: ctx, world: jumps });
     }
-    // v5 widened runway shoulders: original original frost centre deck stays,
-    // new frost-alloy lanes + guards make the +48 world width visible.
+    // v5 widened runway shoulders (v7.1): the original frost centre deck stays,
+    // while the shoulder ribbons, painted gutter boundary and low armour skirt
+    // meet the asphalt as one continuous frost-alloy road.
     if (bkcore.hexgl.hexrushRunway) {
       state.runway = bkcore.hexgl.hexrushRunway.build({ scene: scene, DATA: DATA, heightData: heightData, maps: maps });
     }

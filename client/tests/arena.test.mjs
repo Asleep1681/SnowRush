@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ServerClock, formatRaceTime } from '../public/arena/js/clock.js';
-import { ControlModel, KEY_BINDINGS } from '../public/arena/js/controls.js';
-import { TrackMap, buildTrackLayout, sampleRoute, mapStatusLabel } from '../public/arena/js/map.js';
+import { ControlModel, KEY_BINDINGS, ANALOG_TIMEOUT_MS } from '../public/arena/js/controls.js';
+import { TrackMap, buildTrackLayout, sampleRoute, mapStatusLabel, RACER_STYLES } from '../public/arena/js/map.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arena = path.join(root, 'client', 'public', 'arena');
@@ -39,7 +39,7 @@ test('联机时钟：用低延迟 pong/REST 样本估计服务器偏移，倒计
   assert.equal(formatRaceTime(-5), '00:00.000');
 });
 
-test('手机与键盘控制模型：多指按住/松开互不干扰，自动推进与刹车优先级正确', () => {
+test('PC 键盘与手机体感模拟量控制：多源互不干扰，模拟量自动过期，自动推进与刹车优先级正确', () => {
   const c = new ControlModel();
   assert.deepEqual({ ...c.snapshot() }, { steer: 0, throttle: 1, brake: 0, airbrake: 0, drift: 0 });
   c.set('left', 'pointer:1', true);
@@ -69,6 +69,30 @@ test('手机与键盘控制模型：多指按住/松开互不干扰，自动推�
   assert.equal(KEY_BINDINGS.Space, 'drift');
   assert.equal(KEY_BINDINGS.KeyA, 'left');
   assert.equal(KEY_BINDINGS.ArrowRight, 'right');
+
+  // 本机手机手柄：连续模拟量转向/刹车/漂移，超时自动回退到键盘。
+  const gyro = new ControlModel();
+  gyro.setAnalog({ steer: 0.42, throttle: 0.15, brake: 0, drift: 0 }, 1000);
+  assert.equal(gyro.hasFreshAnalog(1000 + ANALOG_TIMEOUT_MS), true);
+  assert.deepEqual({ ...gyro.snapshot(1100) }, { steer: 0.42, throttle: 1, brake: 0, airbrake: 0, drift: 0 });
+  gyro.setAutoThrottle(false);
+  assert.equal(gyro.snapshot(1100).throttle, 0.15, '关闭自动推进后由手机前倾量给油');
+  gyro.setAnalog({ steer: -0.35, throttle: 0.8, brake: 0.3, drift: 0.6 }, 2000);
+  let frame = gyro.snapshot(2100);
+  assert.equal(frame.steer, -0.35);
+  assert.equal(frame.brake, 0.3);
+  assert.equal(frame.throttle, 0, '后仰/刹车时切断推进');
+  assert.equal(frame.drift, 0.6);
+  gyro.set('right', 'key:KeyD', true);
+  assert.equal(gyro.snapshot(2100).steer, 1, 'PC 键盘按住时可临时覆盖手机转向');
+  gyro.set('right', 'key:KeyD', false);
+  assert.equal(gyro.snapshot(2000 + ANALOG_TIMEOUT_MS + 1).steer, 0, '手机断帧后模拟量失效并回退键盘');
+  assert.equal(gyro.snapshot(2000 + ANALOG_TIMEOUT_MS + 1).throttle, 0);
+  gyro.setAnalog({ steer: 0.1 }, 5000);
+  gyro.clearAnalog();
+  assert.equal(gyro.hasFreshAnalog(5001), false);
+  gyro.clear();
+  assert.equal(gyro.analog, null);
 });
 
 test('全局地图投影：整条环道和三个检查点、起终点都在画布内，示例船只沿真实路线采样', () => {
@@ -99,17 +123,27 @@ test('全局地图投影：整条环道和三个检查点、起终点都在画�
   assert.match(mapSource, /drawPreview/);
   assert.match(mapSource, /canvas\.width = Math\.round\(width \* dpr\)/);
   assert.match(mapSource, /Math\.atan2\(Math\.cos\(Number\(p\.yaw\) \|\| 0\), Math\.sin\(Number\(p\.yaw\) \|\| 0\)\)/);
+  assert.ok(RACER_STYLES.local.radius > RACER_STYLES.rival.radius * 3, '本地飞船圆环/箭头必须远大于对手光点');
+  assert.ok(RACER_STYLES.local.glow > RACER_STYLES.rival.glow * 3, '本地飞船光晕更强');
+  assert.ok(RACER_STYLES.local.alpha > RACER_STYLES.rival.alpha, '对手必须更暗淡、让位于本地飞船');
+  assert.match(mapSource, /ctx\.lineDashOffset = hero \? -time \* 14 : 0/, '全局赛道固定不动，只有首页装饰地图会流动');
 });
 
-test('v7 联机页面接线：所有脚本引用到的 DOM id 都存在，二维码库与手机双端入口齐备', () => {
+test('v7.1 电脑竞速页面接线：PC 画面 + 本机手柄绑定弹层 + 手机只跳转纯手柄页', () => {
   const html = fs.readFileSync(path.join(arena, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(arena, 'js', 'app.js'), 'utf8');
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const used = new Set([...app.matchAll(/this\.el\.([A-Za-z0-9_]+)/g)].map((m) => m[1]));
   for (const id of used) assert.ok(ids.has(id), `app.js 引用了不存在的 DOM id: ${id}`);
-  for (const marker of ['homeScreen', 'lobbyScreen', 'raceScreen', 'qrCanvas', 'roster', 'btnReady', 'btnStart', 'minimap', 'hudLap', 'hudTime', 'hudSpeed', 'btnLeft', 'btnRight', 'btnThrottle', 'btnDrift', 'btnBrake', 'resultsOverlay', 'btnRematch']) {
+  for (const marker of ['homeScreen', 'lobbyScreen', 'raceScreen', 'qrCanvas', 'roster', 'btnReady', 'btnStart', 'minimap', 'hudLap', 'hudTime', 'hudSpeed', 'hudController', 'phonePairBar', 'phonePairLayer', 'phonePairQr', 'phonePairCode', 'phonePairStatus', 'btnPairPhone', 'btnPhonePairRefresh', 'btnPhonePairClose', 'resultsOverlay', 'btnRematch']) {
     assert.ok(ids.has(marker), `缺少 ${marker}`);
   }
+  for (const oldTouch of ['btnLeft', 'btnRight', 'btnThrottle', 'btnDrift', 'btnBrake']) assert.equal(ids.has(oldTouch), false, `电脑页面不应再显示触屏键 ${oldTouch}`);
+  assert.match(html, /location\.replace\('\/controller\/index\.html'/, '手机误开竞技入口必须在渲染前跳转纯体感手柄页');
+  assert.match(html, /Android\|iPhone\|iPad\|iPod/, '必须识别手机 UA');
+  assert.doesNotMatch(html, /id="gameFrame"[^>]*src=/, '手机跳转发生前不应主动加载赛道 iframe');
+  assert.match(html, /href="\.\.\/index\.html"[^>]*>单人竞速 \/ 排行榜/, '保留清晰的单人与排行榜入口');
+  assert.match(html, /id="btnCreate"[\s\S]*?电脑|id="playTitle">电脑联机开赛/, '联机首页必须明确面向电脑玩家');
   assert.match(html, /id="heroTitle"|id="homeTitle"/);
   assert.match(html, /id="gameFrame"[^>]*title="HexRush v7/);
   assert.doesNotMatch(html, /https?:\/\/(?!www\.w3\.org)/, '主页面不依赖外链脚本或字体');
@@ -121,10 +155,19 @@ test('v7 联机页面接线：所有脚本引用到的 DOM id 都存在，二维
   assert.match(app, /type: 'state'/);
   assert.match(app, /type: 'rematch'/);
   assert.match(app, /type: 'prepared'/);
+  assert.match(app, /pairController/);
+  assert.match(app, /case 'controller_status'/);
+  assert.match(app, /case 'controller_input'/);
+  assert.match(app, /this\.controls\.setAnalog\(msg\)/);
+  assert.match(app, /type: 'telemetry'/);
+  assert.match(app, /this\._sendControllerTelemetry\(t\)/);
+  assert.match(app, /this\.engine\.input\(this\.controls\.snapshot\(\)\)/);
   assert.ok(moduleOrder.length > 0);
   const net = fs.readFileSync(path.join(arena, 'js', 'net.js'), 'utf8');
   assert.match(net, /role', 'arena'/);
   assert.match(net, /encodeURIComponent\(code\)/);
+  assert.match(net, /pairController/);
+  assert.match(net, /\/api\/arena\/controller-code/);
   const engineHost = fs.readFileSync(path.join(arena, 'js', 'engine-host.js'), 'utf8');
   assert.match(engineHost, /hud: false/);
   assert.match(engineHost, /width: this\.viewportWidth, height: this\.viewportHeight/);
@@ -132,7 +175,7 @@ test('v7 联机页面接线：所有脚本引用到的 DOM id 都存在，二维
   const bridge = fs.readFileSync(path.join(root, 'client', 'public', 'hexgl', 'race-bridge.js'), 'utf8');
   assert.match(bridge, /width: hostWidth,\s*height: hostHeight/);
   const css = fs.readFileSync(path.join(arena, 'arena.css'), 'utf8');
-  for (const sel of ['.minimap-panel', '.controls', '.ctrl-btn.is-held', '@media (max-height: 560px)', '@media (orientation: portrait)', 'body.in-race']) assert.ok(css.includes(sel), sel);
+  for (const sel of ['.minimap-panel', '.phone-pair-bar', '.phone-pair-card', '.hud-controller', '.solo-entry', '.top-link', 'body.in-race']) assert.ok(css.includes(sel), sel);
   const qr = fs.readFileSync(path.join(arena, 'js', 'vendor', 'qrcode.js'), 'utf8');
   assert.match(qr, /MIT license/);
   assert.ok(fs.existsSync(path.join(arena, 'manifest.webmanifest')));

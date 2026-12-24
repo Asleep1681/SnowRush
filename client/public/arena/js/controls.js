@@ -4,11 +4,21 @@
  * several sources without one release cancelling another.
  */
 export const CONTROL_NAMES = ['left', 'right', 'throttle', 'brake', 'drift'];
+/** A connected phone sends input at 30 Hz; drop its analogue authority if frames stop. */
+export const ANALOG_TIMEOUT_MS = 450;
+
+function clamp(value, lo, hi, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(lo, Math.min(hi, n));
+}
 
 export class ControlModel {
   constructor() {
     this.held = { left: new Set(), right: new Set(), throttle: new Set(), brake: new Set(), drift: new Set() };
     this.autoThrottle = true;
+    this.analog = null;
+    this._analogAt = 0;
   }
 
   set(control, source, down) {
@@ -25,8 +35,35 @@ export class ControlModel {
     for (const name of CONTROL_NAMES) this.held[name].delete(source);
   }
 
+  /**
+   * Feed the analogue frame of the phone gyro controller bound to THIS computer.
+   * It is deliberately a separate source from keyboard/pointer holds so the PC
+   * player can still tap a steering key without unplugging the phone.
+   */
+  setAnalog(state, now = performance.now()) {
+    if (!state) { this.clearAnalog(); return; }
+    this.analog = {
+      steer: clamp(state.steer, -1, 1),
+      throttle: clamp(state.throttle, 0, 1),
+      brake: clamp(state.brake, 0, 1),
+      drift: clamp(state.drift, 0, 1),
+    };
+    this._analogAt = Number.isFinite(now) ? now : performance.now();
+  }
+
+  clearAnalog() {
+    this.analog = null;
+    this._analogAt = 0;
+  }
+
+  hasFreshAnalog(now = performance.now()) {
+    return !!this.analog && Number.isFinite(this._analogAt)
+      && now - this._analogAt >= 0 && now - this._analogAt <= ANALOG_TIMEOUT_MS;
+  }
+
   clear() {
     for (const name of CONTROL_NAMES) this.held[name].clear();
+    this.clearAnalog();
   }
 
   setAutoThrottle(enabled) {
@@ -34,20 +71,29 @@ export class ControlModel {
   }
 
   /** Protocol-shaped snapshot consumed by the HexGL iframe. */
-  snapshot() {
+  snapshot(now = performance.now()) {
     const left = this.isHeld('left'), right = this.isHeld('right');
-    const steering = (right ? 1 : 0) - (left ? 1 : 0);
+    const digitalSteer = (right ? 1 : 0) - (left ? 1 : 0);
     const braking = this.isHeld('brake');
     const manualThrottle = this.isHeld('throttle');
-    // Auto-throttle is a convenience for phones: it yields immediately when
-    // the pilot brakes or holds the explicit throttle button.
-    const throttle = braking ? 0 : (manualThrottle ? 1 : (this.autoThrottle ? 1 : 0));
+    const phone = this.hasFreshAnalog(now) ? this.analog : null;
+    const steering = digitalSteer !== 0 ? digitalSteer : (phone ? phone.steer : 0);
+    const brake = braking ? 1 : (phone ? phone.brake : 0);
+    const drift = this.isHeld('drift') ? 1 : (phone ? phone.drift : 0);
+    // Auto-throttle is a convenience for PC racers and gyro tilt steering:
+    // it yields immediately when the pilot brakes or tilts backwards. With
+    // auto-throttle off the phone's forward tilt / throttle button drives.
+    let throttle = braking ? 0 : (manualThrottle ? 1 : (this.autoThrottle ? 1 : 0));
+    if (phone) {
+      if (brake > 0.05) throttle = 0;
+      else if (!manualThrottle) throttle = this.autoThrottle ? 1 : phone.throttle;
+    }
     return {
       steer: steering,
       throttle,
-      brake: braking ? 1 : 0,
+      brake,
       airbrake: 0,
-      drift: this.isHeld('drift') ? 1 : 0,
+      drift,
     };
   }
 }

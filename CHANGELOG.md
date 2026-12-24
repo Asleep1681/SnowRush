@@ -2,6 +2,12 @@
 
 All notable changes to HexRush are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses Conventional Commits.
 
+## [8.2.1] - 2026-12-24
+
+### Changed
+- Road and shoulder procedural textures rasterised at 2x resolution (`roadTexture` 1024x2048, `shoulderTexture` 256x1024) in `hexrush-trackpack.js`; texture anisotropy raised to 16 (and engine cap to 16 at quality >= 2) so the deck stays crisp in large/hi-dpi windows where the road fills the view.
+- Rebuilt client bundle and resynced static assets under `backend/src/main/resources/static/game`.
+
 ## [8.2.0] - 2026-12-24
 
 ### Added

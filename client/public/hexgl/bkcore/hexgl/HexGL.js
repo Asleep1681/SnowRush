@@ -205,7 +205,7 @@ bkcore.hexgl.HexGL.prototype.init = function()
 	try
 	{
 		var cap = this.renderer.getMaxAnisotropy ? this.renderer.getMaxAnisotropy() : 1;
-		var aniso = this.quality >= 2 ? Math.min(8, cap) : Math.min(2, cap);
+		var aniso = this.quality >= 2 ? Math.min(16, cap) : Math.min(2, cap);
 		var libData = this.track && this.track.lib ? this.track.lib.data : null;
 		if(libData && aniso > 1)
 		{

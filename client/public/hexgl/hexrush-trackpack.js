@@ -153,7 +153,7 @@
     tex.wrapT = wrapT;
     tex.minFilter = THREE.LinearMipMapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = 8;
+    tex.anisotropy = 16;
     return tex;
   }
 
@@ -162,9 +162,12 @@
    * ------------------------------------------------------------------ */
 
   function roadTexture(p, th) {
-    var W = 512, H = 1024;
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    // Authored in a 512x1024 logical space and rasterised at 2x so the deck
+    // stays crisp on large/hi-dpi windows where the road fills much of the view.
+    var W = 512, H = 1024, SS = 2;
+    var c = document.createElement('canvas'); c.width = W * SS; c.height = H * SS;
     var g = c.getContext('2d');
+    g.scale(SS, SS);
     var base = g.createLinearGradient(0, 0, W, 0);
     base.addColorStop(0, hex(th.roadA));
     base.addColorStop(0.22, shade(th.roadB, 0.88));
@@ -294,9 +297,10 @@
   }
 
   function shoulderTexture(p, th) {
-    var W = 128, H = 512;
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var W = 128, H = 512, SS = 2;
+    var c = document.createElement('canvas'); c.width = W * SS; c.height = H * SS;
     var g = c.getContext('2d');
+    g.scale(SS, SS);
     var grad = g.createLinearGradient(0, 0, W, 0);
     grad.addColorStop(0, shade(th.armor, 0.72));
     grad.addColorStop(0.18, shade(th.armor, 1.12));

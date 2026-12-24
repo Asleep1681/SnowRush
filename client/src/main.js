@@ -1,6 +1,6 @@
 // HexRush 入口：登录 → 大厅 → 手机配对 → 装载 HexGL → 竞速 → 结算上传。
 import './styles.css';
-import { CONFIG, getModeConfig } from './config.js';
+import { CONFIG, TRACKS, resolveTrackId, getModeConfig } from './config.js';
 import { InputManager } from './input/input.js';
 import { UI } from './ui/ui.js';
 import { NetClient } from './net/ws.js';
@@ -34,6 +34,9 @@ class App {
     this._lastCollisionCount = 0;
     this._lastRaceStateAt = 0;
     this._raceStateArmedAt = 0;
+    let savedTrack = '';
+    try { savedTrack = localStorage.getItem('hexrush.track') || ''; } catch (e) { /* storage may be blocked */ }
+    this.trackId = resolveTrackId(new URLSearchParams(location.search).get('track') || savedTrack);
 
     this.ui.onLogout = () => this._logout();
     this.ui.onPause = () => this._togglePause();
@@ -81,9 +84,34 @@ class App {
       modes,
       leaderboards,
       personalBest,
+      tracks: TRACKS,
+      trackId: this.trackId,
+      onTrack: (id) => this._switchTrack(id),
       onPick: (key) => this._requestRace(key),
       onPair: () => this._startPair(),
     });
+  }
+
+  /** 单人端大厅切换赛道：未开赛时允许，重置 iframe 让下一局加载新赛道包。 */
+  _switchTrack(id) {
+    const next = resolveTrackId(id);
+    if (this.inRace || next === this.trackId) return;
+    this.trackId = next;
+    try { localStorage.setItem('hexrush.track', next); } catch (e) { /* ignore */ }
+    this._disposeFrame();
+    this._enterLobby();
+  }
+
+  _disposeFrame() {
+    this._abortEngine();
+    this.frameReady = false;
+    this._frameLoaded = false;
+    this._booting = false;
+    this._pendingStart = null;
+    if (this.frame) {
+      this.frame.remove();
+      this.frame = null;
+    }
   }
 
   _logout() {
@@ -175,7 +203,7 @@ class App {
       this._frameLoaded = true;
       this._bootEngine();
     });
-    frame.src = CONFIG.engine.page;
+    frame.src = `${CONFIG.engine.page}?v=8&track=${encodeURIComponent(this.trackId)}`;
     document.body.appendChild(frame);
     this.frame = frame;
   }
@@ -190,7 +218,7 @@ class App {
     this._booting = true;
     const fromQuery = Number(new URLSearchParams(location.search).get('quality'));
     const quality = Number.isFinite(fromQuery) && fromQuery >= 0 ? fromQuery : CONFIG.engine.quality;
-    this._postFrame({ type: 'boot', quality });
+    this._postFrame({ type: 'boot', quality, trackId: this.trackId });
   }
 
   _abortEngine() {

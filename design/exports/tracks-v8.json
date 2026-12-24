@@ -1,0 +1,364 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "tracks": [
+    {
+      "version": 8,
+      "generator": "tools/build-tracks.py",
+      "id": "aurora",
+      "name": "AURORA VEIL",
+      "nameZh": "极光回旋",
+      "shape": "serpentine",
+      "shapeParams": {
+        "m": 6,
+        "half": 1780.0,
+        "dz": 360.0,
+        "wave": 80.0,
+        "cycles": 2.6,
+        "phase": 0.0
+      },
+      "lapLength": 27185.7,
+      "lapEstimateSec": 91.5,
+      "samples": 906,
+      "sampleStep": 30.01,
+      "minRadius": 176.3,
+      "minSelfClearance": 340.2,
+      "halfWidth": 43.95,
+      "widthPx": 31,
+      "bounds": {
+        "x": [
+          -979.7,
+          960.1
+        ],
+        "z": [
+          -2320.2,
+          1959.8
+        ]
+      },
+      "jumpCount": 4,
+      "barrierCount": 4,
+      "arrowCount": 38,
+      "arrowKinds": {
+        "jump": 4,
+        "left": 6,
+        "right": 8,
+        "straight": 20
+      },
+      "outputs": {
+        "collision": {
+          "path": "client/public/hexgl/textures/tracks/aurora/collision.png",
+          "sha256": "3015e1420e7c1c57b0a7fd581a8a7d29b159142b64b9512bb911115a5a291806",
+          "bytes": 23640,
+          "roadPixels": 294824,
+          "ringPixels": 54949,
+          "barrierPixels": {
+            "aurora-bulwark-1": 72,
+            "aurora-bulwark-2": 77,
+            "aurora-bulwark-3": 72,
+            "aurora-bulwark-4": 80
+          },
+          "rampPixels": {
+            "aurora-jump-1": 333,
+            "aurora-jump-2": 325,
+            "aurora-jump-3": 344,
+            "aurora-jump-4": 332
+          }
+        },
+        "height": {
+          "path": "client/public/hexgl/textures/tracks/aurora/height.png",
+          "sha256": "0e7a5d1aab726b0e709ed9488688f96368ce0103ab7dc7b277c1e11a48408fe1",
+          "bytes": 77617
+        }
+      }
+    },
+    {
+      "version": 8,
+      "generator": "tools/build-tracks.py",
+      "id": "magma",
+      "name": "MAGMA RIFT",
+      "nameZh": "熔核裂谷",
+      "shape": "star",
+      "shapeParams": {
+        "Rmid": 1660.0,
+        "A": 750.0,
+        "k": 9,
+        "phase": 0.0
+      },
+      "lapLength": 22073.3,
+      "lapEstimateSec": 99.8,
+      "samples": 736,
+      "sampleStep": 29.99,
+      "minRadius": 123.1,
+      "minSelfClearance": 596.2,
+      "halfWidth": 46.88,
+      "widthPx": 33,
+      "bounds": {
+        "x": [
+          -2180.7,
+          2228.3
+        ],
+        "z": [
+          -2162.1,
+          2232.9
+        ]
+      },
+      "jumpCount": 4,
+      "barrierCount": 4,
+      "arrowCount": 35,
+      "arrowKinds": {
+        "jump": 4,
+        "left": 7,
+        "right": 7,
+        "straight": 17
+      },
+      "outputs": {
+        "collision": {
+          "path": "client/public/hexgl/textures/tracks/magma/collision.png",
+          "sha256": "be1d16b593c47df63180eb0fe743509fe77b740de6d0a080d1ce6cbb10bea330",
+          "bytes": 35078,
+          "roadPixels": 253340,
+          "ringPixels": 43236,
+          "barrierPixels": {
+            "magma-bulwark-1": 85,
+            "magma-bulwark-2": 85,
+            "magma-bulwark-3": 83,
+            "magma-bulwark-4": 86
+          },
+          "rampPixels": {
+            "magma-jump-1": 329,
+            "magma-jump-2": 329,
+            "magma-jump-3": 332,
+            "magma-jump-4": 329
+          }
+        },
+        "height": {
+          "path": "client/public/hexgl/textures/tracks/magma/height.png",
+          "sha256": "29866110477482eb6ab3cb6b40f0e4704d8d30a759ce2eb9f1618e52483f06d4",
+          "bytes": 78517
+        }
+      }
+    },
+    {
+      "version": 8,
+      "generator": "tools/build-tracks.py",
+      "id": "neon",
+      "name": "NEON DISTRICT",
+      "nameZh": "霓虹街区",
+      "shape": "grid",
+      "shapeParams": {
+        "half": 1440.0,
+        "dz": 290.0,
+        "passes": 8,
+        "bumps": [
+          [
+            0,
+            -480.0,
+            220.0,
+            120.0
+          ],
+          [
+            3,
+            260.0,
+            220.0,
+            120.0
+          ],
+          [
+            5,
+            -200.0,
+            220.0,
+            120.0
+          ]
+        ]
+      },
+      "lapLength": 26773.7,
+      "lapEstimateSec": 104.4,
+      "samples": 893,
+      "sampleStep": 29.98,
+      "minRadius": 127.1,
+      "minSelfClearance": 176.8,
+      "halfWidth": 43.95,
+      "widthPx": 31,
+      "bounds": {
+        "x": [
+          -1435.2,
+          1730.0
+        ],
+        "z": [
+          -1015.0,
+          1015.0
+        ]
+      },
+      "jumpCount": 4,
+      "barrierCount": 4,
+      "arrowCount": 39,
+      "arrowKinds": {
+        "jump": 4,
+        "left": 6,
+        "right": 8,
+        "straight": 21
+      },
+      "outputs": {
+        "collision": {
+          "path": "client/public/hexgl/textures/tracks/neon/collision.png",
+          "sha256": "2ed7a04cbcdb204c57b3eaceb0ef8213f34474b28b74161890a84299e74d9df0",
+          "bytes": 21276,
+          "roadPixels": 290115,
+          "ringPixels": 54416,
+          "barrierPixels": {
+            "neon-bulwark-1": 72,
+            "neon-bulwark-2": 72,
+            "neon-bulwark-3": 96,
+            "neon-bulwark-4": 72
+          },
+          "rampPixels": {
+            "neon-jump-1": 312,
+            "neon-jump-2": 312,
+            "neon-jump-3": 312,
+            "neon-jump-4": 312
+          }
+        },
+        "height": {
+          "path": "client/public/hexgl/textures/tracks/neon/height.png",
+          "sha256": "f687735708effa50a01f06e4cac5c13a2a78012f3517f1f7843fa31cab0ed53a",
+          "bytes": 78692
+        }
+      }
+    },
+    {
+      "version": 8,
+      "generator": "tools/build-tracks.py",
+      "id": "cryo",
+      "name": "CRYO CRESCENT",
+      "nameZh": "霜晶新月",
+      "shape": "rose",
+      "shapeParams": {
+        "R0": 1450.0,
+        "d": 0.62,
+        "k": 7,
+        "phase": 0.2
+      },
+      "lapLength": 24465.3,
+      "lapEstimateSec": 94.9,
+      "samples": 816,
+      "sampleStep": 29.98,
+      "minRadius": 124.2,
+      "minSelfClearance": 572.6,
+      "halfWidth": 43.95,
+      "widthPx": 31,
+      "bounds": {
+        "x": [
+          -2297.0,
+          2284.4
+        ],
+        "z": [
+          -2346.9,
+          2139.2
+        ]
+      },
+      "jumpCount": 4,
+      "barrierCount": 4,
+      "arrowCount": 34,
+      "arrowKinds": {
+        "jump": 4,
+        "left": 6,
+        "right": 7,
+        "straight": 17
+      },
+      "outputs": {
+        "collision": {
+          "path": "client/public/hexgl/textures/tracks/cryo/collision.png",
+          "sha256": "ab596c428eb74b6fc17c410ed85f3c6c4625153b8d8372406a60c017ddf4cda5",
+          "bytes": 36699,
+          "roadPixels": 263938,
+          "ringPixels": 48132,
+          "barrierPixels": {
+            "cryo-bulwark-1": 78,
+            "cryo-bulwark-2": 79,
+            "cryo-bulwark-3": 78,
+            "cryo-bulwark-4": 80
+          },
+          "rampPixels": {
+            "cryo-jump-1": 327,
+            "cryo-jump-2": 327,
+            "cryo-jump-3": 329,
+            "cryo-jump-4": 329
+          }
+        },
+        "height": {
+          "path": "client/public/hexgl/textures/tracks/cryo/height.png",
+          "sha256": "6ce6c1e52999e50104de1ecc557e7367f4873650ffda9c1fa864ae7eac95c5fe",
+          "bytes": 70477
+        }
+      }
+    },
+    {
+      "version": 8,
+      "generator": "tools/build-tracks.py",
+      "id": "solar",
+      "name": "SOLAR PORT",
+      "nameZh": "金曜星港",
+      "shape": "cog",
+      "shapeParams": {
+        "R_base": 1580.0,
+        "R_tip": 2390.0,
+        "teeth": 8,
+        "tooth_w": 300.0,
+        "ring_lobe": 35.0,
+        "ring_k": 12
+      },
+      "lapLength": 21142.2,
+      "lapEstimateSec": 100.2,
+      "samples": 705,
+      "sampleStep": 29.99,
+      "minRadius": 127.8,
+      "minSelfClearance": 300.5,
+      "halfWidth": 46.88,
+      "widthPx": 33,
+      "bounds": {
+        "x": [
+          -2386.0,
+          2387.4
+        ],
+        "z": [
+          -2385.5,
+          2388.4
+        ]
+      },
+      "jumpCount": 4,
+      "barrierCount": 4,
+      "arrowCount": 35,
+      "arrowKinds": {
+        "jump": 4,
+        "left": 6,
+        "right": 15,
+        "straight": 10
+      },
+      "outputs": {
+        "collision": {
+          "path": "client/public/hexgl/textures/tracks/solar/collision.png",
+          "sha256": "a0f09e7687508eda6c4332272f78215c00b2bc9bac50618fb9e237980ea32df9",
+          "bytes": 31567,
+          "roadPixels": 242735,
+          "ringPixels": 41705,
+          "barrierPixels": {
+            "solar-bulwark-1": 86,
+            "solar-bulwark-2": 86,
+            "solar-bulwark-3": 85,
+            "solar-bulwark-4": 86
+          },
+          "rampPixels": {
+            "solar-jump-1": 330,
+            "solar-jump-2": 328,
+            "solar-jump-3": 325,
+            "solar-jump-4": 329
+          }
+        },
+        "height": {
+          "path": "client/public/hexgl/textures/tracks/solar/height.png",
+          "sha256": "7bb63d86f8685ce19eae36ffc82df3df9d08bfa3d69a25733e7cf39f4e333944",
+          "bytes": 54783
+        }
+      }
+    }
+  ]
+}

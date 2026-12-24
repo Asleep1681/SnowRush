@@ -31,8 +31,8 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
 }
 
 export const arenaApi = {
-  createRoom({ name, laps = 1, difficulty = 0 }) {
-    return apiRequest('/api/arena/rooms', { method: 'POST', body: { name, laps, difficulty } });
+  createRoom({ name, laps = 1, difficulty = 0, trackId = 'aurora' }) {
+    return apiRequest('/api/arena/rooms', { method: 'POST', body: { name, laps, difficulty, trackId } });
   },
   joinRoom(code, name) {
     return apiRequest(`/api/arena/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: { name } });

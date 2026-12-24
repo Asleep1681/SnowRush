@@ -1,0 +1,69 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "solar",
+  "name": "SOLAR PORT",
+  "nameZh": "金曜星港",
+  "shape": "cog",
+  "shapeParams": {
+    "R_base": 1580.0,
+    "R_tip": 2390.0,
+    "teeth": 8,
+    "tooth_w": 300.0,
+    "ring_lobe": 35.0,
+    "ring_k": 12
+  },
+  "lapLength": 21142.2,
+  "lapEstimateSec": 100.2,
+  "samples": 705,
+  "sampleStep": 29.99,
+  "minRadius": 127.8,
+  "minSelfClearance": 300.5,
+  "halfWidth": 46.88,
+  "widthPx": 33,
+  "bounds": {
+    "x": [
+      -2386.0,
+      2387.4
+    ],
+    "z": [
+      -2385.5,
+      2388.4
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 35,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 6,
+    "right": 15,
+    "straight": 10
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/solar/collision.png",
+      "sha256": "a0f09e7687508eda6c4332272f78215c00b2bc9bac50618fb9e237980ea32df9",
+      "bytes": 31567,
+      "roadPixels": 242735,
+      "ringPixels": 41705,
+      "barrierPixels": {
+        "solar-bulwark-1": 86,
+        "solar-bulwark-2": 86,
+        "solar-bulwark-3": 85,
+        "solar-bulwark-4": 86
+      },
+      "rampPixels": {
+        "solar-jump-1": 330,
+        "solar-jump-2": 328,
+        "solar-jump-3": 325,
+        "solar-jump-4": 329
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/solar/height.png",
+      "sha256": "7bb63d86f8685ce19eae36ffc82df3df9d08bfa3d69a25733e7cf39f4e333944",
+      "bytes": 54783
+    }
+  }
+}

@@ -329,6 +329,37 @@ class ArenaServiceTest {
         assertFalse(arena.isArenaController(hostPhone3));
     }
 
+    @Test
+    void v8TrackSelectionIsStoredAndBroadcastWithTheRoom() throws Exception {
+        var hostSession = arena.createRoom("Host", 1, 0, "NEON");
+        String code = roomCode(hostSession);
+        @SuppressWarnings("unchecked") Map<String, Object> room = (Map<String, Object>) hostSession.get("room");
+        assertEquals("neon", room.get("trackId"), "赛道 id 统一归一化为小写并写入房间视图");
+        String hostId = (String) self(hostSession).get("id"), hostToken = (String) self(hostSession).get("token");
+        var guestSession = arena.joinRoom(code, "Guest");
+        assertEquals("neon", ((Map<?, ?>) guestSession.get("room")).get("trackId"), "加入者继承房间赛道");
+        String guestId = (String) self(guestSession).get("id"), guestToken = (String) self(guestSession).get("token");
+
+        FakeChannel hostCh = new FakeChannel(), guestCh = new FakeChannel();
+        arena.attach(code, hostId, hostToken, hostCh);
+        arena.attach(code, guestId, guestToken, guestCh);
+        arena.setPrepared(code, hostId, true); arena.setPrepared(code, guestId, true);
+        arena.setReady(code, hostId, true); arena.setReady(code, guestId, true);
+        arena.startRace(code, hostId);
+        JsonNode started = hostCh.nextOfType("race_started", 1);
+        assertNotNull(started);
+        assertEquals("neon", started.path("trackId").asText(), "发车消息必须携带房间赛道");
+        assertEquals("neon", started.path("room").path("trackId").asText());
+
+        for (String id : new String[]{"aurora", "magma", "neon", "cryo", "solar"}) {
+            assertEquals(id, ((Map<?, ?>) arena.createRoom("P-" + id, 1, 0, id).get("room")).get("trackId"));
+        }
+        assertEquals("aurora", ((Map<?, ?>) arena.createRoom("Default", 1, 0).get("room")).get("trackId"), "旧 3 参入口默认 aurora");
+        assertEquals("aurora", ArenaService.normalizeTrackId("   "), "空值回退默认赛道");
+        assertThrows(ApiException.class, () -> arena.createRoom("Bad", 1, 0, "unknown"), "未知赛道必须被拒绝");
+        assertThrows(ApiException.class, () -> arena.createRoom("Bad", 1, 0, "aurora;drop"), "非法字符不得进入房间状态");
+    }
+
     private static Map<?, ?> self(Map<String, Object> session) { return (Map<?, ?>) session.get("player"); }
     private static String roomCode(Map<String, Object> session) { return (String) ((Map<?, ?>) session.get("room")).get("code"); }
     private static JsonNode lastRoom(FakeChannel ch) throws InterruptedException { return ch.lastOfType("room_state"); }

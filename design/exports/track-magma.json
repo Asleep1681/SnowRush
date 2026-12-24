@@ -1,0 +1,67 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "magma",
+  "name": "MAGMA RIFT",
+  "nameZh": "熔核裂谷",
+  "shape": "star",
+  "shapeParams": {
+    "Rmid": 1660.0,
+    "A": 750.0,
+    "k": 9,
+    "phase": 0.0
+  },
+  "lapLength": 22073.3,
+  "lapEstimateSec": 99.8,
+  "samples": 736,
+  "sampleStep": 29.99,
+  "minRadius": 123.1,
+  "minSelfClearance": 596.2,
+  "halfWidth": 46.88,
+  "widthPx": 33,
+  "bounds": {
+    "x": [
+      -2180.7,
+      2228.3
+    ],
+    "z": [
+      -2162.1,
+      2232.9
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 35,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 7,
+    "right": 7,
+    "straight": 17
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/magma/collision.png",
+      "sha256": "be1d16b593c47df63180eb0fe743509fe77b740de6d0a080d1ce6cbb10bea330",
+      "bytes": 35078,
+      "roadPixels": 253340,
+      "ringPixels": 43236,
+      "barrierPixels": {
+        "magma-bulwark-1": 85,
+        "magma-bulwark-2": 85,
+        "magma-bulwark-3": 83,
+        "magma-bulwark-4": 86
+      },
+      "rampPixels": {
+        "magma-jump-1": 329,
+        "magma-jump-2": 329,
+        "magma-jump-3": 332,
+        "magma-jump-4": 329
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/magma/height.png",
+      "sha256": "29866110477482eb6ab3cb6b40f0e4704d8d30a759ce2eb9f1618e52483f06d4",
+      "bytes": 78517
+    }
+  }
+}

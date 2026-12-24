@@ -1,6 +1,10 @@
-# HexRush 极速光轨 · v7.1 AURORA PARTY（电脑联机 / 手机纯体感手柄）
+# HexRush 极速光轨 · v8 FIVE FUTURE CIRCUITS（五条 3D 未来赛道）
 
-基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v7.1 保留单机竞速、账号与排行榜，同时把联机模式升级为 **电脑显示并驾驶、手机只做本机玩家的陀螺仪手柄**。
+基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v8 在 v7.1 单机竞速/排行榜与「电脑显示并驾驶、手机只做本机玩家陀螺仪手柄」联机模式之上，新增 **5 条离线烘焙的 3D 未来赛道包**：每条 21–27 km、单圈约 1 分 30 秒、4 处可飞跃能量闸、30+ 方向箭头，主题（路面纹样/天空/配色）与路线各不相同。
+
+- 赛道选择：单人端大厅点击赛道卡片（或 `?track=aurora|magma|neon|cryo|solar`）；联机房主在首页选赛道后创建房间，其他电脑自动跟随同一赛道。
+- 赛道详情、物理图约定与接线见 [docs/v8-five-circuits.md](docs/v8-five-circuits.md)；总览预览见 `design/previews/tracks-v8-overview.png`。
+- 重新生成：`python tools/build-tracks.py`（Python + numpy + Pillow）。
 
 ## 当前功能
 

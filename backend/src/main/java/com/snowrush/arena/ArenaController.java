@@ -40,7 +40,8 @@ public class ArenaController {
         String name = string(body, "name");
         int laps = integer(body, "laps", 1);
         int difficulty = integer(body, "difficulty", 0);
-        Map<String, Object> result = new LinkedHashMap<>(arena.createRoom(name, laps, difficulty));
+        String trackId = string(body, "trackId");
+        Map<String, Object> result = new LinkedHashMap<>(arena.createRoom(name, laps, difficulty, trackId));
         decorateUrls(result, request);
         return result;
     }

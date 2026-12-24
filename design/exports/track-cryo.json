@@ -1,0 +1,67 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "cryo",
+  "name": "CRYO CRESCENT",
+  "nameZh": "霜晶新月",
+  "shape": "rose",
+  "shapeParams": {
+    "R0": 1450.0,
+    "d": 0.62,
+    "k": 7,
+    "phase": 0.2
+  },
+  "lapLength": 24465.3,
+  "lapEstimateSec": 94.9,
+  "samples": 816,
+  "sampleStep": 29.98,
+  "minRadius": 124.2,
+  "minSelfClearance": 572.6,
+  "halfWidth": 43.95,
+  "widthPx": 31,
+  "bounds": {
+    "x": [
+      -2297.0,
+      2284.4
+    ],
+    "z": [
+      -2346.9,
+      2139.2
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 34,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 6,
+    "right": 7,
+    "straight": 17
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/cryo/collision.png",
+      "sha256": "ab596c428eb74b6fc17c410ed85f3c6c4625153b8d8372406a60c017ddf4cda5",
+      "bytes": 36699,
+      "roadPixels": 263938,
+      "ringPixels": 48132,
+      "barrierPixels": {
+        "cryo-bulwark-1": 78,
+        "cryo-bulwark-2": 79,
+        "cryo-bulwark-3": 78,
+        "cryo-bulwark-4": 80
+      },
+      "rampPixels": {
+        "cryo-jump-1": 327,
+        "cryo-jump-2": 327,
+        "cryo-jump-3": 329,
+        "cryo-jump-4": 329
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/cryo/height.png",
+      "sha256": "6ce6c1e52999e50104de1ecc557e7367f4873650ffda9c1fa864ae7eac95c5fe",
+      "bytes": 70477
+    }
+  }
+}

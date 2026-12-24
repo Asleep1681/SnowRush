@@ -38,6 +38,9 @@ public class ArenaService {
     private static final Logger log = LoggerFactory.getLogger(ArenaService.class);
     public static final int MAX_PLAYERS = 8;
     public static final int CHECKPOINT_COUNT = 3;
+    /** v8 五条预烘焙赛道包（与 client/public/hexgl/data/track-packs.js 同源）。 */
+    public static final String DEFAULT_TRACK_ID = "aurora";
+    private static final Set<String> TRACK_IDS = Set.of("aurora", "magma", "neon", "cryo", "solar");
     private static final int CODE_LENGTH = 6;
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final String[] COLORS = {
@@ -143,6 +146,7 @@ public class ArenaService {
         final String code;
         final int laps;
         final int difficulty;
+        final String trackId;
         final long createdAt;
         long updatedAt;
         String hostId;
@@ -154,10 +158,11 @@ public class ArenaService {
         final LinkedHashMap<String, Player> players = new LinkedHashMap<>();
         List<Map<String, Object>> results = List.of();
 
-        Room(String code, int laps, int difficulty, long createdAt) {
+        Room(String code, int laps, int difficulty, String trackId, long createdAt) {
             this.code = code;
             this.laps = laps;
             this.difficulty = difficulty;
+            this.trackId = trackId;
             this.createdAt = this.updatedAt = createdAt;
         }
     }
@@ -181,9 +186,14 @@ public class ArenaService {
     // ------------------------------------------------------------------ REST
 
     public Map<String, Object> createRoom(String rawName, int laps, int difficulty) {
+        return createRoom(rawName, laps, difficulty, DEFAULT_TRACK_ID);
+    }
+
+    public Map<String, Object> createRoom(String rawName, int laps, int difficulty, String rawTrackId) {
         String name = normalizeName(rawName);
         if (laps != 1 && laps != 3) throw ApiException.badRequest("圈数仅支持 1 圈冲刺或 3 圈正赛");
         if (difficulty != 0 && difficulty != 1) throw ApiException.badRequest("车辆调校仅支持 0（新秀）或 1（专业）");
+        String trackId = normalizeTrackId(rawTrackId);
         long now = clock.getAsLong();
         String code;
         int attempts = 0;
@@ -192,14 +202,24 @@ public class ArenaService {
             attempts++;
         } while (rooms.containsKey(code) && attempts < 200);
         if (rooms.containsKey(code)) throw ApiException.conflict("暂时无法分配房间，请重试");
-        Room room = new Room(code, laps, difficulty, now);
+        Room room = new Room(code, laps, difficulty, trackId, now);
         Player host = newPlayer(name, COLORS[0]);
         host.slot = 0;
         room.hostId = host.id;
         room.players.put(host.id, host);
         rooms.put(code, room);
-        log.info("联机房间 {} 已创建：{}，{} 圈，调校 {}", code, name, laps, difficulty);
+        log.info("联机房间 {} 已创建：{}，{} 圈，调校 {}，赛道 {}", code, name, laps, difficulty, trackId);
         return sessionPayload(room, host, now);
+    }
+
+    /** 五条 v8 赛道包 id；未知值回退默认，显式非法值直接拒绝。 */
+    static String normalizeTrackId(String raw) {
+        if (raw == null || raw.isBlank()) return DEFAULT_TRACK_ID;
+        String id = raw.trim().toLowerCase(Locale.ROOT);
+        if (!TRACK_IDS.contains(id)) {
+            throw ApiException.badRequest("赛道仅支持 aurora、magma、neon、cryo 或 solar");
+        }
+        return id;
     }
 
     public Map<String, Object> joinRoom(String rawCode, String rawName) {
@@ -604,9 +624,10 @@ public class ArenaService {
             msg.put("startAt", room.startAt);
             msg.put("laps", room.laps);
             msg.put("difficulty", room.difficulty);
+            msg.put("trackId", room.trackId);
             msg.put("room", publicRoomView(room, now));
             broadcast(room, msg);
-            log.info("房间 {} 发车倒计时：{} ms，{} 名选手，{} 圈", room.code, countdownMs, room.players.size(), room.laps);
+            log.info("房间 {} 发车倒计时：{} ms，{} 名选手，{} 圈，赛道 {}", room.code, countdownMs, room.players.size(), room.laps, room.trackId);
         }
     }
 
@@ -942,6 +963,7 @@ public class ArenaService {
         out.put("phase", room.phase.name().toLowerCase(Locale.ROOT));
         out.put("laps", room.laps);
         out.put("difficulty", room.difficulty);
+        out.put("trackId", room.trackId);
         out.put("hostId", room.hostId);
         out.put("maxPlayers", MAX_PLAYERS);
         out.put("checkpointCount", CHECKPOINT_COUNT);

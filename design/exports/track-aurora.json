@@ -1,0 +1,69 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "aurora",
+  "name": "AURORA VEIL",
+  "nameZh": "极光回旋",
+  "shape": "serpentine",
+  "shapeParams": {
+    "m": 6,
+    "half": 1780.0,
+    "dz": 360.0,
+    "wave": 80.0,
+    "cycles": 2.6,
+    "phase": 0.0
+  },
+  "lapLength": 27185.7,
+  "lapEstimateSec": 91.5,
+  "samples": 906,
+  "sampleStep": 30.01,
+  "minRadius": 176.3,
+  "minSelfClearance": 340.2,
+  "halfWidth": 43.95,
+  "widthPx": 31,
+  "bounds": {
+    "x": [
+      -979.7,
+      960.1
+    ],
+    "z": [
+      -2320.2,
+      1959.8
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 38,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 6,
+    "right": 8,
+    "straight": 20
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/aurora/collision.png",
+      "sha256": "3015e1420e7c1c57b0a7fd581a8a7d29b159142b64b9512bb911115a5a291806",
+      "bytes": 23640,
+      "roadPixels": 294824,
+      "ringPixels": 54949,
+      "barrierPixels": {
+        "aurora-bulwark-1": 72,
+        "aurora-bulwark-2": 77,
+        "aurora-bulwark-3": 72,
+        "aurora-bulwark-4": 80
+      },
+      "rampPixels": {
+        "aurora-jump-1": 333,
+        "aurora-jump-2": 325,
+        "aurora-jump-3": 344,
+        "aurora-jump-4": 332
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/aurora/height.png",
+      "sha256": "0e7a5d1aab726b0e709ed9488688f96368ce0103ab7dc7b277c1e11a48408fe1",
+      "bytes": 77617
+    }
+  }
+}

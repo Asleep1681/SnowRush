@@ -62,11 +62,44 @@
   ns.config = J;
 
   /**
+   * v8 track packs ship kicker wedges and landing decks already baked into
+   * collision.png / height.png (tools/build-tracks.py), so nothing is painted
+   * at runtime: the prebaked ramp descriptors are adapted straight to the
+   * ShipControls jump system.
+   */
+  function preparePrebaked(env) {
+    var cfg = J.ramp, src = J.ramps || J.jumps || [], ramps = [];
+    for (var i = 0; i < src.length; i++) {
+      var jd = src[i];
+      ramps.push({
+        id: jd.id, def: null, info: jd, index: i, color: jd.color,
+        dir: jd.dir, right: jd.right, foot: jd.foot, lip: jd.lip, target: jd.target,
+        landingDir: jd.landingDir, cp1: jd.cp1, cp2: jd.cp2, pathLength: jd.pathLength,
+        footDeck: jd.footDeck, lipDeck: jd.lipDeck, targetDeck: jd.targetDeck,
+        launchDeckY: jd.launchDeckY, halfWidth: jd.halfWidth, length: jd.length, rise: jd.rise,
+        arc: jd.arc, chord: jd.chord, oldChord: jd.chord, lipDist: jd.length,
+        flightFrames: jd.flightFrames, flightSpeed: jd.flightSpeed, paintedPixels: 0,
+        station: jd.station, footStation: jd.footStation, targetStation: jd.targetStation
+      });
+    }
+    if (env.shipControls) {
+      env.shipControls.jumpSystem = {
+        ramps: ramps, config: cfg, route: env.DATA.route, active: null, cooldown: 0,
+        assistFrames: 0, routeIndex: 0,
+        previous: { x: env.shipControls.dummy.position.x, z: env.shipControls.dummy.position.z },
+        previousAlong: -999
+      };
+    }
+    return { config: cfg, jumps: src, ramps: ramps };
+  }
+
+  /**
    * Paint four optional kicker footprints into the collision + height maps.
    * env: { ctx, maps, heightData, DATA, shipControls }
    */
   ns.prepare = function (env) {
     if (!ns.available()) return null;
+    if (J.prebaked) return preparePrebaked(env);
     var cfg = J.ramp, maps = env.maps, heightData = env.heightData;
     var collision = env.ctx.track.analyser.pixels.data;
     var ramps = [], i, k;

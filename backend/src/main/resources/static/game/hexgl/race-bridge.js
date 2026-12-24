@@ -15,6 +15,11 @@
   var telemetryTimer = null;
   var starting = false;
   var zeroInput = { steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 };
+  // v8: the iframe URL (?track=aurora|magma|neon|cryo|solar) picks the pack at
+  // script-load time; the bridge reports the active id back to the host.
+  var activeTrack = (typeof HEXRUSH_ACTIVE_TRACK !== 'undefined' && HEXRUSH_ACTIVE_TRACK) ? HEXRUSH_ACTIVE_TRACK : null;
+  var trackId = (typeof HEXRUSH_TRACK_ID !== 'undefined' && HEXRUSH_TRACK_ID) ? String(HEXRUSH_TRACK_ID) : 'aurora';
+  var trackName = activeTrack && activeTrack.name ? String(activeTrack.name) : 'Cityscape';
 
   function post(type, data) {
     parentWindow.postMessage({ source: SOURCE, type: type, data: data || {} }, '*');
@@ -59,6 +64,7 @@
       var sectorState = sectorTracker ? sectorTracker.current() : { nextCheckpoint: 0, lapsCompleted: 0 };
       payload = {
         phase: phase,
+        trackId: trackId,
         step: g.step,
         lap: g.lap,
         maxLaps: g.maxLaps,
@@ -114,6 +120,11 @@
   function boot(message) {
     if (engine || booting) return;
     booting = true;
+    if (message && message.trackId && String(message.trackId) !== trackId) {
+      booting = false;
+      post('error', { message: '赛道与已加载的赛道包不一致：' + message.trackId + ' != ' + trackId });
+      return;
+    }
     if (typeof THREE === 'undefined' || typeof bkcore === 'undefined' || !bkcore.hexgl) {
       post('error', { message: 'HexGL 运行库没有加载完整' });
       return;
@@ -163,7 +174,7 @@
             }
             ready = true;
             booting = false;
-            post('ready', { quality: quality, track: 'Cityscape' });
+            post('ready', { quality: quality, track: 'Cityscape', trackId: trackId, name: trackName });
             telemetryTimer = setInterval(sendTelemetry, 50);
           } catch (e) {
             post('error', { message: 'HexGL 初始化失败：' + (e && e.message ? e.message : e) });
@@ -229,7 +240,7 @@
         engine.track.spawn = originalSpawn;
       }
       engine.gameplay.onHexRushSector = function (evt) { post('sector', evt); };
-      post('started', { laps: laps, difficulty: difficulty, sync: !!cfg.sync, goAt: cfg.goAt || null });
+      post('started', { laps: laps, difficulty: difficulty, sync: !!cfg.sync, goAt: cfg.goAt || null, trackId: trackId });
     } catch (e) {
       post('error', { message: '无法开始比赛：' + (e && e.message ? e.message : e) });
     } finally {
@@ -315,6 +326,8 @@
       return {
         ready: ready,
         ended: ended,
+        trackId: trackId,
+        trackName: trackName,
         phase: !engine ? 'booting' : (!g ? 'ready' : (engine.paused ? 'paused' : (g.step < 4 ? 'countdown' : (g.step >= 100 ? 'finishing' : 'racing')))),
         lap: g ? g.lap : 0,
         maxLaps: g ? g.maxLaps : 0,

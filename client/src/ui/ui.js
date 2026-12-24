@@ -155,9 +155,20 @@ export class UI {
   }
 
   // ------------------------------ 赛制大厅 ------------------------------
-  showLobby({ user, modes, leaderboards, personalBest, onPick, onPair }) {
+  showLobby({ user, modes, leaderboards, personalBest, tracks = [], trackId = 'aurora', onTrack, onPick, onPair }) {
     const pilotName = escapeHtml(user?.nickname || user?.username || 'PILOT');
     const avatar = escapeHtml(String(user?.nickname || user?.username || 'P').slice(0, 1).toUpperCase());
+    const activeTrack = tracks.find((t) => t.id === trackId) || tracks[0] || { id: 'aurora', order: 1, name: 'AURORA VEIL', nameZh: '极光回旋', subtitle: '冰蓝极光 · 六折流线长环', tagline: '', accent: '#37e6ff', lapKm: 27.2, lapSec: 92, jumps: 4, arrows: 38 };
+    const trackButtons = tracks.length ? `
+      <div class="track-picker" role="radiogroup" aria-label="选择赛道">
+        ${tracks.map((t) => `
+          <button class="track-option${t.id === activeTrack.id ? ' is-active' : ''}" type="button" role="radio" aria-checked="${t.id === activeTrack.id}" data-track="${escapeHtml(t.id)}" style="--accent:${escapeHtml(t.accent)}${t.accent2 ? `;--accent-2:${escapeHtml(t.accent2)}` : ''}">
+            <span class="track-option-no">0${Number(t.order) || 1}</span>
+            <b>${escapeHtml(t.name)}</b>
+            <span class="track-option-zh">${escapeHtml(t.nameZh || '')}</span>
+            <small>${Number(t.lapKm || 0).toFixed(1)} km · 约 ${Math.floor(Number(t.lapSec || 0) / 60)}:${String(Math.round(Number(t.lapSec || 0)) % 60).padStart(2, '0')} · ${Number(t.jumps) || 4} 飞跃</small>
+          </button>`).join('')}
+      </div>` : '';
     const cards = Object.entries(modes).map(([key, m], i) => {
       const best = personalBest[key]?.best;
       return `
@@ -204,12 +215,13 @@ export class UI {
         </header>
         <section class="lobby-hero">
           <div>
-            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // AURORA VERTIGO</p>
+            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // ${escapeHtml(activeTrack.name)}</p>
             <h1>选择赛制，踩下推进器。</h1>
-            <p>所有赛制都在 HexGL Cityscape 基础上重塑的 <b>Aurora Vertigo 极光回旋</b> 举行：三处大落差山脊/低槽、四条窄口近道。按完赛总用时从快到慢排名；手机连接后以陀螺仪倾斜转向，并用大按钮漂移。</p>
+            <p>所有赛制都在 v8 五条未来赛道中选择的一条举行：每条赛道全长 21–27 km、单圈约 1 分 30 秒，设有 4 处可飞跃的能量闸与 30+ 方向箭头。当前赛道：<b>${escapeHtml(activeTrack.name)} · ${escapeHtml(activeTrack.nameZh || '')}</b>。${escapeHtml(activeTrack.tagline || '')}</p>
           </div>
-          <div class="track-tag"><b>TRACK 01 · AURORA VERTIGO</b><span>极光回旋 · 天脊近道 · 反重力漂移计时赛</span></div>
+          <div class="track-tag" style="--accent:${escapeHtml(activeTrack.accent)}"><b>TRACK 0${Number(activeTrack.order) || 1} · ${escapeHtml(activeTrack.name)}</b><span>${escapeHtml(activeTrack.nameZh || '')} · ${escapeHtml(activeTrack.subtitle || '')}</span></div>
         </section>
+        ${trackButtons}
         <section class="mode-grid" aria-label="竞速赛制">${cards}</section>
         <div class="boards-head"><h3>赛道荣誉榜</h3><span>每个账号仅展示个人最佳 · 数据来自后端 /api/leaderboard</span></div>
         <section class="boards-grid" aria-label="各赛制排行榜">${boards}</section>
@@ -220,6 +232,11 @@ export class UI {
       </div>`);
     this.screenRoot.querySelectorAll('[data-mode]').forEach((el) => {
       el.addEventListener('click', () => onPick(el.dataset.mode));
+    });
+    this.screenRoot.querySelectorAll('[data-track]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (typeof onTrack === 'function' && el.dataset.track !== activeTrack.id) onTrack(el.dataset.track);
+      });
     });
     this.screenRoot.querySelector('#btn-pair').onclick = () => onPair();
     this.screenRoot.querySelector('#btn-rules').onclick = () => this.showRules();
@@ -240,7 +257,7 @@ export class UI {
           <div class="rule-row"><b>PC 键盘</b><span><kbd>W</kbd>/<kbd>↑</kbd> 推进 · <kbd>S</kbd>/<kbd>↓</kbd> 刹车 · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> 转向 · 按住 <kbd>Space</kbd> + 方向键漂移，松开释放短促氮气<br><kbd>Q</kbd>/<kbd>E</kbd> 左右空气制动 · <kbd>Esc</kbd>/<kbd>P</kbd> 暂停 · <kbd>R</kbd> 重开</span></div>
           <div class="rule-row"><b>手机陀螺仪</b><span>横屏握持，左右倾角控制方向（不需要摇杆），前倾推进、后仰刹车；顶部可随时校准中立位。若浏览器不提供体感权限，请改用电脑键盘。</span></div>
           <div class="rule-row"><b>手机按键</b><span>按住右侧「推进」、左侧「刹车」或紫色「漂移」按钮。漂移时配合倾斜方向，松开后获得 mini-boost；撞墙时手机会收到撞击振动脉冲（取决于浏览器是否支持振动 API）。</span></div>
-          <div class="rule-row"><b>极光回旋规则</b><span>倒计时结束计时开始。驶过蓝色氮气带会获得短时加速；三圈赛以冲过终点线的总用时排名。赛道新增霜冠天脊、极光山脊、霓虹低槽三处大落差与四条窄口近道，入口呈锐角，建议刹车或漂移切入。</span></div>
+          <div class="rule-row"><b>飞越闸门规则</b><span>每条赛道有 4 道横跨路面的能量闸：正常行驶会被路障挡下并损伤护盾，需沿 JUMP 箭头冲上跳台、按抛物线飞越路障并在落点靶心落地。赛道沿线的直线与左右箭头提示下一个弯道方向。青、橙、紫三色门为 25% / 50% / 75% 检查点，按序通过后再冲过 FINISH 才计圈。</span></div>
           <div class="rule-row"><b>三种赛制</b><span>单圈冲刺：1 圈新秀调校。三圈正赛：3 圈新秀调校。极速大奖赛：3 圈专业调校，更高极速与更灵敏转向。</span></div>
         </div>
         <div class="modal-actions"><button class="hr-btn primary" id="rules-close" type="button">明白，准备发车</button></div>

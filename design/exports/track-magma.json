@@ -6,62 +6,89 @@
   "nameZh": "熔核裂谷",
   "shape": "star",
   "shapeParams": {
-    "Rmid": 1660.0,
-    "A": 750.0,
-    "k": 9,
-    "phase": 0.0
+    "Rmid": 1740.0,
+    "A": 730.0,
+    "k": 7,
+    "phase": 0.0,
+    "swirl": 0.38
   },
-  "lapLength": 22073.3,
-  "lapEstimateSec": 99.8,
-  "samples": 736,
+  "lapLength": 21022.2,
+  "lapEstimateSec": 88.5,
+  "samples": 701,
   "sampleStep": 29.99,
-  "minRadius": 123.1,
-  "minSelfClearance": 596.2,
+  "minRadius": 123.6,
+  "minSelfClearance": 612.6,
   "halfWidth": 46.88,
   "widthPx": 33,
   "bounds": {
     "x": [
-      -2180.7,
-      2228.3
+      -2147.7,
+      2317.5
     ],
     "z": [
-      -2162.1,
-      2232.9
+      -2290.4,
+      2237.8
+    ]
+  },
+  "elevation": {
+    "min": 90.0,
+    "max": 369.0884,
+    "range": 279.0884,
+    "maxGrade": 0.095,
+    "terms": [
+      {
+        "k": 1,
+        "amp": 0.9,
+        "phase": -1.3,
+        "sharp": 1.2
+      },
+      {
+        "k": 2,
+        "amp": 0.55,
+        "phase": -1.0,
+        "sharp": 1.8
+      },
+      {
+        "k": 4,
+        "amp": 0.2,
+        "phase": 0.4,
+        "sharp": 1.6
+      }
     ]
   },
   "jumpCount": 4,
   "barrierCount": 4,
-  "arrowCount": 35,
+  "arrowCount": 36,
   "arrowKinds": {
     "jump": 4,
-    "left": 7,
+    "left": 6,
     "right": 7,
-    "straight": 17
+    "straight": 19
   },
   "outputs": {
     "collision": {
       "path": "client/public/hexgl/textures/tracks/magma/collision.png",
-      "sha256": "be1d16b593c47df63180eb0fe743509fe77b740de6d0a080d1ce6cbb10bea330",
-      "bytes": 35078,
-      "roadPixels": 253340,
-      "ringPixels": 43236,
+      "sha256": "dd587e8050dc47034d9fd31cc7d24e3e6aa9caf51543768c02c0473214b3add9",
+      "bytes": 34166,
+      "roadPixels": 241252,
+      "ringPixels": 41142,
       "barrierPixels": {
-        "magma-bulwark-1": 85,
-        "magma-bulwark-2": 85,
-        "magma-bulwark-3": 83,
-        "magma-bulwark-4": 86
+        "magma-bulwark-1": 83,
+        "magma-bulwark-2": 86,
+        "magma-bulwark-3": 86,
+        "magma-bulwark-4": 83
       },
       "rampPixels": {
-        "magma-jump-1": 329,
-        "magma-jump-2": 329,
-        "magma-jump-3": 332,
-        "magma-jump-4": 329
+        "magma-jump-1": 352,
+        "magma-jump-2": 352,
+        "magma-jump-3": 352,
+        "magma-jump-4": 347
       }
     },
     "height": {
       "path": "client/public/hexgl/textures/tracks/magma/height.png",
-      "sha256": "29866110477482eb6ab3cb6b40f0e4704d8d30a759ce2eb9f1618e52483f06d4",
-      "bytes": 78517
+      "sha256": "0df0f5c6f418976f18933a66d3af61aa8ae2fb9fe81eb6ff76974b8b8b649238",
+      "bytes": 108803
     }
   }
 }

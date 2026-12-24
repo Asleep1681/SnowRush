@@ -11,59 +11,86 @@
     "teeth": 8,
     "tooth_w": 300.0,
     "ring_lobe": 35.0,
-    "ring_k": 12
+    "ring_k": 12,
+    "swirl": -0.28
   },
-  "lapLength": 21142.2,
-  "lapEstimateSec": 100.2,
-  "samples": 705,
-  "sampleStep": 29.99,
-  "minRadius": 127.8,
-  "minSelfClearance": 300.5,
+  "lapLength": 20836.9,
+  "lapEstimateSec": 99.5,
+  "samples": 695,
+  "sampleStep": 29.98,
+  "minRadius": 123.5,
+  "minSelfClearance": 272.4,
   "halfWidth": 46.88,
   "widthPx": 33,
   "bounds": {
     "x": [
-      -2386.0,
-      2387.4
+      -2171.0,
+      2172.1
     ],
     "z": [
-      -2385.5,
-      2388.4
+      -2175.7,
+      2165.8
+    ]
+  },
+  "elevation": {
+    "min": 90.001,
+    "max": 377.7764,
+    "range": 287.7754,
+    "maxGrade": 0.095,
+    "terms": [
+      {
+        "k": 1,
+        "amp": 0.8,
+        "phase": 1.5,
+        "sharp": 1.3
+      },
+      {
+        "k": 2,
+        "amp": 0.5,
+        "phase": 2.5,
+        "sharp": 1.7
+      },
+      {
+        "k": 8,
+        "amp": 0.06,
+        "phase": 0.0,
+        "sharp": 1.5
+      }
     ]
   },
   "jumpCount": 4,
   "barrierCount": 4,
-  "arrowCount": 35,
+  "arrowCount": 38,
   "arrowKinds": {
     "jump": 4,
-    "left": 6,
-    "right": 15,
-    "straight": 10
+    "left": 15,
+    "right": 11,
+    "straight": 8
   },
   "outputs": {
     "collision": {
       "path": "client/public/hexgl/textures/tracks/solar/collision.png",
-      "sha256": "a0f09e7687508eda6c4332272f78215c00b2bc9bac50618fb9e237980ea32df9",
-      "bytes": 31567,
-      "roadPixels": 242735,
-      "ringPixels": 41705,
+      "sha256": "cfcc8ab02ccbd931bd9a6d354e5c1819fb533cc447afe94efee154756cf6e0e7",
+      "bytes": 32937,
+      "roadPixels": 239128,
+      "ringPixels": 41014,
       "barrierPixels": {
-        "solar-bulwark-1": 86,
-        "solar-bulwark-2": 86,
-        "solar-bulwark-3": 85,
-        "solar-bulwark-4": 86
+        "solar-bulwark-1": 90,
+        "solar-bulwark-2": 85,
+        "solar-bulwark-3": 83,
+        "solar-bulwark-4": 72
       },
       "rampPixels": {
-        "solar-jump-1": 330,
-        "solar-jump-2": 328,
-        "solar-jump-3": 325,
-        "solar-jump-4": 329
+        "solar-jump-1": 350,
+        "solar-jump-2": 351,
+        "solar-jump-3": 350,
+        "solar-jump-4": 353
       }
     },
     "height": {
       "path": "client/public/hexgl/textures/tracks/solar/height.png",
-      "sha256": "7bb63d86f8685ce19eae36ffc82df3df9d08bfa3d69a25733e7cf39f4e333944",
-      "bytes": 54783
+      "sha256": "7ef8d7a2858b8586dada90422a9cd7f5465f348b0030490b85eb616cb06130f6",
+      "bytes": 93726
     }
   }
 }

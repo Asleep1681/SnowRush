@@ -33,6 +33,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "client" / "public" / "hexgl"
@@ -61,6 +62,14 @@ VERSION = 8
 RELIEF_RMIN = 124.0
 LAP_MIN_SEC = 78.0
 LAP_MAX_SEC = 114.0
+# v8.2 elevated viaduct circuits: deck height follows a periodic profile along the
+# lap (climb / tier / descent, like the stock Cityscape skyline track), scaled so
+# the steepest ramp never exceeds GRADE_MAX.
+GRADE_MAX = 0.095
+ELEV_FLOOR = 90.0
+ELEV_SPAN_MAX = 760.0
+ELEV_MIN_RANGE = 220.0
+ELEV_STEP = 2.0  # dense centreline sampling (world units) for the height field
 
 # --------------------------------------------------------------------------- #
 # Track specifications (routes are all topologically different)
@@ -68,16 +77,20 @@ LAP_MAX_SEC = 114.0
 TRACKS = [
     {
         "id": "aurora", "order": 1, "name": "AURORA VEIL", "nameZh": "极光回旋",
-        "subtitle": "冰蓝极光 · 六折流线长环",
-        "tagline": "六段极光长弧以连续 S 弯折返，五次宽幅回旋接外侧返程直道，四段凌空飞跃能量闸。",
-        "shape": "serpentine", "align": "straightest",
-        "shapeParams": {"m": 6, "half": 1780.0, "dz": 360.0, "wave": 80.0, "cycles": 2.6, "phase": 0.0},
+        "subtitle": "冰蓝极光 · 双螺旋三层极光高架",
+        "tagline": "双层极光涡旋立体高架：外旋臂自低台盘旋爬升到 480 高空的极光平台，外环发卡折返后沿内旋臂俯冲回谷底，连续四段凌空飞跃能量闸。",
+        "shape": "vortex", "align": "straightest",
+        "shapeParams": {"r0": 1080.0, "p": 640.0, "turns": 1, "handed": 1},
+        "elevation": {"base": 0.0, "terms": [
+            {"k": 1, "amp": 1.0, "phase": -1.5708, "sharp": 1.9},
+            {"k": 2, "amp": 0.2, "phase": 0.5, "sharp": 1.3},
+        ]},
         "pattern": "hex", "backdrop": "aurora",
         "halfWidth": 46.0, "arrowCount": 26,
-        "terrain": {"base": 60.0, "features": [
-            {"x": -520, "z": -520, "amount": 36, "rx": 820, "rz": 700},
-            {"x": 880, "z": 620, "amount": -24, "rx": 760, "rz": 520},
-            {"x": 1050, "z": -1320, "amount": 28, "rx": 640, "rz": 680},
+        "terrain": {"base": 70.0, "features": [
+            {"x": -520, "z": -520, "amount": 190, "rx": 780, "rz": 680},
+            {"x": 880, "z": 620, "amount": -62, "rx": 760, "rz": 560},
+            {"x": 1050, "z": -1320, "amount": 150, "rx": 660, "rz": 700},
         ]},
         "jumps": [
             {"name": "AURORA LEAP", "nameZh": "极光飞跃", "tip": "长弧直道 · 冲坡越过能量闸", "focus": 0.115, "arc": 112, "chord": 600, "color": 0x4CECFF},
@@ -100,16 +113,21 @@ TRACKS = [
     },
     {
         "id": "magma", "order": 2, "name": "MAGMA RIFT", "nameZh": "熔核裂谷",
-        "subtitle": "熔岩赤橙 · 九刃熔炉星环",
-        "tagline": "九刃熔核星环：外刺直道与深陷折角连续交替，刃尖直道上横着四道熔岩闸。",
+        "subtitle": "熔岩赤橙 · 七刃旋涡熔岩阶地",
+        "tagline": "七刃熔核星环在旋涡力场中拧成逆时针旋臂并在熔岩阶地间起伏穿行：外刺直道与深陷折角连续交替，刃尖直道上横着四道熔岩闸。",
         "shape": "star", "align": "straightest",
-        "shapeParams": {"Rmid": 1660.0, "A": 750.0, "k": 9, "phase": 0.0},
+        "shapeParams": {"Rmid": 1740.0, "A": 730.0, "k": 7, "phase": 0.0, "swirl": 0.38},
+        "elevation": {"base": 0.0, "terms": [
+            {"k": 1, "amp": 0.9, "phase": -1.3, "sharp": 1.2},
+            {"k": 2, "amp": 0.55, "phase": -1.0, "sharp": 1.8},
+            {"k": 4, "amp": 0.2, "phase": 0.4, "sharp": 1.6},
+        ]},
         "pattern": "lava", "backdrop": "magma",
         "halfWidth": 48.0, "arrowCount": 26,
-        "terrain": {"base": 60.0, "features": [
-            {"x": -1150, "z": -120, "amount": 30, "rx": 620, "rz": 760},
-            {"x": 250, "z": 1100, "amount": -28, "rx": 900, "rz": 520},
-            {"x": 1250, "z": -520, "amount": 34, "rx": 620, "rz": 620},
+        "terrain": {"base": 66.0, "features": [
+            {"x": -1150, "z": -120, "amount": 170, "rx": 680, "rz": 780},
+            {"x": 250, "z": 1100, "amount": -58, "rx": 900, "rz": 520},
+            {"x": 1250, "z": -520, "amount": 210, "rx": 640, "rz": 640},
         ]},
         "jumps": [
             {"name": "EMBER LEAP", "nameZh": "余烬飞跃", "tip": "刃尖直道 · 冲坡越过熔闸", "focus": 0.118, "arc": 116, "chord": 610, "color": 0xFF6A2A},
@@ -132,17 +150,21 @@ TRACKS = [
     },
     {
         "id": "neon", "order": 3, "name": "NEON DISTRICT", "nameZh": "霓虹街区",
-        "subtitle": "紫粉霓虹 · 街区蛇形大道",
-        "tagline": "八条霓虹大道由直角街口串联，三处街块绕行凸角构成连续减速弯，四道激光闸横跨主干道。",
-        "shape": "grid", "align": "z_straight",
-        "shapeParams": {"half": 1440.0, "dz": 290.0, "passes": 8,
+        "subtitle": "紫粉霓虹 · 旋涡街区立体高架",
+        "tagline": "八条霓虹大道由直角街口串联并被旋涡力场整体扭转，高架在霓虹街区上空两级爬升再俯冲回地面，三处街块绕行凸角构成连续减速弯，四道激光闸横跨主干道。",
+        "shape": "grid", "align": "straightest",
+        "shapeParams": {"half": 1440.0, "dz": 290.0, "passes": 8, "swirl": -0.30,
                         "bumps": [[0, -480.0, 220.0, 120.0], [3, 260.0, 220.0, 120.0], [5, -200.0, 220.0, 120.0]]},
+        "elevation": {"base": 0.0, "terms": [
+            {"k": 1, "amp": 1.0, "phase": -1.5708, "sharp": 2.6},
+            {"k": 2, "amp": 0.24, "phase": 1.2, "sharp": 2.0},
+        ]},
         "pattern": "circuit", "backdrop": "neon",
         "halfWidth": 46.0, "arrowCount": 28,
-        "terrain": {"base": 60.0, "features": [
-            {"x": -900, "z": 260, "amount": 26, "rx": 640, "rz": 760},
-            {"x": 420, "z": -420, "amount": -30, "rx": 760, "rz": 560},
-            {"x": 1350, "z": 720, "amount": 30, "rx": 620, "rz": 660},
+        "terrain": {"base": 70.0, "features": [
+            {"x": -900, "z": 260, "amount": 150, "rx": 660, "rz": 760},
+            {"x": 420, "z": -420, "amount": -55, "rx": 760, "rz": 560},
+            {"x": 1350, "z": 720, "amount": 200, "rx": 640, "rz": 680},
         ]},
         "jumps": [
             {"name": "LASER LEAP", "nameZh": "激光飞跃", "tip": "霓虹大道 · 冲坡越过光闸", "focus": 0.115, "arc": 110, "chord": 600, "color": 0xFF3BD4},
@@ -165,16 +187,21 @@ TRACKS = [
     },
     {
         "id": "cryo", "order": 4, "name": "CRYO CRESCENT", "nameZh": "霜晶新月",
-        "subtitle": "翠晶碧绿 · 七瓣霜晶花环",
-        "tagline": "七瓣霜晶花环：七次由外向内的深折回旋，花心处半径最小、节奏最密，四道晶闸守在主瓣。",
+        "subtitle": "翠晶碧绿 · 五瓣旋涡晶花天梯",
+        "tagline": "五瓣霜晶旋花在起伏的晶脉上扭转内卷：花心半径最小、节奏最密，外瓣在峰谷之间连续爬升俯冲，四道晶闸守在主瓣。",
         "shape": "rose", "align": "straightest",
-        "shapeParams": {"R0": 1450.0, "d": 0.62, "k": 7, "phase": 0.2},
+        "shapeParams": {"R0": 1500.0, "d": 0.65, "k": 5, "phase": 0.35, "swirl": -0.3},
+        "elevation": {"base": 0.0, "terms": [
+            {"k": 1, "amp": 1.0, "phase": 3.0, "sharp": 1.3},
+            {"k": 3, "amp": 0.24, "phase": 2.1, "sharp": 1.3},
+            {"k": 5, "amp": 0.07, "phase": 0.0, "sharp": 1.2},
+        ]},
         "pattern": "crystal", "backdrop": "crystal",
         "halfWidth": 46.0, "arrowCount": 24,
-        "terrain": {"base": 60.0, "features": [
-            {"x": -260, "z": 80, "amount": -30, "rx": 520, "rz": 520},
-            {"x": 900, "z": -760, "amount": 32, "rx": 700, "rz": 560},
-            {"x": 760, "z": 880, "amount": 26, "rx": 680, "rz": 520},
+        "terrain": {"base": 68.0, "features": [
+            {"x": -260, "z": 80, "amount": -56, "rx": 560, "rz": 560},
+            {"x": 900, "z": -760, "amount": 205, "rx": 700, "rz": 580},
+            {"x": 760, "z": 880, "amount": 160, "rx": 680, "rz": 540},
         ]},
         "jumps": [
             {"name": "JADE LEAP", "nameZh": "翡翠飞跃", "tip": "花环外瓣 · 冲坡越过晶闸", "focus": 0.116, "arc": 112, "chord": 590, "color": 0x2DFFB0},
@@ -197,16 +224,21 @@ TRACKS = [
     },
     {
         "id": "solar", "order": 5, "name": "SOLAR PORT", "nameZh": "金曜星港",
-        "subtitle": "鎏金琥珀 · 八臂齿环星港",
-        "tagline": "八臂对接星港环道：齿环外环连接八条径向泊位长臂，臂端为 180° 发卡折返，四道轨道闸守在泊位入口。",
+        "subtitle": "鎏金琥珀 · 旋涡星港轨道天梯",
+        "tagline": "八臂对接星港环道在旋涡力场中缓缓扭转并沿泊位升降：齿环外环与径向泊位长臂分布在不同高度的轨道层上，臂端为 180° 发卡折返，四道轨道闸守在泊位入口。",
         "shape": "cog", "align": "straightest",
-        "shapeParams": {"R_base": 1580.0, "R_tip": 2390.0, "teeth": 8, "tooth_w": 300.0, "ring_lobe": 35.0, "ring_k": 12},
+        "shapeParams": {"R_base": 1580.0, "R_tip": 2390.0, "teeth": 8, "tooth_w": 300.0, "ring_lobe": 35.0, "ring_k": 12, "swirl": -0.28},
+        "elevation": {"base": 0.0, "terms": [
+            {"k": 1, "amp": 0.8, "phase": 1.5, "sharp": 1.3},
+            {"k": 2, "amp": 0.5, "phase": 2.5, "sharp": 1.7},
+            {"k": 8, "amp": 0.06, "phase": 0.0, "sharp": 1.5},
+        ]},
         "pattern": "solar", "backdrop": "solar",
         "halfWidth": 50.0, "arrowCount": 24,
-        "terrain": {"base": 60.0, "features": [
-            {"x": -600, "z": -420, "amount": 34, "rx": 760, "rz": 620},
-            {"x": 900, "z": 420, "amount": -26, "rx": 820, "rz": 520},
-            {"x": -900, "z": 700, "amount": 26, "rx": 640, "rz": 620},
+        "terrain": {"base": 64.0, "features": [
+            {"x": -600, "z": -420, "amount": 195, "rx": 760, "rz": 640},
+            {"x": 900, "z": 420, "amount": -56, "rx": 820, "rz": 540},
+            {"x": -900, "z": 700, "amount": 150, "rx": 660, "rz": 640},
         ]},
         "jumps": [
             {"name": "HELIOS LEAP", "nameZh": "日冕飞跃", "tip": "星港泊位 · 冲坡越过金闸", "focus": 0.116, "arc": 118, "chord": 620, "color": 0xFFC247},
@@ -433,21 +465,63 @@ def star_dense(Rmid=1660.0, A=750.0, k=9, phase=0.0, samples=9000):
     return np.stack([r * np.cos(th), r * np.sin(th)], axis=1)
 
 
+def spiral_double_dense(r0=1080.0, p=640.0, turns=1, handed=1, per_turn=240):
+    """Closed double spiral vortex: an outward arm (turns), an outer U-turn, an inward
+    arm interleaved half a pitch between the outward coils (turns + 1) and an inner
+    U-turn that closes the loop. `handed=-1` mirrors the winding."""
+    assert turns >= 1 and p >= 500.0 and r0 - p / 2.0 >= 200.0
+    nA = int(round(per_turn * turns))
+    th = np.linspace(0.0, 2.0 * np.pi * turns, nA + 1)
+    rA = r0 + p * th / (2.0 * np.pi)
+    arm_a = np.stack([rA * np.cos(th), rA * np.sin(th)], axis=1)
+    r1 = r0 + p * turns
+    # Outer U-turn reverses the outward arm onto the first inward coil.
+    al = np.linspace(np.pi, 0.0, 72)[1:]
+    c_out = r1 + p / 4.0
+    outer = np.stack([c_out + (p / 4.0) * np.cos(al), (p / 4.0) * np.sin(al)], axis=1)
+    nB = int(round(per_turn * (turns + 1)))
+    th2 = np.linspace(2.0 * np.pi * turns, -2.0 * np.pi, nB + 1)
+    rB = r0 + p / 2.0 + p * th2 / (2.0 * np.pi)
+    arm_b = np.stack([rB * np.cos(th2), rB * np.sin(th2)], axis=1)
+    # Inner U-turn lands back on the outward arm's start.
+    al2 = np.linspace(np.pi, 2.0 * np.pi, 72)[1:-1]
+    c_in = r0 - p / 4.0
+    inner = np.stack([c_in + (p / 4.0) * np.cos(al2), (p / 4.0) * np.sin(al2)], axis=1)
+    pts = np.vstack([arm_a, outer, arm_b, inner])
+    if handed < 0:
+        pts = np.stack([pts[:, 0], -pts[:, 1]], axis=1)
+    return pts
+
+
+def swirl_dense(pts, k, rref=1000.0):
+    """Vortex shear: twist every polar angle by k * (r / rref) radians, turning a
+    closed circuit into a spiral-armed variant while keeping it simple and closed."""
+    P = np.asarray(pts, dtype=float)
+    r = np.hypot(P[:, 0], P[:, 1])
+    phi = np.arctan2(P[:, 1], P[:, 0]) + k * (r / rref)
+    return np.stack([r * np.cos(phi), r * np.sin(phi)], axis=1)
+
+
 SHAPES = {
     "serpentine": serpentine_dense,
     "grid": grid_dense,
     "cog": cog_dense,
     "rose": rose_dense,
     "star": star_dense,
+    "vortex": spiral_double_dense,
 }
 
 
 def shape_dense(shape, params=None):
-    params = params or {}
+    params = dict(params or {})
+    swirl = float(params.pop("swirl", 0.0))
     fn = SHAPES.get(shape)
     if fn is None:
         raise ValueError(shape)
-    return fn(**params)
+    pts = fn(**params)
+    if abs(swirl) > 1e-9:
+        pts = swirl_dense(pts, swirl)
+    return pts
 
 
 def align_launch(route, spacing=SPACING, mode="straightest"):
@@ -532,7 +606,91 @@ def r6(v):
 # --------------------------------------------------------------------------- #
 # Terrain
 # --------------------------------------------------------------------------- #
-def make_height(spec):
+def _term_profile(grid, terms):
+    """Periodic deck-profile shape: sum of tanh-shaped sine terms (sharp > 1 gives
+    terraced plateaus joined by ramps; sharp ~ 1 is a plain gentle wave)."""
+    y = np.zeros_like(grid, dtype=np.float64)
+    for t in terms:
+        sh = float(t.get("sharp", 1.0))
+        wave = np.sin(2.0 * np.pi * float(t["k"]) * grid + float(t.get("phase", 0.0)))
+        if sh > 1e-3:
+            y += float(t["amp"]) * np.tanh(sh * wave) / math.tanh(sh)
+        else:
+            y += float(t["amp"]) * wave
+    return y
+
+
+def make_elevation(spec, arc_len, samples=8192):
+    """Build the periodic 3D deck elevation profile for one circuit.
+
+    `elevation.terms` describe the vertical shape along the lap; the whole profile
+    is then scaled so the steepest ramp equals GRADE_MAX (or the span cap),
+    lifted to ELEV_FLOOR. Returns the profile function plus achieved stats.
+    """
+    ev = spec.get("elevation") or {}
+    terms = ev.get("terms") or []
+    assert terms, f"{spec['id']}: elevation.terms missing"
+    grid = np.arange(samples + 1, dtype=np.float64) / float(samples)
+    raw = float(ev.get("base", 0.0)) + _term_profile(grid, terms)
+    rng = float(raw.max() - raw.min())
+    assert rng > 0.2, f"{spec['id']}: elevation profile is flat ({rng:.3f})"
+    max_raw_slope = float(np.abs(np.diff(raw)).max() * samples) / arc_len  # grade per world unit
+    assert max_raw_slope > 1e-9, f"{spec['id']}: elevation profile has no slope"
+    scale = min(GRADE_MAX / max_raw_slope, ELEV_SPAN_MAX / rng)
+    lo = float(raw.min())
+
+    def at(s):
+        s = np.mod(np.asarray(s, dtype=np.float64), 1.0)
+        return (float(ev.get("base", 0.0)) + _term_profile(s, terms) - lo) * scale + ELEV_FLOOR
+
+    y_min = ELEV_FLOOR
+    y_max = ELEV_FLOOR + rng * scale
+    grade = max_raw_slope * scale
+    stats = {
+        "min": round(y_min, 2), "max": round(y_max, 2), "range": round(y_max - y_min, 2),
+        "maxGrade": round(grade, 5), "scale": round(scale, 4), "terms": terms,
+    }
+    assert y_min >= ELEV_FLOOR - 1e-6 and y_max <= ELEV_FLOOR + ELEV_SPAN_MAX + 1e-6
+    assert grade <= GRADE_MAX + 1e-6, f"{spec['id']}: grade {grade:.4f} exceeds {GRADE_MAX}"
+    assert y_max - y_min >= ELEV_MIN_RANGE, f"{spec['id']}: vertical range {y_max - y_min:.1f} too small"
+    return {"at": at, "stats": stats}
+
+
+def road_elevation_field(route, route_y, step=ELEV_STEP):
+    """Nearest-centreline deck elevation lookup for any (x, z), built on a densely
+    resampled centreline (spacing `step` world units) so the baked height map is
+    smooth along the road and follows every ramp."""
+    n = len(route_y) - 1
+    chunks = []
+    for i in range(n):
+        a, b = route[i], route[i + 1]
+        seg = math.hypot(float(b[0] - a[0]), float(b[1] - a[1]))
+        m = max(1, int(math.ceil(seg / step)))
+        t = np.arange(m, dtype=np.float64) / float(m)
+        chunks.append(np.stack([
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            route_y[i] + (route_y[i + 1] - route_y[i]) * t,
+        ], axis=1))
+    pts = np.vstack(chunks)
+    tree = cKDTree(pts[:, :2])
+
+    def field(wx, wz):
+        wx = np.asarray(wx, dtype=np.float64)
+        wz = np.asarray(wz, dtype=np.float64)
+        shape = np.broadcast(wx, wz).shape
+        q = np.stack([np.ravel(np.broadcast_to(wx, shape)), np.ravel(np.broadcast_to(wz, shape))], axis=1)
+        _d, idx = tree.query(q, k=1, workers=-1)
+        return pts[idx, 2].reshape(shape)
+
+    def at(x, z):
+        _d, idx = tree.query([float(x), float(z)], k=1)
+        return float(pts[int(idx), 2])
+
+    return field, at
+
+
+def make_height(spec, route=None, route_y=None, arc_len=None):
     t = spec["terrain"]
     base = float(t["base"])
     feats = t["features"]
@@ -543,10 +701,22 @@ def make_height(spec):
             y = y + f["amount"] * np.exp(-(((x - f["x"]) / f["rx"]) ** 2 + ((z - f["z"]) / f["rz"]) ** 2))
         return y
 
+    field = at = None
+    if route is not None and route_y is not None:
+        field, at = road_elevation_field(route, route_y)
+
     def value(x, z):
+        if field is not None:
+            # Deck / shoulder elevation (the 3D viaduct profile); the surrounding
+            # ground mesh keeps using the analytic `raw` hills at runtime.
+            return np.maximum(60.0, np.round((field(x, z) + 1.0) * 10.0))
         return np.maximum(60.0, np.round((raw(x, z) + 1.0) * 10.0))
 
     def deck(x, z):
+        if at is not None:
+            # Same quantisation as the 24-bit map (v/10 - 1) so jump descriptors,
+            # spawn and gates agree with runtime deckAt().
+            return round(round((at(x, z) + 1.0) * 10.0) / 10.0 - 1.0, 4)
         return value(x, z) / 10.0 - 1.0
 
     return {"base": base, "features": feats, "raw": raw, "value": value, "deck": deck}
@@ -761,11 +931,16 @@ def build_arrows(spec, route, arc_len, half_width, ramps):
         for _mag, station, _signed in group[:4]:
             add((station - 40.0 / arc_len) % 1.0, "right" if _signed > 0 else "left")
 
-    # Regular direction arrows spaced around the whole lap.
-    count = int(spec.get("arrowCount", 14))
-    for k in range(count):
-        s = (0.055 + k / count) % 1.0
-        add(s, turn_kind(s))
+    # Guarantee straight-line signage on swirling / always-curving layouts: fill the
+    # calmest station windows first until at least 8 straight arrows exist.
+    straight_have = sum(1 for it in items if it["kind"] == "straight")
+    if straight_have < 8:
+        for i in np.argsort(np.abs(turn_profile)):
+            if straight_have >= 8:
+                break
+            s = (float(i) / float(SAMPLES) - 26.0 / arc_len) % 1.0
+            if turn_kind(s) == "straight" and add(s, "straight"):
+                straight_have += 1
 
     items.sort(key=lambda it: it["station"])
     for i, it in enumerate(items):
@@ -809,7 +984,9 @@ def paint_maps(spec, route, terrain, ramp_list, barrier_list, half_width, width_
 
     gx = (np.arange(MAP, dtype=np.float32) - MAP / 2.0) / RATIO
     wx, wz = np.meshgrid(gx, gx)
-    base_val = np.maximum(60.0, np.round((terrain["raw"](wx, wz) + 1.0) * 10.0))
+    # Every drivable / shoulder pixel carries the elevated viaduct deck height
+    # (terrain["value"] reads the dense-centreline elevation field).
+    base_val = terrain["value"](wx, wz)
 
     stats = {"barrierPixels": {}, "rampPixels": {}, "roadPixels": int(road.sum()), "ringPixels": int(ring.sum())}
     wall = (160, 0, 0)
@@ -831,10 +1008,11 @@ def paint_maps(spec, route, terrain, ramp_list, barrier_list, half_width, width_
     for rp in ramp_list:
         foot, lip, d, rt = rp["foot"], rp["lip"], rp["dir"], rp["right"]
         half = rp["halfWidth"] + RAMP["edgePad"]
-        reach = rp["length"] + RAMP["edgePad"]
-        xs = [foot["x"] - d["x"] * RAMP["edgePad"] - rt["x"] * half, lip["x"] + rt["x"] * half,
+        pad = RAMP["edgePad"] + 2.5  # >= one map pixel (2.93 world) so rounded lip/foot samples stay raised
+        reach = rp["length"] + pad
+        xs = [foot["x"] - d["x"] * pad - rt["x"] * half, lip["x"] + d["x"] * pad + rt["x"] * half,
               foot["x"] + rt["x"] * half, lip["x"] - rt["x"] * half]
-        zs = [foot["z"] - d["z"] * RAMP["edgePad"] - rt["z"] * half, lip["z"] + rt["z"] * half,
+        zs = [foot["z"] - d["z"] * pad - rt["z"] * half, lip["z"] + d["z"] * pad + rt["z"] * half,
               foot["z"] + rt["z"] * half, lip["z"] - rt["z"] * half]
         x0 = max(0, int(math.floor(MAP / 2 + min(xs) * RATIO)) - 1)
         x1 = min(MAP, int(math.ceil(MAP / 2 + max(xs) * RATIO)) + 2)
@@ -844,7 +1022,7 @@ def paint_maps(spec, route, terrain, ramp_list, barrier_list, half_width, width_
         sz = wz[z0:z1, x0:x1] - foot["z"]
         s_along = sx * d["x"] + sz * d["z"]
         lat = sx * rt["x"] + sz * rt["z"]
-        inside = (s_along >= -RAMP["edgePad"]) & (s_along <= reach) & (np.abs(lat) <= half)
+        inside = (s_along >= -pad) & (s_along <= reach) & (np.abs(lat) <= half)
         u = np.clip(s_along / rp["length"], 0.0, 1.0)
         surface = rp["footDeck"] + (rp["lipDeck"] - rp["footDeck"]) * u + rp["rise"] * u + 0.18
         sub = val[z0:z1, x0:x1]
@@ -899,8 +1077,21 @@ def build_track(spec):
     assert arc_len > 20000.0, f"lap too short ({arc_len:.0f})"
     assert LAP_MIN_SEC <= lap_sec <= LAP_MAX_SEC, f"{tid}: estimated lap {lap_sec:.1f}s outside {LAP_MIN_SEC}-{LAP_MAX_SEC}s"
 
-    terrain = make_height(spec)
+    elev = make_elevation(spec, arc_len)
+    route_y = np.array([float(elev["at"](i / float(n))) for i in range(n)] + [float(elev["at"](0.0))], dtype=np.float64)
+    # Grade check on the real station spacing (30 world units): never above GRADE_MAX.
+    step_grade = float(np.abs(np.diff(route_y)).max()) / (arc_len / n)
+    assert step_grade <= GRADE_MAX + 0.002, f"{tid}: station grade {step_grade:.4f} too steep"
+    print(f"  elevation: min={route_y.min():.1f} max={route_y.max():.1f} range={route_y.max() - route_y.min():.1f} "
+          f"grade={elev['stats']['maxGrade']:.4f} startY={route_y[0]:.1f}")
+
+    terrain = make_height(spec, route=route, route_y=route_y, arc_len=arc_len)
     ramps, barriers = build_jumps(spec, route, terrain, half_width, arc_len)
+    # Jump descriptors must carry the elevated deck heights (foot / lip / landing).
+    for rp in ramps:
+        for key in ("foot", "lip", "target"):
+            assert abs(float(terrain["deck"](rp[key]["x"], rp[key]["z"])) - rp[key]["y"]) < 0.25, \
+                f"{tid}: {rp['id']} {key} deck mismatch"
     arrows = build_arrows(spec, route, arc_len, half_width, ramps)
 
     gate_hw = half_width + GATE_EXTRA
@@ -954,6 +1145,23 @@ def build_track(spec):
     for rp in ramps:
         tx, ty = int(round(MAP / 2 + rp["target"]["x"] * RATIO)), int(round(MAP / 2 + rp["target"]["z"] * RATIO))
         assert coll[ty, tx, 0] == 255, f"{tid}: landing target off-road"
+    # 2b) baked deck height follows the 3D elevation profile (spot checks between ramps).
+    elev_checked = 0
+    for j in range(1, 60):
+        s = j / 60.0
+        if any(cyc_dist(s, rp["footStation"]) * arc_len <= rp["length"] + 90.0 or
+               cyc_dist(s, rp["targetStation"]) * arc_len <= 90.0 for rp in ramps):
+            continue
+        p = route_at(route, s)
+        px, py = int(round(MAP / 2 + p[0] * RATIO)), int(round(MAP / 2 + p[1] * RATIO))
+        v = int(height_rgb[py, px, 0]) + int(height_rgb[py, px, 1]) * 255 + int(height_rgb[py, px, 2]) * 65025
+        expect_y = float(elev["at"](s))
+        assert abs(v / 10.0 - 1.0 - expect_y) <= 1.2, \
+            f"{tid}: deck elevation {v / 10.0 - 1.0:.1f} != profile {expect_y:.1f} at s={s:.2f}"
+        elev_checked += 1
+    assert elev_checked >= 30, f"{tid}: too few elevation probes ({elev_checked})"
+    assert float(route_y.max() - route_y.min()) >= ELEV_MIN_RANGE - 1.0
+    assert float(route_y.min()) >= ELEV_FLOOR - 0.5 and float(route_y.max()) <= ELEV_FLOOR + ELEV_SPAN_MAX + 1.0
     # 3) start zone clear of barriers / ramps.
     sy, sx = np.ogrid[:MAP, :MAP]
     near = ((sx - (MAP / 2 + grid["x"] * RATIO)) ** 2 + (sy - (MAP / 2 + grid["z"] * RATIO)) ** 2) <= (START_CLEAR * RATIO) ** 2
@@ -980,6 +1188,8 @@ def build_track(spec):
         "heightUrl": f"textures/tracks/{tid}/height.png",
         "spawn": spawn, "grid": grid,
         "route": route_out,
+        "routeY": [r4(v) for v in route_y],
+        "elevation": dict(elev["stats"]),
         "start": start, "finish": finish, "checkpoints": checkpoints,
         "barriers": barriers, "arrows": arrows,
         "jumps": {
@@ -1000,6 +1210,9 @@ def build_track(spec):
         "minRadius": round(float(rad.min()), 1), "minSelfClearance": round(min_sep, 1),
         "halfWidth": round(half_width, 2), "widthPx": width_px,
         "bounds": {"x": [round(xmin, 1), round(xmax, 1)], "z": [round(zmin, 1), round(zmax, 1)]},
+        "elevation": {"min": r4(route_y.min()), "max": r4(route_y.max()), "range": r4(route_y.max() - route_y.min()),
+                      "maxGrade": round(max(float(elev["stats"]["maxGrade"]), step_grade), 5),
+                      "terms": spec["elevation"]["terms"]},
         "jumpCount": len(ramps), "barrierCount": len(barriers),
         "arrowCount": len(arrows), "arrowKinds": {k: kinds.count(k) for k in sorted(set(kinds))},
         "outputs": {
@@ -1049,6 +1262,7 @@ def write_outputs(packs, manifests, preview_items):
             "sky": ["#" + format(p["theme"]["skyTop"], "06x"), "#" + format(p["theme"]["skyMid"], "06x"), "#" + format(p["theme"]["skyBottom"], "06x")],
             "obstacles": len(p["barriers"]), "jumps": len(p["jumps"]["ramps"]),
             "arrows": len(p["arrows"]), "checkpoints": len(p["checkpoints"]),
+            "elevation": {"min": p["elevation"]["min"], "max": p["elevation"]["max"], "range": p["elevation"]["range"]},
             "route": [[round(pt[0], 1), round(pt[1], 1)] for pt in p["route"]],
         } for p in packs],
     }
@@ -1068,6 +1282,7 @@ def write_outputs(packs, manifests, preview_items):
             "sky": [col("skyTop"), col("skyMid"), col("skyBottom")],
             "obstacles": len(p["barriers"]),
             "stationCount": len(p["checkpoints"]),
+            "elevation": {"min": p["elevation"]["min"], "max": p["elevation"]["max"], "range": p["elevation"]["range"]},
             "route": p["route"], "start": p["start"], "finish": p["finish"],
             "checkpoints": p["checkpoints"], "barriers": p["barriers"],
             "barrierStations": [b["station"] for b in p["barriers"]],
@@ -1131,6 +1346,22 @@ def draw_preview(preview_items):
         d.rectangle([fxp - 5, fyp - 5, fxp + 5, fyp + 5], outline=(255, 255, 255), width=2)
         d.text((col + 20, row + 16), f"0{idx + 1}  {spec['name']} / {spec['nameZh']}", fill=(240, 248, 255))
         d.text((col + 20, row + 34), f"len {m['lapLength']:.0f}  est {m['lapEstimateSec']:.0f}s  minR {m['minRadius']:.0f}  jumps {m['jumpCount']}  arrows {m['arrowCount']}  {spec['shape']}", fill=(150, 190, 215))
+        # v8.2 elevation profile sparkline (deck height along the lap).
+        ry = pack.get("routeY") or []
+        if ry:
+            e = m["elevation"]
+            base_y, span_y = row + 618, 40.0
+            lo, hi = e["min"], e["max"]
+            npts = len(ry) - 1
+            prof = []
+            for q in range(0, 301):
+                k = int(round(q / 300.0 * npts)) % npts
+                yy = base_y - (ry[k] - lo) / max(1.0, hi - lo) * span_y
+                prof.append((col + 20 + q, yy))
+            d.rectangle([col + 16, base_y - span_y - 6, col + 324, base_y + 8], outline=(22, 34, 54))
+            d.line(prof, fill=accent, width=2)
+            d.text((col + 332, base_y - span_y - 2), f"elev {e['min']:.0f}-{e['max']:.0f}  {e['range']:.0f}u", fill=(170, 205, 225))
+            d.text((col + 332, base_y - span_y + 14), f"grade max {e['maxGrade'] * 100:.1f}%", fill=(120, 160, 185))
     img.save(PREVIEWS / "tracks-v8-overview.png")
 
 

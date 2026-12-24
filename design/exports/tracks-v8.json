@@ -8,66 +8,84 @@
       "id": "aurora",
       "name": "AURORA VEIL",
       "nameZh": "极光回旋",
-      "shape": "serpentine",
+      "shape": "vortex",
       "shapeParams": {
-        "m": 6,
-        "half": 1780.0,
-        "dz": 360.0,
-        "wave": 80.0,
-        "cycles": 2.6,
-        "phase": 0.0
+        "r0": 1080.0,
+        "p": 640.0,
+        "turns": 1,
+        "handed": 1
       },
-      "lapLength": 27185.7,
-      "lapEstimateSec": 91.5,
-      "samples": 906,
+      "lapLength": 27461.2,
+      "lapEstimateSec": 81.9,
+      "samples": 915,
       "sampleStep": 30.01,
-      "minRadius": 176.3,
-      "minSelfClearance": 340.2,
+      "minRadius": 152.0,
+      "minSelfClearance": 318.3,
       "halfWidth": 43.95,
       "widthPx": 31,
       "bounds": {
         "x": [
-          -979.7,
-          960.1
+          -2024.7,
+          1705.2
         ],
         "z": [
-          -2320.2,
-          1959.8
+          -1545.4,
+          1864.9
+        ]
+      },
+      "elevation": {
+        "min": 90.0001,
+        "max": 486.5867,
+        "range": 396.5866,
+        "maxGrade": 0.095,
+        "terms": [
+          {
+            "k": 1,
+            "amp": 1.0,
+            "phase": -1.5708,
+            "sharp": 1.9
+          },
+          {
+            "k": 2,
+            "amp": 0.2,
+            "phase": 0.5,
+            "sharp": 1.3
+          }
         ]
       },
       "jumpCount": 4,
       "barrierCount": 4,
-      "arrowCount": 38,
+      "arrowCount": 34,
       "arrowKinds": {
         "jump": 4,
-        "left": 6,
-        "right": 8,
-        "straight": 20
+        "left": 4,
+        "right": 2,
+        "straight": 24
       },
       "outputs": {
         "collision": {
           "path": "client/public/hexgl/textures/tracks/aurora/collision.png",
-          "sha256": "3015e1420e7c1c57b0a7fd581a8a7d29b159142b64b9512bb911115a5a291806",
-          "bytes": 23640,
-          "roadPixels": 294824,
-          "ringPixels": 54949,
+          "sha256": "48d3b988f0263e71f95175840c8df8b465bc9b9be4a514b90289b644a4d7511b",
+          "bytes": 33932,
+          "roadPixels": 296364,
+          "ringPixels": 54069,
           "barrierPixels": {
-            "aurora-bulwark-1": 72,
+            "aurora-bulwark-1": 79,
             "aurora-bulwark-2": 77,
-            "aurora-bulwark-3": 72,
+            "aurora-bulwark-3": 78,
             "aurora-bulwark-4": 80
           },
           "rampPixels": {
-            "aurora-jump-1": 333,
-            "aurora-jump-2": 325,
-            "aurora-jump-3": 344,
-            "aurora-jump-4": 332
+            "aurora-jump-1": 351,
+            "aurora-jump-2": 350,
+            "aurora-jump-3": 352,
+            "aurora-jump-4": 351
           }
         },
         "height": {
           "path": "client/public/hexgl/textures/tracks/aurora/height.png",
-          "sha256": "0e7a5d1aab726b0e709ed9488688f96368ce0103ab7dc7b277c1e11a48408fe1",
-          "bytes": 77617
+          "sha256": "8bc79bbdb945522cf970df3611908e49dbb9ff7dfc44d5cd77f6cc2ab757a387",
+          "bytes": 114318
         }
       }
     },
@@ -79,62 +97,89 @@
       "nameZh": "熔核裂谷",
       "shape": "star",
       "shapeParams": {
-        "Rmid": 1660.0,
-        "A": 750.0,
-        "k": 9,
-        "phase": 0.0
+        "Rmid": 1740.0,
+        "A": 730.0,
+        "k": 7,
+        "phase": 0.0,
+        "swirl": 0.38
       },
-      "lapLength": 22073.3,
-      "lapEstimateSec": 99.8,
-      "samples": 736,
+      "lapLength": 21022.2,
+      "lapEstimateSec": 88.5,
+      "samples": 701,
       "sampleStep": 29.99,
-      "minRadius": 123.1,
-      "minSelfClearance": 596.2,
+      "minRadius": 123.6,
+      "minSelfClearance": 612.6,
       "halfWidth": 46.88,
       "widthPx": 33,
       "bounds": {
         "x": [
-          -2180.7,
-          2228.3
+          -2147.7,
+          2317.5
         ],
         "z": [
-          -2162.1,
-          2232.9
+          -2290.4,
+          2237.8
+        ]
+      },
+      "elevation": {
+        "min": 90.0,
+        "max": 369.0884,
+        "range": 279.0884,
+        "maxGrade": 0.095,
+        "terms": [
+          {
+            "k": 1,
+            "amp": 0.9,
+            "phase": -1.3,
+            "sharp": 1.2
+          },
+          {
+            "k": 2,
+            "amp": 0.55,
+            "phase": -1.0,
+            "sharp": 1.8
+          },
+          {
+            "k": 4,
+            "amp": 0.2,
+            "phase": 0.4,
+            "sharp": 1.6
+          }
         ]
       },
       "jumpCount": 4,
       "barrierCount": 4,
-      "arrowCount": 35,
+      "arrowCount": 36,
       "arrowKinds": {
         "jump": 4,
-        "left": 7,
+        "left": 6,
         "right": 7,
-        "straight": 17
+        "straight": 19
       },
       "outputs": {
         "collision": {
           "path": "client/public/hexgl/textures/tracks/magma/collision.png",
-          "sha256": "be1d16b593c47df63180eb0fe743509fe77b740de6d0a080d1ce6cbb10bea330",
-          "bytes": 35078,
-          "roadPixels": 253340,
-          "ringPixels": 43236,
+          "sha256": "dd587e8050dc47034d9fd31cc7d24e3e6aa9caf51543768c02c0473214b3add9",
+          "bytes": 34166,
+          "roadPixels": 241252,
+          "ringPixels": 41142,
           "barrierPixels": {
-            "magma-bulwark-1": 85,
-            "magma-bulwark-2": 85,
-            "magma-bulwark-3": 83,
-            "magma-bulwark-4": 86
+            "magma-bulwark-1": 83,
+            "magma-bulwark-2": 86,
+            "magma-bulwark-3": 86,
+            "magma-bulwark-4": 83
           },
           "rampPixels": {
-            "magma-jump-1": 329,
-            "magma-jump-2": 329,
-            "magma-jump-3": 332,
-            "magma-jump-4": 329
+            "magma-jump-1": 352,
+            "magma-jump-2": 352,
+            "magma-jump-3": 352,
+            "magma-jump-4": 347
           }
         },
         "height": {
           "path": "client/public/hexgl/textures/tracks/magma/height.png",
-          "sha256": "29866110477482eb6ab3cb6b40f0e4704d8d30a759ce2eb9f1618e52483f06d4",
-          "bytes": 78517
+          "sha256": "0df0f5c6f418976f18933a66d3af61aa8ae2fb9fe81eb6ff76974b8b8b649238",
+          "bytes": 108803
         }
       }
     },
@@ -149,6 +194,7 @@
         "half": 1440.0,
         "dz": 290.0,
         "passes": 8,
+        "swirl": -0.3,
         "bumps": [
           [
             0,
@@ -170,22 +216,42 @@
           ]
         ]
       },
-      "lapLength": 26773.7,
-      "lapEstimateSec": 104.4,
-      "samples": 893,
-      "sampleStep": 29.98,
-      "minRadius": 127.1,
-      "minSelfClearance": 176.8,
+      "lapLength": 22730.0,
+      "lapEstimateSec": 92.9,
+      "samples": 758,
+      "sampleStep": 29.99,
+      "minRadius": 121.8,
+      "minSelfClearance": 153.6,
       "halfWidth": 43.95,
       "widthPx": 31,
       "bounds": {
         "x": [
-          -1435.2,
-          1730.0
+          -1114.8,
+          1338.1
         ],
         "z": [
-          -1015.0,
-          1015.0
+          -1861.5,
+          1616.8
+        ]
+      },
+      "elevation": {
+        "min": 90.0002,
+        "max": 396.5849,
+        "range": 306.5847,
+        "maxGrade": 0.095,
+        "terms": [
+          {
+            "k": 1,
+            "amp": 1.0,
+            "phase": -1.5708,
+            "sharp": 2.6
+          },
+          {
+            "k": 2,
+            "amp": 0.24,
+            "phase": 1.2,
+            "sharp": 2.0
+          }
         ]
       },
       "jumpCount": 4,
@@ -194,33 +260,33 @@
       "arrowKinds": {
         "jump": 4,
         "left": 6,
-        "right": 8,
-        "straight": 21
+        "right": 10,
+        "straight": 19
       },
       "outputs": {
         "collision": {
           "path": "client/public/hexgl/textures/tracks/neon/collision.png",
-          "sha256": "2ed7a04cbcdb204c57b3eaceb0ef8213f34474b28b74161890a84299e74d9df0",
-          "bytes": 21276,
-          "roadPixels": 290115,
-          "ringPixels": 54416,
+          "sha256": "b430885fc8604d11730451c803114093f15f79b6f84eda1bc126c3fd07fbf3cb",
+          "bytes": 30111,
+          "roadPixels": 245693,
+          "ringPixels": 44790,
           "barrierPixels": {
-            "neon-bulwark-1": 72,
-            "neon-bulwark-2": 72,
-            "neon-bulwark-3": 96,
-            "neon-bulwark-4": 72
+            "neon-bulwark-1": 75,
+            "neon-bulwark-2": 77,
+            "neon-bulwark-3": 80,
+            "neon-bulwark-4": 80
           },
           "rampPixels": {
-            "neon-jump-1": 312,
-            "neon-jump-2": 312,
-            "neon-jump-3": 312,
-            "neon-jump-4": 312
+            "neon-jump-1": 350,
+            "neon-jump-2": 350,
+            "neon-jump-3": 350,
+            "neon-jump-4": 351
           }
         },
         "height": {
           "path": "client/public/hexgl/textures/tracks/neon/height.png",
-          "sha256": "f687735708effa50a01f06e4cac5c13a2a78012f3517f1f7843fa31cab0ed53a",
-          "bytes": 78692
+          "sha256": "d2a268d7969db5e637f73ba1573f779b853134a576242961eec33193ee1a1262",
+          "bytes": 96833
         }
       }
     },
@@ -232,62 +298,89 @@
       "nameZh": "霜晶新月",
       "shape": "rose",
       "shapeParams": {
-        "R0": 1450.0,
-        "d": 0.62,
-        "k": 7,
-        "phase": 0.2
+        "R0": 1500.0,
+        "d": 0.65,
+        "k": 5,
+        "phase": 0.35,
+        "swirl": -0.3
       },
-      "lapLength": 24465.3,
-      "lapEstimateSec": 94.9,
-      "samples": 816,
+      "lapLength": 22546.0,
+      "lapEstimateSec": 80.9,
+      "samples": 752,
       "sampleStep": 29.98,
-      "minRadius": 124.2,
-      "minSelfClearance": 572.6,
+      "minRadius": 124.5,
+      "minSelfClearance": 724.2,
       "halfWidth": 43.95,
       "widthPx": 31,
       "bounds": {
         "x": [
-          -2297.0,
-          2284.4
+          -2416.4,
+          2295.8
         ],
         "z": [
-          -2346.9,
-          2139.2
+          -2168.5,
+          2466.4
+        ]
+      },
+      "elevation": {
+        "min": 90.0001,
+        "max": 414.6072,
+        "range": 324.6071,
+        "maxGrade": 0.095,
+        "terms": [
+          {
+            "k": 1,
+            "amp": 1.0,
+            "phase": 3.0,
+            "sharp": 1.3
+          },
+          {
+            "k": 3,
+            "amp": 0.24,
+            "phase": 2.1,
+            "sharp": 1.3
+          },
+          {
+            "k": 5,
+            "amp": 0.07,
+            "phase": 0.0,
+            "sharp": 1.2
+          }
         ]
       },
       "jumpCount": 4,
       "barrierCount": 4,
-      "arrowCount": 34,
+      "arrowCount": 35,
       "arrowKinds": {
         "jump": 4,
         "left": 6,
-        "right": 7,
-        "straight": 17
+        "right": 6,
+        "straight": 19
       },
       "outputs": {
         "collision": {
           "path": "client/public/hexgl/textures/tracks/cryo/collision.png",
-          "sha256": "ab596c428eb74b6fc17c410ed85f3c6c4625153b8d8372406a60c017ddf4cda5",
-          "bytes": 36699,
-          "roadPixels": 263938,
-          "ringPixels": 48132,
+          "sha256": "e390174dff4b44fe740ad2b5fd89bdc5cfc6292efed16197ac46e480acb64c2f",
+          "bytes": 35783,
+          "roadPixels": 243323,
+          "ringPixels": 44373,
           "barrierPixels": {
-            "cryo-bulwark-1": 78,
+            "cryo-bulwark-1": 79,
             "cryo-bulwark-2": 79,
             "cryo-bulwark-3": 78,
-            "cryo-bulwark-4": 80
+            "cryo-bulwark-4": 79
           },
           "rampPixels": {
-            "cryo-jump-1": 327,
-            "cryo-jump-2": 327,
-            "cryo-jump-3": 329,
-            "cryo-jump-4": 329
+            "cryo-jump-1": 352,
+            "cryo-jump-2": 349,
+            "cryo-jump-3": 351,
+            "cryo-jump-4": 350
           }
         },
         "height": {
           "path": "client/public/hexgl/textures/tracks/cryo/height.png",
-          "sha256": "6ce6c1e52999e50104de1ecc557e7367f4873650ffda9c1fa864ae7eac95c5fe",
-          "bytes": 70477
+          "sha256": "093cd86bbb81b4ecea31bc1502f9c7bdc262a353be99748f686d90185ee10d6d",
+          "bytes": 106905
         }
       }
     },
@@ -304,59 +397,86 @@
         "teeth": 8,
         "tooth_w": 300.0,
         "ring_lobe": 35.0,
-        "ring_k": 12
+        "ring_k": 12,
+        "swirl": -0.28
       },
-      "lapLength": 21142.2,
-      "lapEstimateSec": 100.2,
-      "samples": 705,
-      "sampleStep": 29.99,
-      "minRadius": 127.8,
-      "minSelfClearance": 300.5,
+      "lapLength": 20836.9,
+      "lapEstimateSec": 99.5,
+      "samples": 695,
+      "sampleStep": 29.98,
+      "minRadius": 123.5,
+      "minSelfClearance": 272.4,
       "halfWidth": 46.88,
       "widthPx": 33,
       "bounds": {
         "x": [
-          -2386.0,
-          2387.4
+          -2171.0,
+          2172.1
         ],
         "z": [
-          -2385.5,
-          2388.4
+          -2175.7,
+          2165.8
+        ]
+      },
+      "elevation": {
+        "min": 90.001,
+        "max": 377.7764,
+        "range": 287.7754,
+        "maxGrade": 0.095,
+        "terms": [
+          {
+            "k": 1,
+            "amp": 0.8,
+            "phase": 1.5,
+            "sharp": 1.3
+          },
+          {
+            "k": 2,
+            "amp": 0.5,
+            "phase": 2.5,
+            "sharp": 1.7
+          },
+          {
+            "k": 8,
+            "amp": 0.06,
+            "phase": 0.0,
+            "sharp": 1.5
+          }
         ]
       },
       "jumpCount": 4,
       "barrierCount": 4,
-      "arrowCount": 35,
+      "arrowCount": 38,
       "arrowKinds": {
         "jump": 4,
-        "left": 6,
-        "right": 15,
-        "straight": 10
+        "left": 15,
+        "right": 11,
+        "straight": 8
       },
       "outputs": {
         "collision": {
           "path": "client/public/hexgl/textures/tracks/solar/collision.png",
-          "sha256": "a0f09e7687508eda6c4332272f78215c00b2bc9bac50618fb9e237980ea32df9",
-          "bytes": 31567,
-          "roadPixels": 242735,
-          "ringPixels": 41705,
+          "sha256": "cfcc8ab02ccbd931bd9a6d354e5c1819fb533cc447afe94efee154756cf6e0e7",
+          "bytes": 32937,
+          "roadPixels": 239128,
+          "ringPixels": 41014,
           "barrierPixels": {
-            "solar-bulwark-1": 86,
-            "solar-bulwark-2": 86,
-            "solar-bulwark-3": 85,
-            "solar-bulwark-4": 86
+            "solar-bulwark-1": 90,
+            "solar-bulwark-2": 85,
+            "solar-bulwark-3": 83,
+            "solar-bulwark-4": 72
           },
           "rampPixels": {
-            "solar-jump-1": 330,
-            "solar-jump-2": 328,
-            "solar-jump-3": 325,
-            "solar-jump-4": 329
+            "solar-jump-1": 350,
+            "solar-jump-2": 351,
+            "solar-jump-3": 350,
+            "solar-jump-4": 353
           }
         },
         "height": {
           "path": "client/public/hexgl/textures/tracks/solar/height.png",
-          "sha256": "7bb63d86f8685ce19eae36ffc82df3df9d08bfa3d69a25733e7cf39f4e333944",
-          "bytes": 54783
+          "sha256": "7ef8d7a2858b8586dada90422a9cd7f5465f348b0030490b85eb616cb06130f6",
+          "bytes": 93726
         }
       }
     }

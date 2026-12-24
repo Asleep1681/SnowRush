@@ -50,9 +50,11 @@
    * Legacy runtime data adapters
    * ------------------------------------------------------------------ */
 
+  var ROUTE3 = null; // pack.route with deck elevation appended: [x, z, y, halfWidth]
   function buildCircuitData(p) {
-    var route = [];
-    for (var i = 0; i < p.route.length; i++) route.push([p.route[i][0], p.route[i][1], 0, p.halfWidth]);
+    var route = [], ry = p.routeY || [];
+    for (var i = 0; i < p.route.length; i++) route.push([p.route[i][0], p.route[i][1], Number(ry[i]) || 0, p.halfWidth]);
+    ROUTE3 = route;
     var features = [];
     for (i = 0; i < p.terrain.features.length; i++) {
       var f = p.terrain.features[i];
@@ -117,7 +119,21 @@
       var dx = (x - f.x) / f.rx, dz = (z - f.z) / f.rz;
       y += f.amount * Math.exp(-(dx * dx + dz * dz));
     }
-    return Math.max(60, Math.round((y + 1) * 10)) / 10 - 1;
+    var h = Math.max(60, Math.round((y + 1) * 10)) / 10 - 1;
+    // v8.2: carve a canyon/embankment under the elevated viaduct so the ground
+    // never pokes through low deck sections and tall sections float on piers.
+    var route = pack.route, ry = pack.routeY;
+    if (route && ry) {
+      var limit = pack.halfWidth + 205, lim2 = limit * limit;
+      for (var k = 0; k < route.length - 1; k += 2) {
+        var rx = x - route[k][0], rz = z - route[k][1], d2 = rx * rx + rz * rz;
+        if (d2 < lim2) {
+          var carve = ry[k] - 22 - 0.85 * Math.sqrt(d2);
+          if (carve < h) h = carve;
+        }
+      }
+    }
+    return h < 5 ? 5 : h;
   };
 
   function decodeHeight(data, i) { return data[i] + data[i + 1] * 255 + data[i + 2] * 65025; }
@@ -591,8 +607,9 @@
         a = { x: cur[0] - rx * offsetInner, z: cur[1] - rz * offsetInner };
         b = { x: cur[0] + rx * offsetInner, z: cur[1] + rz * offsetInner };
       }
-      geo.vertices.push(new THREE.Vector3(a.x, ns.terrainHeight(a.x, a.z) + lift, a.z));
-      geo.vertices.push(new THREE.Vector3(b.x, ns.terrainHeight(b.x, b.z) + lift, b.z));
+      var cy = Number(cur[2]) || 0;
+      geo.vertices.push(new THREE.Vector3(a.x, cy + lift, a.z));
+      geo.vertices.push(new THREE.Vector3(b.x, cy + lift, b.z));
       if (i > 0) total += Math.sqrt((cur[0] - route[i - 1][0]) * (cur[0] - route[i - 1][0]) + (cur[1] - route[i - 1][1]) * (cur[1] - route[i - 1][1]));
       cur._v = total / 62.0;
     }
@@ -630,8 +647,9 @@
     }
     for (i = 0; i < N; i++) {
       var p0 = pt(i, offsetA), p1 = pt(i, offsetB);
-      geo.vertices.push(new THREE.Vector3(p0.x, ns.terrainHeight(p0.x, p0.z) + lift, p0.z));
-      geo.vertices.push(new THREE.Vector3(p1.x, ns.terrainHeight(p1.x, p1.z) + lift, p1.z));
+      var dy = Number(route[i][2]) || 0; // v8.2 elevated viaduct deck height
+      geo.vertices.push(new THREE.Vector3(p0.x, dy + lift, p0.z));
+      geo.vertices.push(new THREE.Vector3(p1.x, dy + lift, p1.z));
     }
     for (i = 0; i < N; i++) {
       var j = (i + 1) % N, a0 = i * 2, b0 = a0 + 1, a1 = j * 2, b1 = a1 + 1;
@@ -656,8 +674,8 @@
       var rx = -tz, rz = tx;
       for (var side = -1; side <= 1; side += 2) {
         var px = cur[0] + rx * halfEdge * side, pz = cur[1] + rz * halfEdge * side;
-        var top = ns.terrainHeight(px, pz);
-        geo.vertices.push(new THREE.Vector3(px, top + 0.05, pz));
+        var top = (Number(cur[2]) || 0) + 0.05;
+        geo.vertices.push(new THREE.Vector3(px, top, pz));
         geo.vertices.push(new THREE.Vector3(px, top - depth, pz));
       }
     }
@@ -689,8 +707,56 @@
     return dome;
   }
 
+  /**
+   * v8.2 viaduct substructure: one bent (cap beam + two legs) every 8 stations,
+   * rising from the carved ground to the underside of the elevated deck.
+   */
+  function buildPiers(route, half, edge, color) {
+    var N = route.length - 1, group = new THREE.Object3D();
+    group.name = 'trackpack:piers';
+    var box = new THREE.CubeGeometry(1, 1, 1);
+    var legMat = new THREE.MeshBasicMaterial({ color: shade(color, 1.35), fog: false });
+    var capMat = new THREE.MeshBasicMaterial({ color: shade(color, 1.85), fog: false });
+    var bandMat = glowMat(theme.primary, 0.55, true);
+    var step = 8, count = 0;
+    for (var i = 3; i < N; i += step) {
+      var cur = route[i], y = Number(cur[2]) || 0;
+      var base = ns.terrainHeight(cur[0], cur[1]) - 2.0;
+      var depth = y - 9.0 - base;
+      if (depth < 6) continue;
+      var prev = route[(i - 1 + N) % N], next = route[(i + 1) % N];
+      var tx = next[0] - prev[0], tz = next[1] - prev[1], tl = Math.sqrt(tx * tx + tz * tz) || 1;
+      tx /= tl; tz /= tl;
+      var rx = -tz, rz = tx, yaw = Math.atan2(tx, tz);
+      // Cap beam just under the deck slab.
+      var cap = new THREE.Mesh(box, capMat);
+      cap.position.set(cur[0], y - 7.4, cur[1]);
+      cap.scale.set((edge + 1.5) * 2 * 0.94, 4.4, 13.5);
+      cap.rotation.y = yaw; cap.doubleSided = true; cap.frustumCulled = false;
+      group.add(cap);
+      for (var s = -1; s <= 1; s += 2) {
+        var lx = cur[0] + rx * s * half * 0.52, lz = cur[1] + rz * s * half * 0.52;
+        var leg = new THREE.Mesh(box, legMat);
+        leg.position.set(lx, base + depth * 0.5, lz);
+        leg.scale.set(10.5, depth, 13.5);
+        leg.rotation.y = yaw; leg.doubleSided = true; leg.frustumCulled = false;
+        group.add(leg);
+        // Luminous collar on tall piers only (keeps draw calls down).
+        if (depth > 120 && (count % 2 === 0)) {
+          var collar = new THREE.Mesh(box, bandMat);
+          collar.position.set(lx, base + depth * 0.74, lz);
+          collar.scale.set(12.2, 2.6, 15.4);
+          collar.rotation.y = yaw; collar.doubleSided = true; collar.frustumCulled = false;
+          group.add(collar);
+        }
+      }
+      count++;
+    }
+    return group;
+  }
+
   ns.buildRoad = function (env) {
-    var route = pack.route, half = pack.halfWidth, edge = half + RING_WIDTH;
+    var route = ROUTE3 || pack.route, half = pack.halfWidth, edge = half + RING_WIDTH, i;
     var group = new THREE.Object3D(); group.name = 'trackpack:road';
     var roadTex = roadTexture(pack, theme);
     var shTex = shoulderTexture(pack, theme);
@@ -698,12 +764,15 @@
     group.add(buildDeck(route, -half, half, 0.08, roadTex, 'trackpack:deck'));
     group.add(buildDeck(route, -edge, -half, 0.10, shTex, 'trackpack:shoulder-left'));
     group.add(buildDeck(route, half, edge, 0.10, shTex, 'trackpack:shoulder-right'));
-    group.add(buildSkirts(route, edge, 13.0, theme.armor));
+    group.add(buildSkirts(route, edge, 9.5, theme.armor));
     // Two thin edge light rails (additive) make the deck boundary readable at speed.
     group.add(buildDeck(route, edge - 0.45, edge + 0.15, 0.72, edgeStripTexture(theme), 'trackpack:edge-left'));
     group.add(buildDeck(route, -edge - 0.15, -edge + 0.45, 0.72, edgeStripTexture(theme), 'trackpack:edge-right'));
-    env.scene.add(group);
-    return group;
+    var root = new THREE.Object3D(); root.name = 'trackpack:viaduct';
+    root.add(group);
+    root.add(buildPiers(route, half, edge, theme.armor));
+    env.scene.add(root);
+    return root;
   };
 
   var _edgeMatTex = null;
@@ -866,7 +935,7 @@
 
   /** Rolling themed terrain under the circuit (the stock Cityscape mesh is hidden). */
   ns.buildGround = function (env) {
-    var SPAN = 9800, SEG = 72;
+    var SPAN = 9800, SEG = 160;
     var geo = new THREE.PlaneGeometry(SPAN, SPAN, SEG, SEG);
     for (var i = 0; i < geo.vertices.length; i++) {
       var v = geo.vertices[i];
@@ -881,18 +950,417 @@
   };
 
   /* ------------------------------------------------------------------ *
+   * Off-circuit scenery: themed skyline, landmarks and atmosphere
+   * ------------------------------------------------------------------ */
+
+  var _sceneryRoute = null;
+  function routeSamples() {
+    if (_sceneryRoute) return _sceneryRoute;
+    var r = pack.route, out = [], i;
+    for (i = 0; i < r.length - 1; i += 2) out.push([r[i][0], r[i][1]]);
+    _sceneryRoute = out;
+    return out;
+  }
+
+  function clearOfRoad(x, z, margin) {
+    var pts = routeSamples(), lim = pack.halfWidth + margin + 34, lim2 = lim * lim, i;
+    for (i = 0; i < pts.length; i++) {
+      var dx = x - pts[i][0], dz = z - pts[i][1];
+      if (dx * dx + dz * dz < lim2) return false;
+    }
+    return true;
+  }
+
+  function scatterSpots(rnd, count, minR, maxR, margin, spacing, tries) {
+    var spots = [], guard = 0, i;
+    tries = tries || count * 60;
+    while (spots.length < count && guard < tries) {
+      guard++;
+      var ang = rnd() * TAU, rad = minR + Math.sqrt(rnd()) * (maxR - minR);
+      var x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+      if (!clearOfRoad(x, z, margin)) continue;
+      var ok = true;
+      for (i = 0; i < spots.length; i++) {
+        var dx = spots[i].x - x, dz = spots[i].z - z;
+        if (dx * dx + dz * dz < spacing * spacing) { ok = false; break; }
+      }
+      if (ok) spots.push({ x: x, z: z });
+    }
+    return spots;
+  }
+
+  function facadeTexture(th, variant) {
+    var W = 128, H = 256, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d'), rnd = seeded((variant + 1) * 811 + (th.primary & 0xffff));
+    var body = g.createLinearGradient(0, 0, 0, H);
+    body.addColorStop(0, shade(th.skyMid, 1.35));
+    body.addColorStop(0.55, shade(th.armor, 1.15));
+    body.addColorStop(1, shade(th.fog, 1.05));
+    g.fillStyle = body; g.fillRect(0, 0, W, H);
+    g.strokeStyle = rgba(th.edge, 0.14); g.lineWidth = 1;
+    for (var x = 8; x < W; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    var pal = [th.primary, th.secondary, th.accent, th.warn, th.edge];
+    for (var row = 0; row < 22; row++) {
+      var y = 10 + row * 11;
+      for (var col = 0; col < 6; col++) {
+        if (rnd() < 0.42) {
+          g.fillStyle = rgba(pal[Math.floor(rnd() * pal.length)], 0.35 + rnd() * 0.55);
+          g.fillRect(6 + col * 20, y, 12 + (rnd() < 0.3 ? 8 : 0), 4);
+        }
+      }
+    }
+    g.fillStyle = rgba(th.primary, 0.8); g.fillRect(0, 0, W, 5);
+    g.fillStyle = rgba(th.accent, 0.45); g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
+    if (variant % 2 === 1) { g.fillStyle = rgba(th.warn, 0.35); g.fillRect(0, H * 0.62, W, 3); }
+    return canvasTexture(c, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+  }
+
+  function holoTexture(th, variant) {
+    var W = 256, H = 128, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d'), rnd = seeded(variant * 733 + 19);
+    g.fillStyle = rgba(th.fog, 0.82); g.fillRect(0, 0, W, H);
+    g.strokeStyle = rgba(th.primary, 0.55); g.lineWidth = 2;
+    for (var x = 16; x < W; x += 32) { g.beginPath(); g.moveTo(x, 6); g.lineTo(x, H - 6); g.stroke(); }
+    for (var y = 16; y < H; y += 24) { g.beginPath(); g.moveTo(6, y); g.lineTo(W - 6, y); g.stroke(); }
+    g.strokeStyle = rgba(th.accent, 0.95); g.lineWidth = 5; g.strokeRect(5, 5, W - 10, H - 10);
+    for (var i = 0; i < 7; i++) {
+      var bx = 24 + rnd() * 170, bh = 14 + rnd() * 54;
+      g.fillStyle = rgba(i % 2 ? th.secondary : th.primary, 0.55 + rnd() * 0.4);
+      g.fillRect(bx, H - 22 - bh, 12 + rnd() * 18, bh);
+    }
+    g.fillStyle = rgba(th.warn, 0.9);
+    g.beginPath(); g.moveTo(198, 26); g.lineTo(236, 54); g.lineTo(198, 82); g.lineTo(218, 54); g.closePath(); g.fill();
+    g.fillStyle = rgba(th.primary, 0.3);
+    for (y = 8; y < H; y += 8) g.fillRect(0, y, W, 2);
+    return canvasTexture(c, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+  }
+
+  function ribbonTexture(th) {
+    var W = 512, H = 96, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d'), cols = [th.primary, th.secondary, th.accent];
+    g.clearRect(0, 0, W, H);
+    for (var k = 0; k < 5; k++) {
+      g.strokeStyle = rgba(cols[k % 3], 0.34 + k * 0.08);
+      g.lineWidth = 10 + k * 5; g.lineCap = 'round';
+      g.shadowColor = hex(cols[k % 3]); g.shadowBlur = 22;
+      g.beginPath();
+      for (var x = 0; x <= W; x += 16) {
+        var y = H * 0.5 + Math.sin(x / 54 + k * 1.1) * (12 + k * 4) + Math.cos(x / 29 + k) * 6;
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    return canvasTexture(c, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping);
+  }
+
+  function solarPanelTexture(th) {
+    var W = 128, H = 128, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d');
+    g.fillStyle = shade(th.fog, 1.0); g.fillRect(0, 0, W, H);
+    g.fillStyle = rgba(th.secondary, 0.28); g.fillRect(6, 6, W - 12, H - 12);
+    g.strokeStyle = rgba(th.primary, 0.85); g.lineWidth = 2;
+    for (var i = 0; i <= 4; i++) {
+      g.beginPath(); g.moveTo(6 + i * 29, 6); g.lineTo(6 + i * 29, H - 6); g.stroke();
+      g.beginPath(); g.moveTo(6, 6 + i * 29); g.lineTo(W - 6, 6 + i * 29); g.stroke();
+    }
+    g.strokeStyle = rgba(th.warn, 0.9); g.lineWidth = 4; g.strokeRect(3, 3, W - 6, H - 6);
+    return canvasTexture(c, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+  }
+
+  function glowMat(color, opacity, additive) {
+    return new THREE.MeshBasicMaterial({
+      color: color, transparent: true, opacity: opacity, fog: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      depthWrite: !additive, side: THREE.DoubleSide
+    });
+  }
+
+  function addRing(group, sc, x, y, z, radius, tube, tiltX, tiltZ, color, opacity, spin, bob) {
+    var pivot = new THREE.Object3D();
+    pivot.position.set(x, y, z); pivot.rotation.x = tiltX; pivot.rotation.z = tiltZ || 0;
+    var mat = glowMat(color, opacity, true);
+    var mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 6, 34), mat);
+    mesh.rotation.x = Math.PI / 2; mesh.doubleSided = true; mesh.frustumCulled = false;
+    pivot.add(mesh); group.add(pivot);
+    sc.rings.push({ pivot: pivot, mat: mat, baseY: y, baseOp: opacity, phase: sc.rings.length * 1.37, spin: spin, bob: bob || 0 });
+    return pivot;
+  }
+
+  function addFloater(group, sc, geo, mat, x, y, z, sx, sy, sz, spin, bob) {
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); mesh.doubleSided = true;
+    mesh.rotation.set((x % 7) * 0.13, (z % 11) * 0.11, (y % 5) * 0.09);
+    group.add(mesh);
+    sc.floaters.push({ mesh: mesh, baseY: y, phase: sc.floaters.length * 0.91, spin: spin, bob: bob });
+    return mesh;
+  }
+
+  function buildTowers(env, group, sc, rnd) {
+    var th = theme, box = new THREE.CubeGeometry(1, 1, 1);
+    var matA = new THREE.MeshBasicMaterial({ map: facadeTexture(th, 0), color: 0xffffff, fog: false });
+    var matB = new THREE.MeshBasicMaterial({ map: facadeTexture(th, 1), color: 0xffffff, fog: false });
+    var capMat = new THREE.MeshBasicMaterial({ color: shade(th.armor, 1.5), fog: false });
+    var stripMat = glowMat(th.accent, 0.72, false);
+    var beaconGeo = new THREE.OctahedronGeometry(1, 0);
+    var beaconMats = [glowMat(th.warn, 0.9, true), glowMat(th.primary, 0.9, true)];
+    var spots = scatterSpots(rnd, 58, 0, 2760, 140, 190, 3400);
+    for (var i = 0; i < spots.length; i++) {
+      var x = spots[i].x, z = spots[i].z, baseY = ns.terrainHeight(x, z);
+      var w = 78 + rnd() * 108, d = 78 + rnd() * 108;
+      var h = 170 + Math.pow(rnd(), 1.65) * 560;
+      if (th.backdrop === 'neon') h *= 1.12;
+      else if (th.backdrop === 'crystal') h *= 0.82;
+      var yaw = (Math.floor(rnd() * 4) * Math.PI) / 2 + (rnd() - 0.5) * 0.24;
+      var tower = new THREE.Mesh(box, rnd() < 0.5 ? matA : matB);
+      tower.position.set(x, baseY + h * 0.5 - 4, z); tower.scale.set(w, h, d);
+      tower.rotation.y = yaw; tower.doubleSided = true; tower.name = 'trackpack:tower';
+      group.add(tower);
+      var cap = new THREE.Mesh(box, capMat);
+      cap.position.set(x, baseY + h - 2, z); cap.scale.set(w * 0.64, 10, d * 64 / 100);
+      cap.rotation.y = yaw; group.add(cap);
+      if (i % 2 === 0) {
+        var strip = new THREE.Mesh(box, stripMat);
+        strip.position.set(x, baseY + h - 15, z); strip.scale.set(w * 1.015, 3.2, d * 1.015);
+        strip.rotation.y = yaw; group.add(strip);
+      }
+      var beacon = new THREE.Mesh(beaconGeo, beaconMats[i % 2]);
+      beacon.position.set(x, baseY + h + 9, z); beacon.scale.set(4.4, 6.5 + rnd() * 4, 4.4);
+      beacon.doubleSided = true; beacon.name = 'trackpack:beacon';
+      group.add(beacon);
+      sc.beacons.push({ mesh: beacon, phase: rnd() * TAU, scale: beacon.scale.x });
+    }
+  }
+
+  function buildAuroraLandmarks(env, group, sc, rnd) {
+    var th = theme, i, k;
+    var spireGeo = new THREE.CylinderGeometry(0, 1, 1, 6);
+    var spireMats = [
+      glowMat(mix(th.secondary, th.edge, 0.45), 0.74, false),
+      glowMat(mix(th.accent, th.edge, 0.35), 0.64, false),
+      glowMat(shade(th.primary, 1.25), 0.56, false)
+    ];
+    var spots = scatterSpots(rnd, 22, 520, 2840, 210, 210, 1800);
+    for (i = 0; i < spots.length; i++) {
+      var x = spots[i].x, z = spots[i].z, baseY = ns.terrainHeight(x, z) - 4;
+      var cluster = new THREE.Object3D(); cluster.position.set(x, baseY, z);
+      for (k = 0; k < 3 + Math.floor(rnd() * 3); k++) {
+        var h = 170 + rnd() * 380, r = 34 + rnd() * 58;
+        var spire = new THREE.Mesh(spireGeo, spireMats[k % 3]);
+        spire.position.set((rnd() - 0.5) * 90, h * 0.5, (rnd() - 0.5) * 90);
+        spire.scale.set(r, h, r); spire.rotation.y = rnd() * TAU; spire.rotation.z = (rnd() - 0.5) * 0.16;
+        spire.doubleSided = true; cluster.add(spire);
+      }
+      group.add(cluster);
+    }
+    var ribTex = ribbonTexture(th);
+    for (i = 0; i < 6; i++) {
+      var mat = new THREE.MeshBasicMaterial({ map: ribTex, color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      var pivot = new THREE.Object3D();
+      pivot.position.set((rnd() - 0.5) * 1200, 560 + i * 78 + rnd() * 90, (rnd() - 0.5) * 1200);
+      pivot.rotation.y = rnd() * TAU; pivot.rotation.z = (rnd() - 0.5) * 0.35;
+      var ribbon = new THREE.Mesh(new THREE.PlaneGeometry(1800 + rnd() * 700, 190 + rnd() * 90), mat);
+      ribbon.rotation.x = Math.PI / 2; ribbon.doubleSided = true; ribbon.frustumCulled = false;
+      pivot.add(ribbon); group.add(pivot);
+      sc.ribbons.push({ pivot: pivot, mat: mat, baseOp: 0.34 + rnd() * 0.26, phase: rnd() * TAU, speed: 0.0005 + rnd() * 0.0006 });
+    }
+  }
+
+  function buildMagmaLandmarks(env, group, sc, rnd) {
+    var th = theme, i, k;
+    var coneGeo = new THREE.CylinderGeometry(0.05, 1, 1, 12);
+    var rockMat = new THREE.MeshBasicMaterial({ color: shade(th.armor, 1.4), fog: false });
+    var pillarGeo = new THREE.CylinderGeometry(1, 1, 1, 6);
+    var pillarMat = new THREE.MeshBasicMaterial({ color: shade(th.armor, 2.0), fog: false });
+    var lavaMats = [glowMat(th.secondary, 0.85, true), glowMat(th.warn, 0.85, true), glowMat(th.primary, 0.75, true)];
+    var spots = scatterSpots(rnd, 11, 620, 2760, 260, 280, 1400);
+    for (i = 0; i < spots.length; i++) {
+      var x = spots[i].x, z = spots[i].z, baseY = ns.terrainHeight(x, z) - 8;
+      var h = 260 + rnd() * 280, r = 240 + rnd() * 190;
+      var cone = new THREE.Mesh(coneGeo, rockMat);
+      cone.position.set(x, baseY + h * 0.5, z); cone.scale.set(r, h, r * (0.82 + rnd() * 0.3));
+      cone.rotation.y = rnd() * TAU; group.add(cone);
+      addRing(group, sc, x, baseY + h - 4, z, r * 0.13, 5.5, 0.12, 0, i % 2 ? th.warn : th.secondary, 0.85, 0.004 + rnd() * 0.004, 4);
+      var plumeMat = glowMat(th.secondary, 0.32, true);
+      var plume = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.3, 1, 8), plumeMat);
+      plume.position.set(x, baseY + h + 70, z); plume.scale.set(34, 150, 34);
+      plume.frustumCulled = false; group.add(plume);
+      sc.ribbons.push({ pivot: plume, mat: plumeMat, baseOp: 0.24 + rnd() * 0.14, phase: rnd() * TAU, speed: 0.002, plume: true });
+    }
+    var pillars = scatterSpots(rnd, 26, 380, 2820, 165, 130, 2400);
+    for (i = 0; i < pillars.length; i++) {
+      x = pillars[i].x; z = pillars[i].z;
+      var ph = 120 + rnd() * 300, pr = 22 + rnd() * 34;
+      var pil = new THREE.Mesh(pillarGeo, pillarMat);
+      pil.position.set(x, ns.terrainHeight(x, z) + ph * 0.5 - 6, z);
+      pil.scale.set(pr, ph, pr * (0.8 + rnd() * 0.4));
+      pil.rotation.y = rnd() * TAU; pil.rotation.z = (rnd() - 0.5) * 0.18; group.add(pil);
+      if (i % 3 === 0) addFloater(group, sc, new THREE.OctahedronGeometry(1, 0), lavaMats[i % 3], x, ns.terrainHeight(x, z) + ph + 34, z, 10, 16, 10, 0.01, 14);
+    }
+    var emberGeo = new THREE.OctahedronGeometry(1, 0);
+    for (i = 0; i < 34; i++) {
+      var ea = rnd() * TAU, er = 300 + rnd() * 2500;
+      x = Math.cos(ea) * er; z = Math.sin(ea) * er;
+      addFloater(group, sc, emberGeo, lavaMats[i % 3], x, ns.terrainHeight(x, z) + 90 + rnd() * 360, z,
+        3 + rnd() * 5, 5 + rnd() * 8, 3 + rnd() * 5, 0.012 + rnd() * 0.01, 12 + rnd() * 16);
+    }
+  }
+
+  function buildNeonLandmarks(env, group, sc, rnd) {
+    var th = theme, i;
+    var postGeo = new THREE.CubeGeometry(1, 1, 1);
+    var postMat = new THREE.MeshBasicMaterial({ color: shade(th.armor, 1.8), fog: false });
+    var spots = scatterSpots(rnd, 16, 600, 2760, 220, 250, 2000);
+    for (i = 0; i < spots.length; i++) {
+      var x = spots[i].x, z = spots[i].z, baseY = ns.terrainHeight(x, z);
+      var w = 280 + rnd() * 190, h = 120 + rnd() * 100, lift = 120 + rnd() * 190;
+      var pivot = new THREE.Object3D();
+      pivot.position.set(x, baseY + lift + h * 0.5, z);
+      pivot.rotation.y = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.5;
+      var mat = new THREE.MeshBasicMaterial({ map: holoTexture(th, i % 3), color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false });
+      var board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      board.rotation.x = Math.PI / 2; board.doubleSided = true; pivot.add(board);
+      var post = new THREE.Mesh(postGeo, postMat);
+      post.scale.set(w * 0.05, lift, w * 0.05);
+      post.position.y = -(lift * 0.5 + h * 0.5);
+      pivot.add(post);
+      group.add(pivot);
+      sc.billboards.push({ mat: mat, baseOp: 0.82 + rnd() * 0.12, phase: rnd() * TAU });
+      if (i % 2 === 0) addRing(group, sc, x, baseY + 40 + rnd() * 60, z, 110 + rnd() * 100, 6, 0.95, rnd() * 0.3, i % 4 ? th.primary : th.accent, 0.7, 0.008 + rnd() * 0.008, 10);
+    }
+    for (i = 0; i < 7; i++) {
+      var ra = rnd() * TAU, rr = 700 + rnd() * 1900;
+      addRing(group, sc, Math.cos(ra) * rr, ns.terrainHeight(Math.cos(ra) * rr, Math.sin(ra) * rr) + 240 + rnd() * 260, Math.sin(ra) * rr,
+        220 + rnd() * 320, 9 + rnd() * 5, 1.15 + rnd() * 0.3, rnd() * 0.6, i % 2 ? th.secondary : th.accent, 0.55, 0.004 + rnd() * 0.005, 14);
+    }
+  }
+
+  function buildCryoLandmarks(env, group, sc, rnd) {
+    var th = theme, i, k;
+    var gemGeo = new THREE.OctahedronGeometry(1, 0);
+    var gemMats = [
+      glowMat(mix(th.accent, th.edge, 0.4), 0.7, false),
+      glowMat(mix(th.secondary, th.edge, 0.25), 0.62, false),
+      glowMat(shade(th.primary, 1.2), 0.58, false),
+      glowMat(th.edge, 0.5, true)
+    ];
+    var monoMat = new THREE.MeshBasicMaterial({ color: mix(th.skyMid, th.edge, 0.35), transparent: true, opacity: 0.72, fog: false, side: THREE.DoubleSide });
+    var spots = scatterSpots(rnd, 24, 460, 2820, 200, 210, 2000);
+    for (i = 0; i < spots.length; i++) {
+      var x = spots[i].x, z = spots[i].z, baseY = ns.terrainHeight(x, z) - 4;
+      var cluster = new THREE.Object3D(); cluster.position.set(x, baseY, z);
+      for (k = 0; k < 3 + Math.floor(rnd() * 3); k++) {
+        var h = 130 + rnd() * 260, r = 36 + rnd() * 54;
+        var gem = new THREE.Mesh(gemGeo, gemMats[(i + k) % 3]);
+        gem.position.set((rnd() - 0.5) * 100, h * 0.55, (rnd() - 0.5) * 100);
+        gem.scale.set(r, h, r); gem.rotation.y = rnd() * TAU; gem.rotation.z = (rnd() - 0.5) * 0.32;
+        cluster.add(gem);
+      }
+      group.add(cluster);
+      if (i % 3 === 0) {
+        var mh = 260 + rnd() * 240;
+        var mono = new THREE.Mesh(gemGeo, monoMat);
+        mono.position.set(x + 110, baseY + mh * 0.5, z - 90); mono.scale.set(46, mh * 0.5, 46);
+        mono.rotation.z = (rnd() - 0.5) * 0.16; group.add(mono);
+      }
+    }
+    for (i = 0; i < 28; i++) {
+      var a = rnd() * TAU, rad = 420 + rnd() * 2400;
+      x = Math.cos(a) * rad; z = Math.sin(a) * rad;
+      var s = 12 + rnd() * 20;
+      addFloater(group, sc, gemGeo, gemMats[i % 4], x, ns.terrainHeight(x, z) + 120 + rnd() * 420, z, s, s * (1.3 + rnd() * 0.8), s, 0.006 + rnd() * 0.008, 10 + rnd() * 14);
+    }
+  }
+
+  function buildSolarLandmarks(env, group, sc, rnd) {
+    var th = theme, i;
+    addRing(group, sc, 0, 640, 0, 1450, 12, 1.18, 0.1, th.primary, 0.5, 0.0025, 0);
+    addRing(group, sc, 0, 760, 0, 1750, 15, 1.34, -0.14, th.warn, 0.42, 0.0018, 0);
+    addRing(group, sc, 0, 880, 0, 2050, 18, 1.48, 0.06, th.secondary, 0.34, 0.0012, 0);
+    var postGeo = new THREE.CylinderGeometry(0.55, 1, 1, 8);
+    var postMat = new THREE.MeshBasicMaterial({ color: shade(th.armor, 1.9), fog: false });
+    var panelGeo = new THREE.PlaneGeometry(1, 1);
+    var panelMat = new THREE.MeshBasicMaterial({ map: solarPanelTexture(th), color: 0xffffff, side: THREE.DoubleSide, fog: false });
+    var spots = scatterSpots(rnd, 15, 640, 2800, 230, 240, 2200);
+    for (i = 0; i < spots.length; i++) {
+      var x = spots[i].x, z = spots[i].z, baseY = ns.terrainHeight(x, z);
+      var h = 150 + rnd() * 170, tilt = 0.85 + rnd() * 0.3;
+      var post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(x, baseY + h * 0.5, z); post.scale.set(22, h, 22); group.add(post);
+      var pivot = new THREE.Object3D(); pivot.position.set(x, baseY + h + 40, z);
+      pivot.rotation.y = Math.atan2(-x, -z); pivot.rotation.z = tilt;
+      var panel = new THREE.Mesh(panelGeo, panelMat);
+      panel.rotation.x = Math.PI / 2; panel.scale.set(150 + rnd() * 50, 1, 105 + rnd() * 30);
+      panel.doubleSided = true; pivot.add(panel); group.add(pivot);
+      sc.floaters.push({ mesh: pivot, baseY: baseY + h + 40, phase: i * 0.7, spin: 0.0008, bob: 2.5 });
+    }
+    var satGeo = new THREE.CubeGeometry(1, 1, 1);
+    var satMat = new THREE.MeshBasicMaterial({ color: shade(th.edge, 0.85), fog: false });
+    var bodyMat = new THREE.MeshBasicMaterial({ color: shade(th.armor, 1.8), fog: false });
+    for (i = 0; i < 16; i++) {
+      var a = rnd() * TAU, rad = 500 + rnd() * 2300;
+      x = Math.cos(a) * rad; z = Math.sin(a) * rad;
+      var y = ns.terrainHeight(x, z) + 280 + rnd() * 380;
+      var sat = new THREE.Object3D(); sat.position.set(x, y, z);
+      var body = new THREE.Mesh(satGeo, bodyMat); body.scale.set(26, 20, 34); sat.add(body);
+      for (var s = -1; s <= 1; s += 2) {
+        var wing = new THREE.Mesh(satGeo, satMat);
+        wing.position.x = s * 40; wing.scale.set(46, 2.4, 22); sat.add(wing);
+      }
+      sat.rotation.set(rnd() * 0.6, rnd() * TAU, rnd() * 0.4); group.add(sat);
+      sc.floaters.push({ mesh: sat, baseY: y, phase: rnd() * TAU, spin: 0.002 + rnd() * 0.002, bob: 8 + rnd() * 8 });
+    }
+  }
+
+  function buildAtmosphere(env, group, sc, rnd) {
+    var th = theme, i;
+    var orbGeo = new THREE.SphereGeometry(1, 8, 6);
+    var orbCols = [th.primary, th.accent, th.warn];
+    for (i = 0; i < 32; i++) {
+      var a = rnd() * TAU, rad = 240 + rnd() * 2600;
+      var x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      var mat = glowMat(orbCols[i % 3], 0.78, true), r = 4.5 + rnd() * 7;
+      var mesh = new THREE.Mesh(orbGeo, mat);
+      var baseY = ns.terrainHeight(x, z) + 110 + rnd() * 520;
+      mesh.position.set(x, baseY, z); mesh.scale.set(r, r, r); mesh.frustumCulled = false;
+      group.add(mesh);
+      sc.orbs.push({ mesh: mesh, mat: mesh.material, baseY: baseY, baseOp: 0.45 + rnd() * 0.35, phase: rnd() * TAU, drift: 0.3 + rnd() * 0.8 });
+    }
+  }
+
+  function makeScenery(env) {
+    var rnd = seeded(pack.order * 4201 + 77);
+    var sc = { towers: [], beacons: [], floaters: [], orbs: [], rings: [], ribbons: [], billboards: [] };
+    var group = new THREE.Object3D(); group.name = 'trackpack:scenery';
+    env.scene.add(group);
+    buildTowers(env, group, sc, rnd);
+    var back = theme.backdrop;
+    if (back === 'aurora') buildAuroraLandmarks(env, group, sc, rnd);
+    else if (back === 'magma') buildMagmaLandmarks(env, group, sc, rnd);
+    else if (back === 'neon') buildNeonLandmarks(env, group, sc, rnd);
+    else if (back === 'crystal') buildCryoLandmarks(env, group, sc, rnd);
+    else if (back === 'solar') buildSolarLandmarks(env, group, sc, rnd);
+    buildAtmosphere(env, group, sc, rnd);
+    return sc;
+  }
+
+  /* ------------------------------------------------------------------ *
    * Public build/update entry points
    * ------------------------------------------------------------------ */
 
   ns.buildWorld = function (env) {
     if (!pack || typeof THREE === 'undefined') return null;
-    var state = { arrows: [], barriers: [], road: null, sky: null, ground: null, time: 0 };
+    var state = { arrows: [], barriers: [], road: null, sky: null, ground: null, scenery: null, time: 0 };
     state.sky = buildSky(env);
     state.ground = ns.buildGround(env);
     state.road = ns.buildRoad(env);
     var heightData = env.heightData, maps = env.maps;
     state.arrows = ns.buildArrows(env, heightData, maps);
     state.barriers = ns.buildBarriers(env, heightData, maps);
+    state.scenery = makeScenery(env);
     return state;
   };
 
@@ -916,6 +1384,41 @@
         var bs = 1.0 + 0.22 * Math.sin(time * 0.1 + b.phase + k * 1.4);
         b.beacons[k].scale.set(bs, 1.25 * bs, bs);
         b.beacons[k].rotation.y = time * 0.035 + k;
+      }
+    }
+    var sc = state.scenery, j, s;
+    if (sc) {
+      for (j = 0; j < sc.beacons.length; j++) {
+        s = sc.beacons[j];
+        var pb = 0.84 + 0.16 * Math.sin(time * 0.05 + s.phase);
+        s.mesh.scale.x = s.mesh.scale.z = s.scale * pb;
+        s.mesh.rotation.y = time * 0.012 + s.phase;
+      }
+      for (j = 0; j < sc.orbs.length; j++) {
+        s = sc.orbs[j];
+        s.mesh.position.y = s.baseY + Math.sin(time * 0.018 + s.phase) * 16 * s.drift;
+        s.mat.opacity = s.baseOp * (0.62 + 0.38 * Math.sin(time * 0.03 + s.phase));
+        s.mesh.rotation.y += dt * 0.005;
+      }
+      for (j = 0; j < sc.floaters.length; j++) {
+        s = sc.floaters[j];
+        s.mesh.position.y = s.baseY + Math.sin(time * 0.022 + s.phase) * s.bob;
+        s.mesh.rotation.y += dt * s.spin;
+      }
+      for (j = 0; j < sc.rings.length; j++) {
+        s = sc.rings[j];
+        s.pivot.position.y = s.baseY + Math.sin(time * 0.012 + s.phase) * s.bob;
+        s.pivot.rotation.y += dt * s.spin;
+        s.mat.opacity = s.baseOp * (0.74 + 0.26 * Math.sin(time * 0.035 + s.phase));
+      }
+      for (j = 0; j < sc.ribbons.length; j++) {
+        s = sc.ribbons[j];
+        s.pivot.rotation.y += dt * s.speed;
+        s.mat.opacity = s.baseOp * (0.68 + 0.32 * Math.sin(time * 0.022 + s.phase));
+      }
+      for (j = 0; j < sc.billboards.length; j++) {
+        s = sc.billboards[j];
+        s.mat.opacity = s.baseOp * (0.8 + 0.2 * Math.sin(time * 0.055 + s.phase));
       }
     }
   };

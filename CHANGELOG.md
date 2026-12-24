@@ -2,6 +2,39 @@
 
 All notable changes to HexRush are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses Conventional Commits.
 
+## [8.2.0] - 2026-12-24
+
+### Added
+- 3D elevated viaduct elevation for all five circuits (`tools/build-tracks.py` `make_elevation`, `road_elevation_field`, `scipy.spatial.cKDTree`):
+  - Each circuit carries its own periodic elevation profile (`elevation.terms`: tanh-shaped sine harmonics; terraced plateaus + ramps), auto-scaled so the steepest ramp is `GRADE_MAX = 0.095` (9.5%) and lifted to `ELEV_FLOOR = 90`.
+  - Achieved deck heights: `aurora` 90–487 (397 range), `magma` 90–369 (279), `neon` 90–397 (307), `cryo` 90–415 (325), `solar` 90–378 (288); station-grade ≤ 0.097.
+  - `height.png` now stores the absolute elevated deck height on every road/shoulder pixel (ramp wedges add `rise` on top of `footDeck/lipDeck`); jump descriptors (`footDeck`, `lipDeck`, `targetDeck`, `launchDeckY`), gates, spawn (`deck + 5`) and arrows follow the same profile.
+  - Pack/manifest outputs: `routeY` (N+1 deck heights), `elevation {min,max,range,maxGrade,terms}`, `tracks-index.json` / `arena-tracks.json` elevation summary; preview PNG draws a per-track elevation sparkline.
+- Runtime assembly in `hexrush-trackpack.js`: `DATA.route[i][2]` carries `routeY`; road/shoulder/skirt/edge-rail meshes follow deck height; `buildPiers()` adds concrete-style bents (cap beam + two legs + tall-pier glow collars) every 8 stations; `terrainHeight()` carves a canyon/embankment (`deck - 22 - 0.85·d`, floor 5) inside `halfWidth + 205`; denser ground mesh (`160×160`).
+- Higher themed terrain ridges (amounts 150–210) and taller skyline towers (170–730) so the viaducts read against the landscape.
+- Tests: `v8.2 立体盘旋高架…` verifies `routeY`/manifest consistency, per-station grade, distinct ranges/crest counts, baked height map vs profile, spawn and ramp heights; runtime/generator marker assertions extended.
+
+### Changed
+- Regenerated all five `height.png` maps, `data/track-packs.js`, `tracks-index.json`, `arena-tracks.json`, manifests, `tracks-v8-overview.png`.
+- Updated single-player `TRACKS` subtitles/taglines, `docs/v8-five-circuits.md` (v8.2 section, elevation columns) and README v8 summary.
+
+## [8.1.0] - 2026-12-24
+
+### Added
+- Spiral route upgrade for all five circuits:
+  - `aurora` becomes a true double spiral vortex (`spiral_double_dense`: outward arm, outer hairpin, half-pitch interleaved inward arm, inner hairpin).
+  - `magma`, `neon`, `cryo`, `solar` receive a vortex shear (`swirl_dense`, `phi += k * r / 1000`) on 7-blade star, city grid, 5-petal rose and 8-arm cog layouts; pairwise route `mean nearest` stays 210–587 with same-corridor ≤ 26.1%.
+- Themed off-circuit 3D scenery in `hexrush-trackpack.js`: ~58 facade-textured skyline towers with roof beacons, 32 floating glow orbs, and per-theme landmarks — aurora ice spires + high aurora ribbons, magma volcano cones with crater rings/plumes + basalt pillars + embers, neon holo billboards + floating neon rings, cryo crystal clusters + translucent monoliths + floating gems, solar giant orbital rings + tracking solar collector towers + satellites. All placed clear of the driving corridor and animated in `updateWorld`.
+- Tests cover scenery builders, swirl generators and straight-arrow top-up.
+
+### Fixed
+- Ramp height-map raster now pads one map pixel (2.5 world units) past lip/foot so rounded sample pixels are always inside the raised wedge.
+- Circuits with only a few straight stretches top up straight direction arrows from their calmest stations to guarantee ≥ 8.
+
+### Changed
+- Regenerated `data/track-packs.js`, `tracks-index.json`, `arena-tracks.json`, `design/exports/*`, `tracks-v8-overview.png`, texture maps and single-player `TRACKS` metadata (lap lengths 20.8–27.5 km, estimates 80.9–99.5 s).
+- Updated `docs/v8-five-circuits.md` with spiral specs and scenery inventory.
+
 ## [8.0.0] - 2026-12-24
 
 ### Added

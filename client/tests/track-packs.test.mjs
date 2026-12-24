@@ -183,6 +183,77 @@ test('v8 物理烘焙：2048² 碰撞/高度图与清单哈希一致；出生点
   }
 });
 
+test('v8.2 立体盘旋高架：五条赛道高程剖面各不相同，坡度受控，height.png/跳台/出生点随高差一致', () => {
+  const packs = loadPacks();
+  const ids = ['aurora', 'magma', 'neon', 'cryo', 'solar'];
+  const ranges = new Set(), peakCounts = new Set();
+  for (const id of ids) {
+    const p = packs[id];
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'design', 'exports', `track-${id}.json`), 'utf8'));
+    const n = p.route.length - 1;
+    assert.ok(Array.isArray(p.routeY) && p.routeY.length === p.route.length, `${id} routeY length`);
+    assert.ok(p.elevation && manifest.elevation, `${id} elevation metadata`);
+    assert.ok(p.elevation.range >= 220 && p.elevation.range <= 760, `${id} vertical range=${p.elevation.range}`);
+    assert.ok(p.elevation.min >= 89 && p.elevation.max <= 855, `${id} deck bounds ${p.elevation.min}-${p.elevation.max}`);
+    assert.ok(p.elevation.maxGrade <= 0.0955, `${id} maxGrade=${p.elevation.maxGrade}`);
+    assert.ok(Math.abs(manifest.elevation.range - p.elevation.range) < 0.5, `${id} manifest/pack elevation agree`);
+    assert.ok(Math.abs((p.elevation.max - p.elevation.min) - p.elevation.range) < 0.5, `${id} range = max - min`);
+    let maxStep = 0, peaks = 0, lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = p.routeY[i], b = p.routeY[i + 1];
+      assert.ok(Number.isFinite(a), `${id} routeY[${i}] finite`);
+      lo = Math.min(lo, a); hi = Math.max(hi, a);
+      maxStep = Math.max(maxStep, Math.abs(b - a));
+      if (i > 0 && a > p.routeY[i - 1] && a >= b) peaks++;
+    }
+    assert.ok(maxStep / p.sampleStep <= 0.12, `${id} per-station grade ${(maxStep / p.sampleStep).toFixed(3)}`);
+    assert.ok(Math.abs(lo - p.elevation.min) < 0.05 && Math.abs(hi - p.elevation.max) < 0.05, `${id} routeY bounds match metadata`);
+    ranges.add(Math.round(p.elevation.range));
+    peakCounts.add(peaks);
+    assert.ok(peaks >= 1, `${id} profile has crests`);
+
+    // The baked 24-bit height map carries the elevation profile at the centreline.
+    const height = decodePng(fs.readFileSync(path.join(hexgl, p.heightUrl)));
+    let checked = 0;
+    for (let k = 1; k < 40; k++) {
+      const s = k / 40, idx = Math.round(s * n) % n;
+      const station = idx / n;
+      if (p.jumps.ramps.some((r) => {
+        const cyc = Math.min(Math.abs(station - r.footStation), 1 - Math.abs(station - r.footStation));
+        const cycT = Math.min(Math.abs(station - r.targetStation), 1 - Math.abs(station - r.targetStation));
+        return cyc * p.lapLength <= 130 || cycT * p.lapLength <= 120;
+      })) continue;
+      const y = deckAt(height, p.route[idx][0], p.route[idx][1]);
+      assert.ok(Math.abs(y - p.routeY[idx]) <= 1.2, `${id} height.png ${y.toFixed(1)} != routeY ${p.routeY[idx].toFixed(1)} at ${idx}`);
+      checked++;
+    }
+    assert.ok(checked >= 25, `${id} elevation probes=${checked}`);
+
+    // Spawn sits on the elevated start deck; each kicker carries elevated foot/lip/target heights.
+    assert.ok(Math.abs((p.spawn.y - 5) - p.routeY[0]) <= 2.2, `${id} spawn.y=${p.spawn.y} vs deck ${p.routeY[0]}`);
+    const profAt = (s) => {
+      const f = (((s % 1) + 1) % 1) * n, i0 = Math.floor(f), t = f - i0;
+      return p.routeY[i0] * (1 - t) + p.routeY[(i0 + 1) % n] * t;
+    };
+    for (const r of p.jumps.ramps) {
+      assert.ok(Math.abs(r.footDeck - profAt(r.footStation)) <= 1.5, `${id} ${r.id} footDeck ${r.footDeck} vs profile ${profAt(r.footStation).toFixed(1)}`);
+      assert.ok(Math.abs(r.lipDeck - profAt(r.station)) <= 1.5, `${id} ${r.id} lipDeck ${r.lipDeck} vs profile ${profAt(r.station).toFixed(1)}`);
+      assert.ok(Math.abs(r.targetDeck - profAt(r.targetStation)) <= 1.5, `${id} ${r.id} targetDeck ${r.targetDeck} vs profile ${profAt(r.targetStation).toFixed(1)}`);
+      const footY = deckAt(height, r.foot.x, r.foot.z);
+      const lipY = deckAt(height, r.lip.x, r.lip.z);
+      const targetY = deckAt(height, r.target.x, r.target.z);
+      assert.ok(Math.abs(footY - (r.footDeck + 0.18)) <= 1.6, `${id} ${r.id} baked foot ${footY.toFixed(1)} vs ${(r.footDeck + 0.18).toFixed(1)}`);
+      assert.ok(Math.abs(lipY - (r.lipDeck + r.rise + 0.18)) <= 1.6, `${id} ${r.id} baked lip ${lipY.toFixed(1)} vs ${(r.lipDeck + r.rise + 0.18).toFixed(1)}`);
+      assert.ok(Math.abs(targetY - r.targetDeck) <= 1.2, `${id} ${r.id} baked landing ${targetY.toFixed(1)} vs ${r.targetDeck.toFixed(1)}`);
+      assert.ok(Math.abs(r.launchDeckY - (r.lipDeck + r.rise + 0.18)) <= 2.2, `${id} ${r.id} launchDeckY`);
+    }
+    // High circuits: at least one kicker/landing sits well above the valley floor.
+    assert.ok(p.elevation.max - p.elevation.min >= 220, `${id} non-planar`);
+  }
+  assert.ok(ranges.size >= 4, `elevation ranges should differ: ${[...ranges].join(',')}`);
+  assert.ok(peakCounts.size >= 3, `crest counts should differ: ${[...peakCounts].join(',')}`);
+});
+
 test('v8 运行时与联机端接线：race.html 按序加载赛道包、Cityscape/桥接/竞技端/单人端携带 trackId', () => {
   const html = fs.readFileSync(path.join(hexgl, 'race.html'), 'utf8');
   const order = ['data/aurora-v7.js', 'data/track-packs.js', 'hexrush-trackpack.js', 'hexrush-jumps.js', 'hexrush-arena.js'];
@@ -191,8 +262,17 @@ test('v8 运行时与联机端接线：race.html 按序加载赛道包、Citysca
   for (let i = 1; i < positions.length; i++) assert.ok(positions[i] > positions[i - 1], `${order[i]} must load after ${order[i - 1]}`);
 
   const trackpack = fs.readFileSync(path.join(hexgl, 'hexrush-trackpack.js'), 'utf8');
-  for (const marker of ['HEXRUSH_PHYSICS_URLS', 'HEXRUSH_ACTIVE_TRACK', 'ns.buildWorld = function', 'ns.buildGround = function', 'ns.updateWorld = function', 'Math.atan2(-a.tx, -a.tz)', 'prebaked: true']) {
+  for (const marker of ['HEXRUSH_PHYSICS_URLS', 'HEXRUSH_ACTIVE_TRACK', 'ns.buildWorld = function', 'ns.buildGround = function', 'ns.updateWorld = function', 'Math.atan2(-a.tx, -a.tz)', 'prebaked: true',
+    'trackpack:scenery', 'state.scenery = makeScenery(env)', 'scenery: null', 'facadeTexture', 'holoTexture', 'ribbonTexture', 'solarPanelTexture', 'scatterSpots', 'clearOfRoad',
+    'buildAuroraLandmarks', 'buildMagmaLandmarks', 'buildNeonLandmarks', 'buildCryoLandmarks', 'buildSolarLandmarks', 'buildAtmosphere', 'state.scenery',
+    'addRing', 'addFloater', 'sc.beacons', 'sc.orbs', 'sc.floaters', 'sc.rings', 'sc.ribbons', 'sc.billboards',
+    'p.routeY', 'Number(route[i][2])', 'ns.terrainHeight = function', 'carve', 'function buildPiers', 'trackpack:piers', 'trackpack:viaduct', 'buildPiers(route, half, edge, theme.armor)']) {
     assert.ok(trackpack.includes(marker), `trackpack missing ${marker}`);
+  }
+  const generator = fs.readFileSync(path.join(root, 'tools', 'build-tracks.py'), 'utf8');
+  for (const marker of ['def spiral_double_dense', 'def swirl_dense', '"vortex": spiral_double_dense', 'swirl = float(params.pop("swirl"', 'straight_have',
+    'def make_elevation', 'def road_elevation_field', 'from scipy.spatial import cKDTree', 'GRADE_MAX = 0.095', 'ELEV_FLOOR = 90.0', '"elevation": {"base"', 'elevation.terms', '"routeY"']) {
+    assert.ok(generator.includes(marker), `generator missing ${marker}`);
   }
   const cityscape = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'tracks', 'Cityscape.js'), 'utf8');
   assert.match(cityscape, /applyTrackPack/);

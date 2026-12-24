@@ -9,6 +9,7 @@
     "half": 1440.0,
     "dz": 290.0,
     "passes": 8,
+    "swirl": -0.3,
     "bumps": [
       [
         0,
@@ -30,22 +31,42 @@
       ]
     ]
   },
-  "lapLength": 26773.7,
-  "lapEstimateSec": 104.4,
-  "samples": 893,
-  "sampleStep": 29.98,
-  "minRadius": 127.1,
-  "minSelfClearance": 176.8,
+  "lapLength": 22730.0,
+  "lapEstimateSec": 92.9,
+  "samples": 758,
+  "sampleStep": 29.99,
+  "minRadius": 121.8,
+  "minSelfClearance": 153.6,
   "halfWidth": 43.95,
   "widthPx": 31,
   "bounds": {
     "x": [
-      -1435.2,
-      1730.0
+      -1114.8,
+      1338.1
     ],
     "z": [
-      -1015.0,
-      1015.0
+      -1861.5,
+      1616.8
+    ]
+  },
+  "elevation": {
+    "min": 90.0002,
+    "max": 396.5849,
+    "range": 306.5847,
+    "maxGrade": 0.095,
+    "terms": [
+      {
+        "k": 1,
+        "amp": 1.0,
+        "phase": -1.5708,
+        "sharp": 2.6
+      },
+      {
+        "k": 2,
+        "amp": 0.24,
+        "phase": 1.2,
+        "sharp": 2.0
+      }
     ]
   },
   "jumpCount": 4,
@@ -54,33 +75,33 @@
   "arrowKinds": {
     "jump": 4,
     "left": 6,
-    "right": 8,
-    "straight": 21
+    "right": 10,
+    "straight": 19
   },
   "outputs": {
     "collision": {
       "path": "client/public/hexgl/textures/tracks/neon/collision.png",
-      "sha256": "2ed7a04cbcdb204c57b3eaceb0ef8213f34474b28b74161890a84299e74d9df0",
-      "bytes": 21276,
-      "roadPixels": 290115,
-      "ringPixels": 54416,
+      "sha256": "b430885fc8604d11730451c803114093f15f79b6f84eda1bc126c3fd07fbf3cb",
+      "bytes": 30111,
+      "roadPixels": 245693,
+      "ringPixels": 44790,
       "barrierPixels": {
-        "neon-bulwark-1": 72,
-        "neon-bulwark-2": 72,
-        "neon-bulwark-3": 96,
-        "neon-bulwark-4": 72
+        "neon-bulwark-1": 75,
+        "neon-bulwark-2": 77,
+        "neon-bulwark-3": 80,
+        "neon-bulwark-4": 80
       },
       "rampPixels": {
-        "neon-jump-1": 312,
-        "neon-jump-2": 312,
-        "neon-jump-3": 312,
-        "neon-jump-4": 312
+        "neon-jump-1": 350,
+        "neon-jump-2": 350,
+        "neon-jump-3": 350,
+        "neon-jump-4": 351
       }
     },
     "height": {
       "path": "client/public/hexgl/textures/tracks/neon/height.png",
-      "sha256": "f687735708effa50a01f06e4cac5c13a2a78012f3517f1f7843fa31cab0ed53a",
-      "bytes": 78692
+      "sha256": "d2a268d7969db5e637f73ba1573f779b853134a576242961eec33193ee1a1262",
+      "bytes": 96833
     }
   }
 }

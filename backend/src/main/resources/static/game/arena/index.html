@@ -41,7 +41,7 @@
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 48 48"><path d="M24 3 42 13v22L24 45 6 35V13z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m14 31 10-18 10 18-10-6z" fill="currentColor"/></svg>
       </span>
-      <span class="brand-words"><b>HEXRUSH</b><small>AURORA PARTY · V7</small></span>
+      <span class="brand-words"><b>HEXRUSH</b><small>FIVE CIRCUITS · V8</small></span>
     </button>
     <div class="topbar-right">
       <span class="net-pill" id="netPill" data-state="offline"><i></i><span id="netText">未连接</span></span>
@@ -64,20 +64,31 @@
         </div>
         <div class="hero-map-wrap">
           <div class="hero-map-head">
-            <div><span>TRACK BLUEPRINT</span><b>AURORA VERTIGO · 霜锻极光回旋</b></div>
+            <div><span>TRACK BLUEPRINT</span><b><span id="heroTrackName">AURORA VEIL</span> · <span id="heroTrackNameZh">极光回旋</span></b></div>
             <span class="live-tag"><i></i>LIVE CIRCUIT</span>
           </div>
-          <div class="hero-map-stage"><canvas id="heroMap" aria-label="极光回旋赛道蓝图"></canvas></div>
+          <div class="hero-map-stage"><canvas id="heroMap" aria-label="所选赛道蓝图"></canvas></div>
+          <p id="trackTagline" class="track-tagline">六段极光长弧以连续 S 弯折返，五次宽幅回旋接外侧返程直道，四段凌空飞跃能量闸。</p>
           <div class="hero-map-legend">
             <span><i class="legend-start">S</i>起点</span>
             <span><i class="legend-cp"></i>检查点 01–03</span>
             <span><i class="legend-finish">F</i>终点</span>
-            <em>一条环道 · 一圈定胜负 / 三圈正赛</em>
+            <span><i class="legend-jump"></i>飞跃点</span>
+            <span><i class="legend-gate"></i>能量闸</span>
+            <em id="trackStats">全长 27.2 km · 单圈约 1 分 32 秒 · 4 处飞跃</em>
           </div>
         </div>
       </div>
 
-      <section class="play-card" aria-labelledby="playTitle">
+      <section class="track-deck" aria-labelledby="trackDeckTitle">
+        <div class="track-deck-head">
+          <div><span class="mini-kicker">CIRCUIT SELECT // 5 FUTURE CIRCUITS</span><h2 id="trackDeckTitle">选择本局赛道</h2></div>
+          <span class="track-deck-note">五条 v8 未来赛道 · 路线互不重合 · 每条 4 处可飞跃能量闸与 30+ 方向箭头 · 单圈约 1 分 30 秒 · 房主创建房间时生效</span>
+        </div>
+        <div id="trackGrid" class="track-grid" role="radiogroup" aria-label="选择赛道"></div>
+      </section>
+
+      <section id="playCard" class="play-card" aria-labelledby="playTitle">
         <div class="card-corner tl"></div><div class="card-corner br"></div>
         <div class="play-head">
           <div><span class="mini-kicker">LAN PARTY RACE</span><h2 id="playTitle">电脑联机开赛</h2></div>
@@ -156,7 +167,7 @@
     <section id="lobbyScreen" class="screen lobby" hidden aria-labelledby="lobbyTitle">
       <div class="lobby-heading">
         <div><div class="eyebrow"><span class="eyebrow-line"></span>RACE CONTROL // LOBBY</div><h1 id="lobbyTitle">候场区 <span>等朋友一起起飞</span></h1></div>
-        <div class="lobby-tags"><span id="roomMetaTag" class="tag">1 圈 · 新秀</span><span class="tag soft">AURORA VERTIGO V7</span></div>
+        <div class="lobby-tags"><span id="roomMetaTag" class="tag">1 圈 · 新秀</span><span id="lobbyTrackTag" class="tag soft">AURORA VEIL · 极光回旋</span></div>
       </div>
       <div class="lobby-grid">
         <section class="panel invite-panel">
@@ -219,7 +230,7 @@
           <div class="leaders-panel"><div class="panel-kicker">LIVE TIMING</div><ol id="leaders"></ol></div>
         </aside>
         <aside class="minimap-panel" aria-label="全局地图，显示所有飞船位置">
-          <div class="minimap-head"><span>GLOBAL MAP</span><small>全局赛道</small></div>
+          <div class="minimap-head"><span>GLOBAL MAP</span><small id="minimapTrackName">AURORA VEIL</small></div>
           <div class="minimap-canvas-wrap"><canvas id="minimap"></canvas></div>
           <div class="minimap-foot"><span><i class="local-arrow"></i>你</span><span><i class="opp-dot"></i>对手</span><b id="mapCount">1 艘</b></div>
         </aside>

@@ -1,0 +1,107 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "neon",
+  "name": "NEON DISTRICT",
+  "nameZh": "霓虹街区",
+  "shape": "grid",
+  "shapeParams": {
+    "half": 1440.0,
+    "dz": 290.0,
+    "passes": 8,
+    "swirl": -0.3,
+    "bumps": [
+      [
+        0,
+        -480.0,
+        220.0,
+        120.0
+      ],
+      [
+        3,
+        260.0,
+        220.0,
+        120.0
+      ],
+      [
+        5,
+        -200.0,
+        220.0,
+        120.0
+      ]
+    ]
+  },
+  "lapLength": 22730.0,
+  "lapEstimateSec": 92.9,
+  "samples": 758,
+  "sampleStep": 29.99,
+  "minRadius": 121.8,
+  "minSelfClearance": 153.6,
+  "halfWidth": 43.95,
+  "widthPx": 31,
+  "bounds": {
+    "x": [
+      -1114.8,
+      1338.1
+    ],
+    "z": [
+      -1861.5,
+      1616.8
+    ]
+  },
+  "elevation": {
+    "min": 90.0005,
+    "max": 400.6171,
+    "range": 310.6166,
+    "maxGrade": 0.16,
+    "terms": [
+      {
+        "k": 4,
+        "amp": 0.25,
+        "phase": 2.23,
+        "sharp": 3.41
+      },
+      {
+        "k": 2,
+        "amp": 0.94,
+        "phase": 0.29,
+        "sharp": 2.15
+      }
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 39,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 6,
+    "right": 10,
+    "straight": 19
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/neon/collision.png",
+      "sha256": "da0579adedc3e6790904730c7b5fdaaa8e239ad3b2940e6f7411a8befbc8dd9f",
+      "bytes": 30029,
+      "roadPixels": 245693,
+      "ringPixels": 44790,
+      "barrierPixels": {
+        "neon-bulwark-1": 43,
+        "neon-bulwark-2": 43,
+        "neon-bulwark-3": 42,
+        "neon-bulwark-4": 45
+      },
+      "rampPixels": {
+        "neon-jump-1": 350,
+        "neon-jump-2": 350,
+        "neon-jump-3": 350,
+        "neon-jump-4": 351
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/neon/height.png",
+      "sha256": "dd3261bdbfe98276d4074d229165e858987cbeb6fa7ec8e9e7928cc79d7a6e3d",
+      "bytes": 105803
+    }
+  }
+}

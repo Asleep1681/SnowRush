@@ -256,9 +256,20 @@ export class UI {
     el.title = `成就星星：已获得 ${progress.earnedStars ?? 0} ★ · 已兑换花费 ${progress.spentStars ?? 0} ★ · 可用 ${bal} ★（总产出 ${progress.totalStars ?? '--'} ★）`;
   }
 
-  showLobby({ user, modes, leaderboards, personalBest, onPick, onPair, selectedShipId = 'feisar', onSelectShip, achievements = null, shop = null, onUnlockShip = null }) {
+  showLobby({ user, modes, leaderboards, personalBest, tracks = [], trackId = 'aurora', onTrack, onPick, onPair, selectedShipId = 'feisar', onSelectShip, achievements = null, shop = null, onUnlockShip = null }) {
     const pilotName = escapeHtml(user?.nickname || user?.username || 'PILOT');
     const avatar = escapeHtml(String(user?.nickname || user?.username || 'P').slice(0, 1).toUpperCase());
+    const activeTrack = tracks.find((t) => t.id === trackId) || tracks[0] || { id: 'aurora', order: 1, name: 'AURORA VEIL', nameZh: '极光回旋', subtitle: '冰蓝极光 · 六折流线长环', tagline: '', accent: '#37e6ff', lapKm: 27.2, lapSec: 92, jumps: 4, arrows: 38 };
+    const trackButtons = tracks.length ? `
+      <div class="track-picker" role="radiogroup" aria-label="选择赛道">
+        ${tracks.map((t) => `
+          <button class="track-option${t.id === activeTrack.id ? ' is-active' : ''}" type="button" role="radio" aria-checked="${t.id === activeTrack.id}" data-track="${escapeHtml(t.id)}" style="--accent:${escapeHtml(t.accent)}${t.accent2 ? `;--accent-2:${escapeHtml(t.accent2)}` : ''}">
+            <span class="track-option-no">0${Number(t.order) || 1}</span>
+            <b>${escapeHtml(t.name)}</b>
+            <span class="track-option-zh">${escapeHtml(t.nameZh || '')}</span>
+            <small>${Number(t.lapKm || 0).toFixed(1)} km · 约 ${Math.floor(Number(t.lapSec || 0) / 60)}:${String(Math.round(Number(t.lapSec || 0)) % 60).padStart(2, '0')} · ${Number(t.jumps) || 4} 飞跃</small>
+          </button>`).join('')}
+      </div>` : '';
     this._lobbyShipId = normalizeShipId(selectedShipId);
     this._lobbyShop = shop;
     this._lobbyAch = achievements;
@@ -321,12 +332,13 @@ export class UI {
         </header>
         <section class="lobby-hero">
           <div>
-            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // AURORA VERTIGO</p>
+            <p class="section-kicker">CHOOSE YOUR RACE FORMAT // ${escapeHtml(activeTrack.name)}</p>
             <h1>选择赛制，踩下推进器。</h1>
-            <p>所有赛制都在 HexGL Cityscape 基础上重塑的 <b>Aurora Vertigo 极光回旋</b> 举行：三处大落差山脊/低槽、四条窄口近道。按完赛总用时从快到慢排名；每场按用时评定 0–3 星成就，积攒星星可在选船坞兑换新皮肤（Feisar 免费）。手机连接后以陀螺仪倾斜转向，并用大按钮漂移。</p>
+            <p>所有赛制都在 v8 五条未来赛道中选择的一条举行：每条赛道全长 21–27 km、单圈约 1 分 30 秒，设有 4 处可飞跃的能量闸与 30+ 方向箭头。当前赛道：<b>${escapeHtml(activeTrack.name)} · ${escapeHtml(activeTrack.nameZh || '')}</b>。${escapeHtml(activeTrack.tagline || '')} 按完赛总用时从快到慢排名；每场按用时评定 0–3 星成就，积攒星星可在选船坞兑换新皮肤（Feisar 免费）。手机连接后以陀螺仪倾斜转向，并用大按钮漂移。</p>
           </div>
-          <div class="track-tag"><b>TRACK 01 · AURORA VERTIGO</b><span>深空光轨 · 天脊近道 · 反重力漂移计时赛</span></div>
+          <div class="track-tag" style="--accent:${escapeHtml(activeTrack.accent)}"><b>TRACK 0${Number(activeTrack.order) || 1} · ${escapeHtml(activeTrack.name)}</b><span>${escapeHtml(activeTrack.nameZh || '')} · ${escapeHtml(activeTrack.subtitle || '')}</span></div>
         </section>
+        ${trackButtons}
         <section class="mode-grid" aria-label="竞速赛制">${cards}</section>
         <section id="shipDock" class="ship-dock" aria-label="选择飞船">${this._shipDockHtml(this._lobbyShipId)}</section>
         <div class="boards-head"><h3>赛道荣誉榜</h3><span>每个账号仅展示个人最佳 · 数据来自后端 /api/leaderboard</span></div>
@@ -338,6 +350,11 @@ export class UI {
       </div>`);
     this.screenRoot.querySelectorAll('[data-mode]').forEach((el) => {
       el.addEventListener('click', () => onPick(el.dataset.mode));
+    });
+    this.screenRoot.querySelectorAll('[data-track]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (typeof onTrack === 'function' && el.dataset.track !== activeTrack.id) onTrack(el.dataset.track);
+      });
     });
     const dock = this.screenRoot.querySelector('#shipDock');
     dock.addEventListener('click', (ev) => {

@@ -1,0 +1,96 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "solar",
+  "name": "SOLAR PORT",
+  "nameZh": "金曜星港",
+  "shape": "cog",
+  "shapeParams": {
+    "R_base": 1580.0,
+    "R_tip": 2390.0,
+    "teeth": 8,
+    "tooth_w": 300.0,
+    "ring_lobe": 35.0,
+    "ring_k": 12,
+    "swirl": -0.28
+  },
+  "lapLength": 20836.9,
+  "lapEstimateSec": 99.5,
+  "samples": 695,
+  "sampleStep": 29.98,
+  "minRadius": 123.5,
+  "minSelfClearance": 272.4,
+  "halfWidth": 46.88,
+  "widthPx": 33,
+  "bounds": {
+    "x": [
+      -2171.0,
+      2172.1
+    ],
+    "z": [
+      -2175.7,
+      2165.8
+    ]
+  },
+  "elevation": {
+    "min": 90.0002,
+    "max": 398.4783,
+    "range": 308.478,
+    "maxGrade": 0.16,
+    "terms": [
+      {
+        "k": 6,
+        "amp": 0.26,
+        "phase": 2.29,
+        "sharp": 2.12
+      },
+      {
+        "k": 2,
+        "amp": 0.56,
+        "phase": -2.53,
+        "sharp": 3.81
+      },
+      {
+        "k": 3,
+        "amp": 0.26,
+        "phase": -2.83,
+        "sharp": 3.65
+      }
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 38,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 15,
+    "right": 11,
+    "straight": 8
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/solar/collision.png",
+      "sha256": "a88b7132bf2e6fe597805ff800bd3cba2458da1b94ff79b9bd4d8d8025d7b328",
+      "bytes": 32792,
+      "roadPixels": 239128,
+      "ringPixels": 41014,
+      "barrierPixels": {
+        "solar-bulwark-1": 50,
+        "solar-bulwark-2": 46,
+        "solar-bulwark-3": 45,
+        "solar-bulwark-4": 40
+      },
+      "rampPixels": {
+        "solar-jump-1": 350,
+        "solar-jump-2": 351,
+        "solar-jump-3": 350,
+        "solar-jump-4": 353
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/solar/height.png",
+      "sha256": "63b68d50cfc6d0f192ec64e7bc9d0e94c51a76aa3792d8b4e768e99195cef5a0",
+      "bytes": 109169
+    }
+  }
+}

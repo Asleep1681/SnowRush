@@ -414,7 +414,7 @@ test('引擎接线：五艘飞船可从单人/联机入口传入 HexGL 并在对
   assert.match(app, /pilot-ship/, '候场名单展示每位选手的飞船');
 
   const net = read(CLIENT, 'public', 'arena', 'js', 'net.js');
-  assert.match(net, /createRoom\(\{ name, laps = 1, difficulty = 0, shipId = 'feisar' \}\)/);
+  assert.match(net, /createRoom\(\{ name, laps = 1, difficulty = 0, trackId = 'aurora', shipId = 'feisar' \}\)/);
   assert.match(net, /joinRoom\(code, name, shipId = 'feisar'\)/);
 
   const arenaHtml = read(CLIENT, 'public', 'arena', 'index.html');

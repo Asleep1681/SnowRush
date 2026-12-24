@@ -1,0 +1,87 @@
+{
+  "version": 8,
+  "generator": "tools/build-tracks.py",
+  "id": "aurora",
+  "name": "AURORA VEIL",
+  "nameZh": "极光回旋",
+  "shape": "vortex",
+  "shapeParams": {
+    "r0": 1080.0,
+    "p": 640.0,
+    "turns": 1,
+    "handed": 1
+  },
+  "lapLength": 27461.2,
+  "lapEstimateSec": 81.9,
+  "samples": 915,
+  "sampleStep": 30.01,
+  "minRadius": 152.0,
+  "minSelfClearance": 318.3,
+  "halfWidth": 43.95,
+  "widthPx": 31,
+  "bounds": {
+    "x": [
+      -2024.7,
+      1705.2
+    ],
+    "z": [
+      -1545.4,
+      1864.9
+    ]
+  },
+  "elevation": {
+    "min": 90.0,
+    "max": 732.3964,
+    "range": 642.3964,
+    "maxGrade": 0.16,
+    "terms": [
+      {
+        "k": 1,
+        "amp": 0.84,
+        "phase": -2.45,
+        "sharp": 2.75
+      },
+      {
+        "k": 3,
+        "amp": 0.27,
+        "phase": 1.7,
+        "sharp": 2.88
+      }
+    ]
+  },
+  "jumpCount": 4,
+  "barrierCount": 4,
+  "arrowCount": 34,
+  "arrowKinds": {
+    "jump": 4,
+    "left": 4,
+    "right": 2,
+    "straight": 24
+  },
+  "outputs": {
+    "collision": {
+      "path": "client/public/hexgl/textures/tracks/aurora/collision.png",
+      "sha256": "91425e35d86efbed1ea7f22ecf0b2c675e5f43b97d7a32eebd89cb9dfcf3a77f",
+      "bytes": 33792,
+      "roadPixels": 296364,
+      "ringPixels": 54069,
+      "barrierPixels": {
+        "aurora-bulwark-1": 42,
+        "aurora-bulwark-2": 43,
+        "aurora-bulwark-3": 43,
+        "aurora-bulwark-4": 45
+      },
+      "rampPixels": {
+        "aurora-jump-1": 351,
+        "aurora-jump-2": 350,
+        "aurora-jump-3": 352,
+        "aurora-jump-4": 351
+      }
+    },
+    "height": {
+      "path": "client/public/hexgl/textures/tracks/aurora/height.png",
+      "sha256": "249ff1d35abbab007e8ec5fd858dadfe3fe1656d2ac65062b93cee8087929618",
+      "bytes": 125408
+    }
+  }
+}

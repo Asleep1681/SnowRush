@@ -37,6 +37,27 @@ bkcore.hexgl.tracks.Cityscape = {
 	analyser: null,
 	pixelRatio: 2048.0 / 6000.0,
 
+	// v8 five-track packs: hexrush-trackpack.js publishes the selected pack's
+	// physics map URLs before the engine boots. Returns null for the legacy track.
+	packPhysics: function(kind)
+	{
+		var urls = (typeof window !== 'undefined') ? window.HEXRUSH_PHYSICS_URLS : null;
+		return (urls && urls[kind]) ? urls[kind] : null;
+	},
+
+	applyTrackPack: function()
+	{
+		var pack = (typeof window !== 'undefined') ? window.HEXRUSH_ACTIVE_TRACK : null;
+		if(!pack) return null;
+		var list = [];
+		for(var i = 0; i < pack.checkpoints.length; i++) list.push(i);
+		this.spawn = { x: pack.spawn.x, y: pack.spawn.y, z: pack.spawn.z };
+		this.spawnRotation = { x: 0, y: pack.spawn.yaw || 0, z: 0 };
+		this.name = pack.name;
+		this.checkpoints = { list: list, start: 0, last: list.length - 1 };
+		return pack;
+	},
+
 	load: function(opts, quality)
 	{
 		this.lib = new bkcore.threejs.Loader(opts);
@@ -85,9 +106,9 @@ bkcore.hexgl.tracks.Cityscape = {
 					'track.cityscape.bonus.speed'		: "geometries/tracks/cityscape/bonus/speed.js"
 				},
 				analysers: {
-					// v5 widened runway maps, derived offline from untouched originals by tools/build-wide-circuit.py
-					'track.cityscape.collision'			: "textures/tracks/cityscape/collision-aurora.png",
-					'track.cityscape.height'			: "textures/tracks/cityscape/height-wide.png"
+					// v5 widened runway maps, or the selected v8 pack's prebaked physics maps
+					'track.cityscape.collision'			: this.packPhysics("collision") || "textures/tracks/cityscape/collision-aurora.png",
+					'track.cityscape.height'			: this.packPhysics("height") || "textures/tracks/cityscape/height-wide.png"
 				},
 				images: {
 					'hud.bg'							: "textures/hud/hud-bg.png",
@@ -179,9 +200,9 @@ bkcore.hexgl.tracks.Cityscape = {
 					'track.cityscape.bonus.speed'		: "geometries/tracks/cityscape/bonus/speed.js"
 				},
 				analysers: {
-					// v5 widened runway maps, derived offline from untouched originals by tools/build-wide-circuit.py
-					'track.cityscape.collision'			: "textures.full/tracks/cityscape/collision-aurora.png",
-					'track.cityscape.height'			: "textures.full/tracks/cityscape/height-wide.png"
+					// v5 widened runway maps, or the selected v8 pack's prebaked physics maps
+					'track.cityscape.collision'			: this.packPhysics("collision") || "textures.full/tracks/cityscape/collision-aurora.png",
+					'track.cityscape.height'			: this.packPhysics("height") || "textures.full/tracks/cityscape/height-wide.png"
 				},
 				images: {
 					'hud.bg'							: "textures.full/hud/hud-bg.png",
@@ -299,10 +320,11 @@ bkcore.hexgl.tracks.Cityscape = {
 				diffuse: this.lib.get("textures", "ship.feisar.diffuse"),
 				specular: this.lib.get("textures", "ship.feisar.specular"),
 				normal: this.lib.get("textures", "ship.feisar.normal"),
-				ambient: 0x444444,
-				shininess: 42,
+				normalScale: 1.25,
+				ambient: 0x5a5a5a,
+				shininess: 58,
 				metal: true,
-				perPixel: false
+				perPixel: true
 			});
 
 			this.materials.booster = new THREE.MeshBasicMaterial({
@@ -353,6 +375,8 @@ bkcore.hexgl.tracks.Cityscape = {
 
 	buildScenes: function(ctx, quality)
 	{
+		// v8: when a track pack is active it owns spawn, gates and visuals.
+		var activePack = this.applyTrackPack();
 		// IMPORTANT
 		this.analyser = this.lib.get("analysers", "track.cityscape.collision");
 
@@ -484,6 +508,16 @@ bkcore.hexgl.tracks.Cityscape = {
 		var start = ctx.createMesh(scene, this.lib.get("geometries", "track.cityscape.start"), 0, -5, 0, this.materials.start);
 		var startbanner = ctx.createMesh(scene, this.lib.get("geometries", "track.cityscape.start.banner"), 0, -5, 0, this.materials.startBanner);
 		startbanner.doubleSided = true;
+
+		// v8 track pack: the stock Cityscape city mesh, bonus pads and start
+		// arches belong to the old Aurora circuit; the pack renders its own road,
+		// ground, sky and gantries instead.
+		if(activePack)
+		{
+			track.visible = false; bonusBase.visible = false; bonusSpeed.visible = false;
+			scrapers1.visible = false; scrapers2.visible = false;
+			start.visible = false; startbanner.visible = false;
+		}
 
 		// HexRush original upgrade layer: elevated Aurora Vertigo circuit,
 		// drift shortcuts, Feisar Aero Kit and atmospheric scenery. The hook is

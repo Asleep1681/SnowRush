@@ -21,6 +21,16 @@
   var initialised = false;
   var arenaState = null;
 
+  // v8: when a prebaked track pack is active (?track=...) it owns the terrain,
+  // road, sky, arrows, barriers and lighting palette; the legacy Aurora mesh
+  // dressing below is skipped so nothing from the old circuit bleeds through.
+  function activePack() {
+    var p = window.HEXRUSH_ACTIVE_TRACK;
+    return (p && p.theme && p.route) ? p : null;
+  }
+
+  function hexToRgb(n) { return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }; }
+
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
   function smooth(a, b, x) {
     var t = clamp((x - a) / (b - a), 0, 1);
@@ -505,14 +515,19 @@
    * Feisar Aero Kit
    * ------------------------------------------------------------------ */
 
-  function buildShipKit(ship) {
+  function buildShipKit(ship, theme) {
     var kit = new THREE.Object3D();
     ship.add(kit);
-    var armor = new THREE.MeshPhongMaterial({ color: 0x0a1d3a, specular: 0x4c9bc9, shininess: 72, emissive: 0x020812, side: THREE.DoubleSide });
-    var graphite = new THREE.MeshPhongMaterial({ color: 0x050d1c, specular: 0x35698c, shininess: 62, emissive: 0x01050c, side: THREE.DoubleSide });
-    var cyan = new THREE.MeshBasicMaterial({ color: 0x1fd4ff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
-    var amber = new THREE.MeshBasicMaterial({ color: 0x7f8fff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
-    var white = new THREE.MeshBasicMaterial({ color: 0xa6e6ff, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+    var armorHex = theme ? mixColor(theme.armor, 0x0a1d3a, 0.35) : 0x0a1d3a;
+    var specHex = theme ? theme.primary : 0x4c9bc9;
+    var cyanHex = theme ? theme.primary : 0x1fd4ff;
+    var amberHex = theme ? theme.secondary : 0xff7a32;
+    var whiteHex = theme ? theme.edge : 0xa6e6ff;
+    var armor = new THREE.MeshPhongMaterial({ color: armorHex, specular: specHex, shininess: 72, emissive: mixColor(armorHex, 0x000000, 0.72), side: THREE.DoubleSide });
+    var graphite = new THREE.MeshPhongMaterial({ color: mixColor(armorHex, 0x000000, 0.55), specular: specHex, shininess: 62, emissive: mixColor(armorHex, 0x000000, 0.85), side: THREE.DoubleSide });
+    var cyan = new THREE.MeshBasicMaterial({ color: cyanHex, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    var amber = new THREE.MeshBasicMaterial({ color: amberHex, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    var white = new THREE.MeshBasicMaterial({ color: whiteHex, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
 
     function add(geo, mat, x, y, z, rx, ry, rz) {
       var mesh = new THREE.Mesh(geo, mat);
@@ -587,6 +602,8 @@
 
   function buildArena(ctx, scene, ship, trackMesh, jumps, refs) {
     var glowTex = glowTexture();
+    var pack = activePack();
+    var theme = pack ? pack.theme : null;
     var state = {
       time: 0,
       gates: [],
@@ -608,17 +625,24 @@
       arch: null,
       roadworks: null,
       sectors: null,
-      rivals: null
+      rivals: null,
+      trackPack: null,
+      trailColors: theme ? [theme.primary, theme.secondary] : [0x61efff, 0xff9a4c],
+      burstColors: theme ? [theme.warn, theme.primary, theme.edge] : [0xffd07a, 0x8df6ff, 0xff8de1]
     };
 
-    // ---- Lights (v7.4 deep-space sci-fi grade): cyan key, violet rim, cobalt fill.
+    // ---- Lights: v7.4 deep-space sci-fi grade defaults (cyan key, violet rim,
+    //      cobalt fill); v8 packs re-tint them from the active circuit's palette.
     var coolFill = new THREE.DirectionalLight(0x5fe4ff, 0.34);
+    if (theme) coolFill.color.setHex(theme.primary);
     coolFill.position.set(1700, 1300, 2600);
     scene.add(coolFill);
     var pinkRim = new THREE.DirectionalLight(0x7b6bff, 0.30);
+    if (theme) pinkRim.color.setHex(theme.secondary);
     pinkRim.position.set(-2200, 1600, -1800);
     scene.add(pinkRim);
     var amberKey = new THREE.DirectionalLight(0x3f8cff, 0.18);
+    if (theme) amberKey.color.setHex(theme.warn);
     amberKey.position.set(-900, 800, 2400);
     scene.add(amberKey);
 
@@ -626,7 +650,7 @@
     var sky = new THREE.Object3D();
     scene.add(sky);
     state.sky = sky;
-    var auroraSilk = auroraSilkTexture();
+    var auroraSilk = pack ? null : auroraSilkTexture();
 
     function makeCurtain(color, radius, baseY, topY, phase, opacity, start, span) {
       var geo = new THREE.Geometry();
@@ -661,43 +685,47 @@
       state.auroras.push({ mesh: mesh, baseOpacity: opacity, phase: phase, speed: 0.08 + (state.auroras.length * 0.025) });
       return mesh;
     }
-    // v7.4: cold holographic plasma ribbons (teal / cyan / violet / cobalt).
-    makeCurtain(0x18ffd8, 4200, 560, 3000, 0.2, 0.30, 0.15, 2.7);
-    makeCurtain(0x2bb7ff, 4750, 900, 3250, 1.7, 0.28, 1.05, 2.2);
-    makeCurtain(0x6f5bff, 5200, 690, 2700, 3.1, 0.24, -0.6, 2.1);
-    makeCurtain(0x2a6bff, 5700, 1150, 4100, 4.4, 0.22, 2.6, 2.3);
+    if (!pack) {
+      makeCurtain(0x18ffd8, 4200, 560, 3000, 0.2, 0.30, 0.15, 2.7);
+      makeCurtain(0x2bb7ff, 4750, 900, 3250, 1.7, 0.28, 1.05, 2.2);
+      makeCurtain(0x6f5bff, 5200, 690, 2700, 3.1, 0.24, -0.6, 2.1);
+      makeCurtain(0x2a6bff, 5700, 1150, 4100, 4.4, 0.22, 2.6, 2.3);
+    }
 
     // Ringed gas giant, drawn with the same unfogged basic material as the sky.
     var planetGroup = new THREE.Object3D();
     planetGroup.position.set(-2650, 1900, 5550);
-    var planetMat = new THREE.MeshBasicMaterial({ map: planetTexture(), color: 0xffffff, transparent: true, opacity: 0.94, fog: false, depthWrite: false });
-    var planet = new THREE.Mesh(new THREE.SphereGeometry(430, 26, 18), planetMat);
-    planet.doubleSided = true;
-    planetGroup.add(planet);
-    var bandMat = new THREE.MeshBasicMaterial({ color: 0x58e0ff, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
-    var band1 = new THREE.Mesh(new THREE.TorusGeometry(445, 22, 6, 46), bandMat);
-    band1.rotation.x = Math.PI / 2 - 0.22;
-    band1.scale.set(1, 1, 0.35);
-    band1.doubleSided = true;
-    planetGroup.add(band1);
-    var band2 = new THREE.Mesh(new THREE.TorusGeometry(760, 16, 6, 66), new THREE.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
-    band2.rotation.x = Math.PI / 2 - 0.32;
-    band2.rotation.z = 0.28;
-    band2.scale.set(1, 1, 0.18);
-    band2.doubleSided = true;
-    planetGroup.add(band2);
-    var band3 = new THREE.Mesh(new THREE.TorusGeometry(900, 8, 6, 66), new THREE.MeshBasicMaterial({ color: 0x9a7bff, transparent: true, opacity: 0.46, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
-    band3.rotation.x = Math.PI / 2 - 0.32;
-    band3.rotation.z = 0.28;
-    band3.scale.set(1, 1, 0.18);
-    band3.doubleSided = true;
-    planetGroup.add(band3);
-    sky.add(planetGroup);
-    state.planet = planetGroup;
+    if (!pack) {
+      var planetMat = new THREE.MeshBasicMaterial({ map: planetTexture(), color: 0xffffff, transparent: true, opacity: 0.94, fog: false, depthWrite: false });
+      var planet = new THREE.Mesh(new THREE.SphereGeometry(430, 26, 18), planetMat);
+      planet.doubleSided = true;
+      planetGroup.add(planet);
+      var bandMat = new THREE.MeshBasicMaterial({ color: 0xff8ab8, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
+      var band1 = new THREE.Mesh(new THREE.TorusGeometry(445, 22, 6, 46), bandMat);
+      band1.rotation.x = Math.PI / 2 - 0.22;
+      band1.scale.set(1, 1, 0.35);
+      band1.doubleSided = true;
+      planetGroup.add(band1);
+      var band2 = new THREE.Mesh(new THREE.TorusGeometry(760, 16, 6, 66), new THREE.MeshBasicMaterial({ color: 0x8fe7ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
+      band2.rotation.x = Math.PI / 2 - 0.32;
+      band2.rotation.z = 0.28;
+      band2.scale.set(1, 1, 0.18);
+      band2.doubleSided = true;
+      planetGroup.add(band2);
+      var band3 = new THREE.Mesh(new THREE.TorusGeometry(900, 8, 6, 66), new THREE.MeshBasicMaterial({ color: 0xffa4d6, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
+      band3.rotation.x = Math.PI / 2 - 0.32;
+      band3.rotation.z = 0.28;
+      band3.scale.set(1, 1, 0.18);
+      band3.doubleSided = true;
+      planetGroup.add(band3);
+      sky.add(planetGroup);
+      state.planet = planetGroup;
+    }
 
     // Star field: 150 tiny octahedra merged into one geometry (no particle shader
     // dependency, one draw call, works with the r53 WebGLRenderer).
     try {
+      if (!pack) {
       var starGeo = new THREE.Geometry();
       var seed = 92741;
       function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
@@ -722,6 +750,7 @@
       stars.doubleSided = true;
       sky.add(stars);
       state.stars = stars;
+      }
     } catch (e) { /* stars are optional */ }
 
     // ---- Energy gates hung around the route. Their height is sampled from the
@@ -738,14 +767,14 @@
     // v4 original architecture: Sculta-modelled Crown / Aegis / Sentinel /
     // Citadel kit. Without it the loop below reproduces the v3 ring gates.
     var arch = null;
-    if (bkcore.hexgl.hexrushArchitecture && bkcore.hexgl.hexrushSculpt && bkcore.hexgl.hexrushSculpt.available()) {
+    if (!pack && bkcore.hexgl.hexrushArchitecture && bkcore.hexgl.hexrushSculpt && bkcore.hexgl.hexrushSculpt.available()) {
       arch = bkcore.hexgl.hexrushArchitecture.build({
         scene: scene, ctx: ctx, refs: refs || {}, DATA: DATA, shortcuts: [], jumps: jumps,
         routeAt: routeAt, meshHeightAt: meshHeightAt, heightData: heightData, maps: maps
       });
       if (arch) state.arch = arch;
     }
-    for (var gi = 0; !arch && gi < DATA.gates.length; gi++) {
+    for (var gi = 0; !arch && !pack && gi < DATA.gates.length; gi++) {
       var gd = DATA.gates[gi];
       var gp = routeAt(gd.s);
       var gp2 = routeAt((gd.s + 0.012) % 1);
@@ -779,7 +808,13 @@
     }
     if (arch) state.gates = arch.gates.slice();
 
-    // ---- v5 MAGLEAP: raised flight ramps, landing pads and holo billboards.
+    // ---- v8 track pack world: own sky dome, terrain, deck, arrows, bulwarks.
+    if (pack && bkcore.hexgl.hexrushTrackPack && bkcore.hexgl.hexrushTrackPack.available()) {
+      state.trackPack = bkcore.hexgl.hexrushTrackPack.buildWorld({
+        scene: scene, ctx: ctx, heightData: heightData, maps: maps, DATA: DATA
+      });
+    }
+    // v5 MAGLEAP: raised flight ramps, landing pads and holo billboards.
     // The former v3/v4 narrow bridge decks and needle rings are not built at all.
     if (jumps && bkcore.hexgl.hexrushJumps) {
       state.jumpVisuals = bkcore.hexgl.hexrushJumps.build({ scene: scene, ctx: ctx, world: jumps });
@@ -787,7 +822,7 @@
     // v5 widened runway shoulders (v7.1): the original frost centre deck stays,
     // while the shoulder ribbons, painted gutter boundary and low armour skirt
     // meet the asphalt as one continuous frost-alloy road.
-    if (bkcore.hexgl.hexrushRunway) {
+    if (!pack && bkcore.hexgl.hexrushRunway) {
       state.runway = bkcore.hexgl.hexrushRunway.build({ scene: scene, DATA: DATA, heightData: heightData, maps: maps });
     }
     // v7: the start-grid obstacle is removed; two low, road-anchored armoured
@@ -806,8 +841,8 @@
       state.rivals = bkcore.hexgl.hexrushRivals.build({ ctx: ctx, scene: scene });
     }
 
-    // ---- Original Aero Kit on the Feisar ship.
-    state.shipKit = buildShipKit(ship);
+    // ---- Original Aero Kit on the Feisar ship (recoloured per track theme).
+    state.shipKit = buildShipKit(ship, theme);
 
     // ---- Drift trail sprite pool.
     for (var ti = 0; ti < 78; ti++) {
@@ -894,6 +929,9 @@
         g.needle.scale.set(sc, sc, sc);
       }
     }
+    if (state.trackPack && bkcore.hexgl.hexrushTrackPack) {
+      bkcore.hexgl.hexrushTrackPack.updateWorld(state.trackPack, time, dt);
+    }
     if (state.arch && bkcore.hexgl.hexrushArchitecture) {
       bkcore.hexgl.hexrushArchitecture.update(state.arch, time, dt);
     }
@@ -927,7 +965,7 @@
         // Legacy THREE.Sprite uses normalised screen-relative units: .02 is the
         // size of the stock booster glow, so trail motes stay in the .006-.012 range.
         var size = 0.0055 + Math.abs(shipControls.drift) * 0.012 + charge * 0.0025;
-        spawnTrail(state, size, side < 0 ? 0x5fe8ff : 0x8f7cff, 30 + (Math.floor(time / 4) % 5) * 2, side * 1.15, 0.5, -3.92);
+        spawnTrail(state, size, state.trailColors[side < 0 ? 0 : 1], 30 + (Math.floor(time / 4) % 5) * 2, side * 1.15, 0.5, -3.92);
       }
     } else {
       state.trailAcc = 0;
@@ -939,7 +977,7 @@
       state.lastDriftBoosts = boosts;
       for (var b = 0; b < 12; b++) {
         var side2 = b % 2 === 0 ? -1 : 1;
-        spawnTrail(state, 0.010 + (b % 4) * 0.002, b % 3 === 0 ? 0x9df6ff : (b % 3 === 1 ? 0x6fa8ff : 0xb08cff), 34 + (b % 5) * 3, side2 * (0.8 + (b % 3) * 0.22), 0.5 + (b % 2) * 0.3, -3.9 - (b % 4) * 0.15);
+        spawnTrail(state, 0.010 + (b % 4) * 0.002, state.burstColors[b % 3], 34 + (b % 5) * 3, side2 * (0.8 + (b % 3) * 0.22), 0.5 + (b % 2) * 0.3, -3.9 - (b % 4) * 0.15);
       }
     } else if (boosts < state.lastDriftBoosts) {
       state.lastDriftBoosts = boosts;
@@ -977,26 +1015,32 @@
     var heightData = heightMap.pixels.data;
     var maps = makeMaps(ctx.track.analyser, ctx);
 
-    // 1. Move the visible mesh with the same spatial field as the height map.
-    var verts = trackMesh.geometry.vertices;
-    for (var v = 0; v < verts.length; v++) verts[v].y += elevationDelta(verts[v].x, verts[v].z);
-    if (trackMesh.geometry.computeFaceNormals) trackMesh.geometry.computeFaceNormals();
-    if (trackMesh.geometry.computeVertexNormals) trackMesh.geometry.computeVertexNormals();
+    var pack = activePack();
 
-    // 2. Bake Frost Crown / Aurora Ridge / Neon Trough / Titan Crest into the
-    //    physical 24-bit height map. Only road pixels (valid values) are touched.
-    var len = heightMap.pixels.width * heightMap.pixels.height;
-    for (var i = 0; i < len; i++) {
-      var o = i * 4;
-      if (heightData[o + 3] === 0) continue;
-      var val = decodeHeight(heightData, o);
-      if (val >= 16777) continue;
-      var px = i % heightMap.pixels.width;
-      var py = Math.floor(i / heightMap.pixels.width);
-      var wx = (px - maps.width / 2) / maps.ratio;
-      var wz = (py - maps.height / 2) / maps.ratio;
-      encodeHeight(heightData, o, val + elevationDelta(wx, wz) * 10);
+    if (!pack) {
+      // 1. Move the visible mesh with the same spatial field as the height map.
+      var verts = trackMesh.geometry.vertices;
+      for (var v = 0; v < verts.length; v++) verts[v].y += elevationDelta(verts[v].x, verts[v].z);
+      if (trackMesh.geometry.computeFaceNormals) trackMesh.geometry.computeFaceNormals();
+      if (trackMesh.geometry.computeVertexNormals) trackMesh.geometry.computeVertexNormals();
+
+      // 2. Bake Frost Crown / Aurora Ridge / Neon Trough / Titan Crest into the
+      //    physical 24-bit height map. Only road pixels (valid values) are touched.
+      var len = heightMap.pixels.width * heightMap.pixels.height;
+      for (var i = 0; i < len; i++) {
+        var o = i * 4;
+        if (heightData[o + 3] === 0) continue;
+        var val = decodeHeight(heightData, o);
+        if (val >= 16777) continue;
+        var px = i % heightMap.pixels.width;
+        var py = Math.floor(i / heightMap.pixels.width);
+        var wx = (px - maps.width / 2) / maps.ratio;
+        var wz = (py - maps.height / 2) / maps.ratio;
+        encodeHeight(heightData, o, val + elevationDelta(wx, wz) * 10);
+      }
     }
+    // v8 prebaked packs already carry terrain, kickers and bulwarks in their
+    // collision.png / height.png, so no runtime height-map mutation is applied.
 
     // 3. v5: no narrow bridge is painted. Prepare four optional MAGLEAP
     //    kickers (local ramp footprints + landing targets) on the wide circuit.

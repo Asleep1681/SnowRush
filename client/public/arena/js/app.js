@@ -22,6 +22,10 @@ class ArenaApp {
     this.session = null;
     this.room = null;
     this.track = null;
+    this.tracks = [];
+    this.tracksById = {};
+    this.selectedTrackId = 'aurora';
+    this.roomTrackId = '';
     this.heroMap = null;
     this.minimap = null;
     this.engine = null;
@@ -146,12 +150,10 @@ class ArenaApp {
     this._setNet('offline', '未连接');
     this._formatJoinCode();
     try {
-      const response = await fetch('../hexgl/data/arena-track.json', { cache: 'no-store' });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      this.track = await response.json();
-      this.minimap = new TrackMap(this.el.minimap, this.track, { padding: 13, labels: false });
-      this._buildCpPips();
-      this.heroMap = new TrackMap(this.el.heroMap, this.track, { hero: true, labels: true, padding: 10 });
+      await this._loadTracks();
+      const fromQuery = new URLSearchParams(location.search).get('track');
+      const initial = this.tracksById[fromQuery] ? fromQuery : (this.tracksById.aurora ? 'aurora' : this.tracks[0]?.id);
+      this._selectTrack(initial, { rebuild: true });
     } catch (error) {
       console.error('[HexRush] track data', error);
       this._toast('赛道地图数据加载失败，请刷新页面重试', 'error', 4200);
@@ -327,7 +329,133 @@ class ArenaApp {
     if (resolve) resolve(result);
   }
 
-  // ───────────────────────────── home / REST ─────────────────────────────
+  // ───────────────────────────── tracks / REST ─────────────────────────────
+  async _loadTracks() {
+    let list = null;
+    try {
+      const response = await fetch('../hexgl/data/arena-tracks.json', { cache: 'no-store' });
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data.order)) list = data.order.map((id) => data.tracks?.[id]).filter(Boolean);
+        else if (Array.isArray(data.tracks)) list = data.tracks;
+      }
+    } catch (error) { /* fall back to the single legacy snapshot below */ }
+    if (!list || !list.length) {
+      const legacy = await fetch('../hexgl/data/arena-track.json', { cache: 'no-store' });
+      if (!legacy.ok) throw new Error(`HTTP ${legacy.status}`);
+      const t = await legacy.json();
+      t.id = t.id || 'aurora';
+      list = [t];
+    }
+    this.tracks = list;
+    this.tracksById = {};
+    for (const t of list) if (t && t.id) this.tracksById[t.id] = t;
+  }
+
+  _trackName(id = this.track?.id) {
+    const t = this.tracksById[id] || (this.track?.id === id ? this.track : null);
+    if (!t) return 'AURORA VEIL';
+    return `${t.name || t.id}${t.nameZh ? ' · ' + t.nameZh : ''}`;
+  }
+
+  _count(value, fallback) {
+    if (Array.isArray(value)) return value.length;
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  }
+
+  _selectTrack(id, { rebuild = false } = {}) {
+    const next = this.tracksById[id] || this.tracksById.aurora || this.tracks[0];
+    if (!next) return;
+    if (rebuild || !this.track || this.track.id !== next.id) {
+      this.track = next;
+      this.minimap = new TrackMap(this.el.minimap, this.track, { padding: 13, labels: false });
+      this.heroMap = new TrackMap(this.el.heroMap, this.track, { hero: true, labels: true, padding: 10 });
+      this._buildCpPips();
+    }
+    this.selectedTrackId = next.id;
+    this._renderTrackMeta();
+    this._renderTrackGrid();
+  }
+
+  _renderTrackMeta() {
+    const t = this.track;
+    if (!t) return;
+    const set = (id, text) => { if (this.el[id]) this.el[id].textContent = text; };
+    set('heroTrackName', t.name || t.id);
+    set('heroTrackNameZh', t.nameZh || '');
+    set('trackTagline', t.tagline || t.subtitle || '');
+    set('minimapTrackName', t.name || t.id);
+    const km = (Number(t.lapLength) || 0) / 1000;
+    const sec = Math.round(Number(t.lapEstimateSec) || 0);
+    const jumpN = this._count(t.jumps, 4), arrowN = this._count(t.arrows, 0);
+    set('trackStats', `全长 ${km.toFixed(1)} km · 单圈约 ${Math.floor(sec / 60)} 分 ${String(sec % 60).padStart(2, '0')} 秒 · ${jumpN} 处飞跃 · ${arrowN} 方向箭头`);
+    const tag = this.el.lobbyTrackTag;
+    if (tag) tag.textContent = `${t.name || t.id}${t.nameZh ? ' · ' + t.nameZh : ''}`;
+    const card = this.el.playCard;
+    if (card) card.style.setProperty('--track-accent', t.accent || '#5ce8ff');
+  }
+
+  _renderTrackGrid() {
+    const host = this.el.trackGrid;
+    if (!host || !this.tracks.length) return;
+    host.replaceChildren();
+    for (const t of this.tracks) {
+      const active = t.id === this.selectedTrackId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `track-card${active ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      btn.dataset.trackId = t.id;
+      btn.style.setProperty('--track-accent', t.accent || '#5ce8ff');
+      btn.style.setProperty('--track-accent-2', (t.accents && t.accents[1]) || t.accent || '#7b6cff');
+      const sec = Math.round(Number(t.lapEstimateSec) || 0);
+      btn.innerHTML = '<span class="track-card-no"></span><b class="track-card-name"></b><span class="track-card-zh"></span><small class="track-card-sub"></small><span class="track-card-meta"></span>';
+      btn.querySelector('.track-card-no').textContent = `TRACK 0${t.order || 1} · ${String(t.style || 'future').toUpperCase()}`;
+      btn.querySelector('.track-card-name').textContent = t.name || t.id;
+      btn.querySelector('.track-card-zh').textContent = t.nameZh || '';
+      btn.querySelector('.track-card-sub').textContent = t.subtitle || '';
+      btn.querySelector('.track-card-meta').textContent = `${((Number(t.lapLength) || 0) / 1000).toFixed(1)} km · 约 ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · 飞跃 ${this._count(t.jumps, 4)} · 箭头 ${this._count(t.arrows, 0)}`;
+      btn.addEventListener('click', () => {
+        if (this.phase !== 'home') return;
+        this._selectTrack(t.id);
+      });
+      host.appendChild(btn);
+    }
+  }
+
+  /** After joining a room (or on rematch), follow the track chosen by the host. */
+  _syncRoomTrack(room = this.room) {
+    const id = room?.trackId;
+    if (!id || !this.tracksById[id]) return;
+    if (this.roomTrackId === id && this.track?.id === id) return;
+    this.roomTrackId = id;
+    this._selectTrack(id);
+    const engineTrack = this.engine?.trackId;
+    if (engineTrack && engineTrack !== id) {
+      // Rooms freeze their track when created; if this client preloaded another
+      // pack, rebuild the iframe host with the room's pack instead.
+      this._resetEngine();
+      if (this.phase === 'lobby' || this.phase === 'countdown' || this.phase === 'racing') this._prepareEngine();
+    }
+  }
+
+  _resetEngine() {
+    if (this.engine) this.engine.destroy();
+    this.engine = null;
+    this.engineReady = false;
+    this.engineFailed = false;
+    this.enginePercent = 0;
+    // Swap in a clean iframe so an in-flight load of the previous track pack
+    // cannot deliver a stale 'ready' event for the new room.
+    if (this.el.gameFrame && this.el.gameFrame.parentNode) {
+      const fresh = this.el.gameFrame.cloneNode(false);
+      this.el.gameFrame.replaceWith(fresh);
+      this.el.gameFrame = fresh;
+    }
+  }
+
   async _onCreate() {
     if (this._homeBusy) return;
     const name = this._name();
@@ -339,7 +467,7 @@ class ArenaApp {
     this._setNet('busy', '正在创建房间…');
     const sentAt = Date.now();
     try {
-      const data = await arenaApi.createRoom({ name, laps, difficulty, shipId: normalizeShipId(this.shipId) });
+      const data = await arenaApi.createRoom({ name, laps, difficulty, trackId: this.selectedTrackId, shipId: normalizeShipId(this.shipId) });
       this.clock.sample(data.serverNow, sentAt, Date.now());
       this._enterSession(data);
     } catch (error) {
@@ -394,6 +522,10 @@ class ArenaApp {
     this.el.phonePairLayer.hidden = true;
     this.phase = 'lobby';
     this._socketHello = false;
+    if (this.room?.trackId && this.tracksById[this.room.trackId]) {
+      this.roomTrackId = this.room.trackId;
+      this._selectTrack(this.room.trackId);
+    }
     this._showScreen('lobby');
     this._prepareEngine();
     this._renderLobby();
@@ -562,12 +694,18 @@ class ArenaApp {
   }
 
   _prepareEngine() {
+    const trackId = this.room?.trackId && this.tracksById[this.room.trackId] ? this.room.trackId : this.selectedTrackId;
+    if (this.engine && this.engine.trackId !== trackId) this._resetEngine();
     if (!this.engine) {
       const param = Number(new URLSearchParams(location.search).get('quality'));
       const coarse = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
       const quality = [0, 1, 2].includes(param) ? param : (coarse || innerWidth < 820 ? 1 : 2);
+      this.engineReady = false;
+      this.engineFailed = false;
+      this.enginePercent = 0;
       this.engine = new EngineHost(this.el.gameFrame, {
         quality,
+        trackId,
         onReady: () => this._onEngineReady(),
         onTelemetry: (t) => this._onEngineTelemetry(t),
         onFinish: (r) => this._onEngineFinish(r),
@@ -609,8 +747,8 @@ class ArenaApp {
     line.classList.toggle('is-ready', this.engineReady);
     line.classList.toggle('is-error', this.engineFailed);
     if (this.engineFailed) this.el.preheatStatus.textContent = '赛道引擎启动失败 · 请更换支持 WebGL 的浏览器';
-    else if (this.engineReady) this.el.preheatStatus.textContent = '赛道预热完成 · 起终点、3 个检查点与全局地图已就绪';
-    else this.el.preheatStatus.textContent = `正在预热极光回旋赛道资源 ${this.enginePercent || 0}%…`;
+    else if (this.engineReady) this.el.preheatStatus.textContent = `赛道预热完成 · ${this._trackName()} 起终点、3 个检查点与全局地图已就绪`;
+    else this.el.preheatStatus.textContent = `正在预热 ${this._trackName()} 赛道资源 ${this.enginePercent || 0}%…`;
   }
 
   _connectSocket() {
@@ -676,6 +814,7 @@ class ArenaApp {
     if (!this.clock.synced) this.clock.sample(msg.serverNow, Date.now(), Date.now());
     this.room = msg.room;
     this._updateSessionHost();
+    this._syncRoomTrack(this.room);
     this._applyRoomPhoneState();
     this._hideReconnect();
     this._setNet('online', '实时房间已连接');
@@ -721,6 +860,7 @@ class ArenaApp {
     if (!this.session || !msg.room) return;
     this.room = msg.room;
     this._updateSessionHost();
+    this._syncRoomTrack(this.room);
     this._applyRoomPhoneState();
     if (this.room.phase === 'waiting') {
       if (this.phase === 'lobby') {
@@ -752,6 +892,7 @@ class ArenaApp {
     this._cleanupRaceRuntime(false);
     this.room = msg.room;
     this._updateSessionHost();
+    this._syncRoomTrack(this.room);
     this.race = {
       ...this._blankRace(), id: msg.raceId, startAt: Number(msg.startAt), laps: msg.laps, difficulty: msg.difficulty,
       active: true, serverPhase: 'countdown',
@@ -877,7 +1018,8 @@ class ArenaApp {
     const players = [...(room.players || [])].sort((a, b) => Number(b.isHost) - Number(a.isHost));
     const online = players.filter((p) => p.connected).length;
     this.el.roomCode.textContent = room.code;
-    this.el.roomMetaTag.textContent = `${room.laps} 圈${room.laps === 1 ? '冲刺' : '正赛'} · ${room.difficulty === 1 ? '专业调校' : '新秀调校'}`;
+    this.el.roomMetaTag.textContent = `${room.laps} 圈${room.laps === 1 ? '冲刺' : '正赛'} · ${room.difficulty === 1 ? '专业调校' : '新秀调校'} · ${this._trackName(room.trackId || this.track?.id)}`;
+    this.el.roomMetaTag.dataset.track = room.trackId || this.track?.id || 'aurora';
     const link = this._inviteLink();
     this.el.inviteLink.textContent = link;
     this._renderQr(link);
@@ -1272,7 +1414,7 @@ class ArenaApp {
     else title = `第 ${mine.rank} 名完赛`;
     this.el.resultTitle.textContent = title;
     this.el.resultTitle.classList.toggle('is-win', mine.rank === 1 && finished);
-    this.el.resultSubtitle.textContent = `${this.room?.laps || this.race.laps || 1} 圈${(this.room?.laps || this.race.laps) === 1 ? '冲刺' : '正赛'} · ${this.room?.difficulty === 1 ? '专业调校' : '新秀调校'} · AURORA SECTOR CIRCUIT`;
+    this.el.resultSubtitle.textContent = `${this.room?.laps || this.race.laps || 1} 圈${(this.room?.laps || this.race.laps) === 1 ? '冲刺' : '正赛'} · ${this.room?.difficulty === 1 ? '专业调校' : '新秀调校'} · ${this._trackName(this.room?.trackId || this.track?.id)}`;
     this._renderResultRows(results);
     this.el.resultMeta.replaceChildren();
     const finishedCount = results.filter((r) => r.status === 'finished').length;
@@ -1387,6 +1529,7 @@ class ArenaApp {
     this._cleanupRaceRuntime(hadActiveRace);
     this.session = null;
     this.room = null;
+    this.roomTrackId = '';
     this.phase = 'home';
     this.race = this._blankRace();
     this.telemetry = null;

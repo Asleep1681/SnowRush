@@ -51,6 +51,12 @@ function rgba(hex, alpha) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 function css(hex) { return /^#[0-9a-f]{6}$/i.test(String(hex || '')) ? hex : '#5ce8ff'; }
+function tint(hex, amount) {
+  const s = css(hex).slice(1);
+  const n = parseInt(s, 16);
+  const mix = (v) => Math.round(v + (255 - v) * amount);
+  return `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
+}
 
 /**
  * Race HUD emphasis (px at DPR 1). The player's own craft is deliberately a
@@ -97,14 +103,84 @@ export class TrackMap {
     ctx.closePath();
   }
 
+  _palette() {
+    const t = this.track || {};
+    const primary = css(t.accent || (Array.isArray(t.accents) ? t.accents[0] : '#5ce8ff'));
+    const accents = Array.isArray(t.accents) ? t.accents.map(css) : [];
+    return {
+      primary,
+      secondary: accents[1] || '#a9a1ff',
+      third: accents[2] || '#58c9ff',
+    };
+  }
+
+  _drawFeatures(layout, hero) {
+    const { ctx, track } = this;
+    if (!layout) return;
+    // Direction arrows: tiny chevrons along the racing line (v8 packs).
+    const arrows = Array.isArray(track.arrows) ? track.arrows : [];
+    if (arrows.length) {
+      ctx.save();
+      ctx.lineWidth = hero ? 1.4 : 1.0;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(226,252,255,0.66)';
+      for (const a of arrows) {
+        if (!Number.isFinite(Number(a.x)) || !Number.isFinite(Number(a.z))) continue;
+        const [x, y] = layout.project(a.x, a.z);
+        const fx = Math.sin(Number(a.yaw) || 0), fz = Math.cos(Number(a.yaw) || 0);
+        const len = hero ? 5.2 : 3.4;
+        const tipX = x + fx * len, tipY = y + fz * len;
+        ctx.globalAlpha = a.kind === 'jump' ? 0.95 : 0.62;
+        if (a.kind === 'jump') ctx.strokeStyle = '#ffd36b'; else ctx.strokeStyle = 'rgba(226,252,255,0.66)';
+        ctx.beginPath();
+        ctx.moveTo(x - fx * len - fz * len * 0.62, y - fz * len + fx * len * 0.62);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(x - fx * len + fz * len * 0.62, y - fz * len - fx * len * 0.62);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Flyable jump kickers: gold triangles.
+    const jumps = Array.isArray(track.jumps) ? track.jumps : [];
+    for (const j of jumps) {
+      if (!Number.isFinite(Number(j.x)) || !Number.isFinite(Number(j.z))) continue;
+      const [x, y] = layout.project(j.x, j.z);
+      const r = hero ? 5.4 : 3.1;
+      ctx.save();
+      ctx.fillStyle = '#ffd36b';
+      ctx.strokeStyle = 'rgba(60,36,0,0.9)';
+      ctx.lineWidth = hero ? 1.2 : 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.92, y + r * 0.72); ctx.lineTo(x - r * 0.92, y + r * 0.72);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    // Energy bulwarks that must be cleared by air: hazard-red bars.
+    const barriers = Array.isArray(track.barriers) ? track.barriers : [];
+    for (const b of barriers) {
+      if (!Number.isFinite(Number(b.x)) || !Number.isFinite(Number(b.z)) || !Number.isFinite(Number(b.halfSpan))) continue;
+      const rx = Number(b.rx) || 1, rz = Number(b.rz) || 0, hs = Number(b.halfSpan);
+      const [x1, y1] = layout.project(b.x - rx * hs, b.z - rz * hs);
+      const [x2, y2] = layout.project(b.x + rx * hs, b.z + rz * hs);
+      ctx.save();
+      ctx.strokeStyle = '#ff5b5b';
+      ctx.shadowColor = 'rgba(255,91,91,0.7)';
+      ctx.shadowBlur = hero ? 7 : 4;
+      ctx.lineWidth = hero ? 3.2 : 2.2;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   _drawRoute(focus, time = 0) {
     const { ctx, layout, track } = this;
     if (!layout) return;
     const hero = this.options.hero;
+    const pal = this._palette();
     if (hero) {
       const glow = ctx.createRadialGradient(layout.width * 0.55, layout.height * 0.42, 4, layout.width * 0.55, layout.height * 0.42, layout.width * 0.65);
-      glow.addColorStop(0, 'rgba(36,138,181,0.20)');
-      glow.addColorStop(0.58, 'rgba(13,50,86,0.08)');
+      glow.addColorStop(0, rgba(pal.primary, 0.20));
+      glow.addColorStop(0.58, rgba(pal.primary, 0.08));
       glow.addColorStop(1, 'rgba(2,9,20,0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, layout.width, layout.height);
@@ -115,18 +191,18 @@ export class TrackMap {
     this._routePath(ctx, layout);
     ctx.strokeStyle = 'rgba(11,61,88,0.42)';
     ctx.lineWidth = hero ? 19 : 12;
-    ctx.shadowColor = 'rgba(36,211,255,0.38)';
+    ctx.shadowColor = rgba(pal.primary, 0.38);
     ctx.shadowBlur = hero ? 18 : 9;
     ctx.stroke();
-    // Glowing ice rail.
+    // Glowing rail in the circuit's own accent palette.
     this._routePath(ctx, layout);
     ctx.shadowBlur = hero ? 12 : 6;
-    ctx.shadowColor = 'rgba(61,225,255,0.65)';
+    ctx.shadowColor = rgba(pal.primary, 0.65);
     const grad = ctx.createLinearGradient(0, 0, layout.width, layout.height);
-    grad.addColorStop(0, '#4fe6ff');
-    grad.addColorStop(0.48, '#89f2ff');
-    grad.addColorStop(0.76, '#a9a1ff');
-    grad.addColorStop(1, '#58c9ff');
+    grad.addColorStop(0, pal.primary);
+    grad.addColorStop(0.48, tint(pal.primary, 0.45));
+    grad.addColorStop(0.76, pal.secondary);
+    grad.addColorStop(1, pal.third);
     ctx.strokeStyle = grad;
     ctx.lineWidth = hero ? 8.5 : 5.2;
     ctx.stroke();
@@ -144,7 +220,7 @@ export class TrackMap {
       // Subtle engineering grid behind the glowing circuit.
       ctx.save();
       ctx.globalAlpha = 0.15;
-      ctx.strokeStyle = '#4fe6ff';
+      ctx.strokeStyle = pal.primary;
       ctx.lineWidth = 0.65;
       for (let x = 18; x < layout.width; x += 34) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, layout.height); ctx.stroke();
@@ -154,6 +230,8 @@ export class TrackMap {
       }
       ctx.restore();
     }
+
+    this._drawFeatures(layout, hero);
 
     // Checkpoints 01–03 at the centreline.
     track.checkpoints.forEach((cp, idx) => {

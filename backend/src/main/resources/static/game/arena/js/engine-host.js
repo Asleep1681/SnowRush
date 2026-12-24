@@ -5,10 +5,18 @@
  */
 import { NEUTRAL_INPUT } from './controls.js';
 
+const TRACK_IDS = Object.freeze(['aurora', 'magma', 'neon', 'cryo', 'solar']);
+
+export function normalizeTrackId(value) {
+  const id = String(value || '').trim().toLowerCase();
+  return TRACK_IDS.includes(id) ? id : 'aurora';
+}
+
 export class EngineHost {
-  constructor(iframe, { onReady, onTelemetry, onFinish, onSector, onError, onLoading, quality = 1 } = {}) {
+  constructor(iframe, { onReady, onTelemetry, onFinish, onSector, onError, onLoading, quality = 1, trackId = 'aurora' } = {}) {
     this.iframe = iframe;
     this.quality = quality;
+    this.trackId = normalizeTrackId(trackId);
     this.onReady = onReady || (() => {});
     this.onTelemetry = onTelemetry || (() => {});
     this.onFinish = onFinish || (() => {});
@@ -30,11 +38,16 @@ export class EngineHost {
     // otherwise be zero and WebGL would allocate a 0×0 canvas).
     this.viewportWidth = Math.max(window.innerWidth || 844, window.innerHeight || 390);
     this.viewportHeight = Math.min(window.innerWidth || 844, window.innerHeight || 390);
-    this.iframe.addEventListener('load', () => {
-      this._post({ type: 'boot', quality: this.quality, hud: false, width: this.viewportWidth, height: this.viewportHeight });
+    this._loadHandler = () => {
+      this._post({
+        type: 'boot', quality: this.quality, hud: false, trackId: this.trackId,
+        width: this.viewportWidth, height: this.viewportHeight,
+      });
       this.booted = true;
-    }, { once: true });
-    this.iframe.src = `../hexgl/race.html?v=7&arena=1&q=${this.quality}`;
+    };
+    this.iframe.addEventListener('load', this._loadHandler, { once: true });
+    // The track pack is chosen at iframe script-load time (?track=aurora|magma|neon|cryo|solar).
+    this.iframe.src = `../hexgl/race.html?v=7&arena=1&track=${encodeURIComponent(this.trackId)}&q=${this.quality}`;
   }
 
   _post(message) {
@@ -82,5 +95,11 @@ export class EngineHost {
 
   pause(paused) { this._post({ type: 'pause', paused: !!paused }); }
   abort() { this._post({ type: 'abort' }); }
-  destroy() { window.removeEventListener('message', this._listener); }
+  destroy() {
+    window.removeEventListener('message', this._listener);
+    if (this._loadHandler) this.iframe.removeEventListener('load', this._loadHandler);
+    this.loaded = false;
+    this.ready = false;
+    this.booted = false;
+  }
 }

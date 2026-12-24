@@ -18,6 +18,11 @@
   var TAU = Math.PI * 2;
   var PASSED = 0x63ffc6;
 
+  function trackTitle() {
+    var t = root.HEXRUSH_ACTIVE_TRACK;
+    return (t && t.name) ? String(t.name) : 'AURORA VERTIGO';
+  }
+
   function gateMath(g) {
     return {
       id: g.id, label: g.label, halfWidth: g.halfWidth,
@@ -172,8 +177,9 @@
     g.beginPath(); g.moveTo(23, 65); g.lineTo(40, 48); g.lineTo(40, 209); g.lineTo(23, 192); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(1001, 65); g.lineTo(984, 48); g.lineTo(984, 209); g.lineTo(1001, 192); g.closePath(); g.fill();
     // Eyebrow
-    var eyebrow = kind === 'start' ? 'AURORA VERTIGO  //  LAUNCH GRID'
-      : kind === 'finish' ? 'AURORA VERTIGO  //  TIMING PLANE' : 'AURORA VERTIGO  //  SECTOR TIMING';
+    var title = trackTitle();
+    var eyebrow = kind === 'start' ? title + '  //  LAUNCH GRID'
+      : kind === 'finish' ? title + '  //  TIMING PLANE' : title + '  //  SECTOR TIMING';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '600 23px "Bahnschrift", "Segoe UI", sans-serif';
     g.fillStyle = 'rgba(163,229,249,0.82)';

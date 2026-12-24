@@ -25,18 +25,24 @@ if (-not $LanIp) {
     # Prefer the interface that currently carries the default route. When the PC
     # joins a phone hotspot, Wi-Fi/DHCP is the reachable path while a disconnected
     # Ethernet/virtual adapter can still appear earlier in NetworkInterface order.
+    # Proxy/VPN TUN adapters (Clash/Mihomo/Wintun etc.) often own the lowest-metric
+    # default route and use benchmark IPs such as 198.18.0.1; they are not reachable
+    # by the phone and must never be written into the LAN certificate.
+    $virtualPattern = '(?i)mihomo|clash|sing-box|v2ray|wintun|wireguard|tailscale|zerotier|openvpn|tun|tap|vpn|loopback|meta'
+    $privateIpv4 = '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'
     $defaultRoute = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+        Where-Object { $_.InterfaceAlias -notmatch $virtualPattern } |
         Sort-Object @{ Expression = { [int]$_.RouteMetric + [int]$_.InterfaceMetric } } |
         Select-Object -First 1
     if ($defaultRoute) {
         $preferred = Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $defaultRoute.ifIndex -ErrorAction SilentlyContinue |
-            Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+            Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -match $privateIpv4 } |
             Select-Object -First 1
         if ($preferred) { $LanIp = $preferred.IPAddress }
     }
     if (-not $LanIp) {
         $candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-            Where-Object { $_.AddressState -eq 'Preferred' -and $_.PrefixOrigin -in @('Dhcp', 'Manual') -and $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }
+            Where-Object { $_.AddressState -eq 'Preferred' -and $_.InterfaceAlias -notmatch $virtualPattern -and $_.IPAddress -match $privateIpv4 }
         if ($candidates) { $LanIp = ($candidates | Select-Object -First 1).IPAddress }
     }
     if (-not $LanIp) { throw '未自动识别局域网 IPv4，请传 -LanIp 192.168.x.x。' }

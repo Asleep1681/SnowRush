@@ -215,4 +215,7 @@ test('手机输入可靠性：旧体感样本会失效，推进按钮可覆盖�
   assert.match(app, /if \(throttleButton && !brakeButton\) base\.brake = 0/);
   assert.match(app, /neutralizeTiltOutput\(\);\s*sendInput\(true\);\s*\}\s*releaseAllKeys\(true\)/, '切后台前要清空旧体感输出');
   assert.match(ws, /Number\(ws\.bufferedAmount\) > 1024/);
+  assert.match(app, /window\.addEventListener\('pageshow', resumeLink\)/, '浏览器恢复页面时要补发探测与输入');
+  assert.match(app, /window\.addEventListener\('online', resumeLink\)/);
+  assert.match(app, /state\.started && state\.wakeEnabled && !state\.wakeLock/, '屏幕解锁时要重新申请常亮锁');
 });

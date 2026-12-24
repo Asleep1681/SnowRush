@@ -415,6 +415,19 @@ test('resume：rejected / stopped 状态下不重连', () => {
   assert.equal(FakeWS.instances.length, 1);
 });
 
+test('resume：仍处于有效期的配对立即补发 ping 探测，不等待周期心跳', () => {
+  const env = setup({ watchdogMs: 60000 });
+  const { clock, conn } = env;
+  conn.start();
+  const ws = env.pair(); // t=0：配对首包 ping
+  clock.advance(5000); // t=5000：一次周期心跳
+  const before = ws.sent.length;
+  conn.resume();
+  assert.equal(ws.sent.length, before + 1);
+  assert.deepEqual(JSON.parse(ws.sent[ws.sent.length - 1]), { type: 'ping', t: 5000 });
+  assert.equal(conn.state, 'paired');
+});
+
 test('send：仅配对成功后发送；超长消息拒绝；stop 后不再发送', () => {
   const env = setup();
   const { conn, clock } = env;

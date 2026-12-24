@@ -105,7 +105,7 @@ public class GatewayServer {
         }
         log.info("Netty 网关监听端口 {}", actualPort);
 
-        // 心跳超时扫描：20 秒无消息的通道强制关闭
+        // 心跳超时扫描：默认 45 秒无消息才强制关闭（见 snowrush.pair.heartbeat-timeout-seconds）
         scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "gateway-heartbeat-scanner");
             t.setDaemon(true);

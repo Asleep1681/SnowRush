@@ -170,6 +170,9 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             return;
         }
         heartbeatTracker.touch(ch);
+        // 旧单人配对码原本从签发起固定 10 分钟过期；正在比赛的活跃通道继续
+        // 有输入/心跳时应滑动续期，否则第 10 分钟会无提示地失去转发。
+        pairService.touch(new ChannelImpl(ch));
         String payload = text.text();
         try {
             JsonNode node = json.readTree(payload);

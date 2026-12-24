@@ -48,7 +48,7 @@ public class PairService {
     public static final class PairState {
         private final String code;
         private final long userId;
-        private final long expiresAtMillis;
+        private volatile long expiresAtMillis;
         private final Map<Channel, PairState> channelIndex;
         private Channel player;
         private Channel controller;
@@ -110,6 +110,16 @@ public class PairService {
             if (old != null) {
                 channelIndex.remove(old);
             }
+        }
+
+        /**
+         * 活跃会话滑动续期：只要手柄或电脑端仍在收发输入/心跳，就不能在开局
+         * 10 分钟后把正在比赛的双人通道清理掉。只有双方都停止活动超过 TTL
+         * （或从未完成配对的等待码到期）才由 lookup/evictExpired 回收。
+         */
+        public synchronized void touch(long now, long ttlMs) {
+            long renewed = now + Math.max(1000L, ttlMs);
+            if (renewed > expiresAtMillis) expiresAtMillis = renewed;
         }
 
         public boolean isExpired(long now) {
@@ -297,6 +307,12 @@ public class PairService {
 
     public PairState lookupByChannel(Channel ch) {
         return channelIndex.get(ch);
+    }
+
+    /** 任意来自已绑定通道的消息（心跳/输入/事件/遥测）都为该次配对滑动续期。 */
+    public void touch(Channel ch) {
+        PairState state = ch == null ? null : channelIndex.get(ch);
+        if (state != null) state.touch(System.currentTimeMillis(), props.codeTtlSeconds() * 1000L);
     }
 
     /** 供网关层与测试观察内部状态。 */

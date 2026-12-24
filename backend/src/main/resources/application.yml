@@ -34,7 +34,9 @@ snowrush:
     ttl-minutes: 120
   pair:
     code-ttl-seconds: 600   # 配对码 10 分钟有效
-    heartbeat-timeout-seconds: 20
+    # 手机热点/手机浏览器后台定时器会短暂抖动；45 秒才清理真正失活的通道，
+    # 避免 20 秒边界和客户端重连赛跑导致手柄被误判离线。
+    heartbeat-timeout-seconds: ${GATEWAY_HEARTBEAT_TIMEOUT_SECONDS:45}
     # 微信扫码使用的手柄 LAN 明文入口（仅 HTTPS 主站时需要；手机浏览器会拒绝自签 HTTPS）
     # 默认纯 HTTPS/WSS：手机必须处于安全上下文才能使用陀螺仪。
     # 如需兼容不支持可信证书的旧内置浏览器，可显式设置两个非零端口开启明文回退。

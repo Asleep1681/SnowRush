@@ -46,7 +46,7 @@ npm test               # core + ws/重连 + 真实 TCP/RFC6455 mock 网关，共
 
 输入默认值：`steer/airbrake ∈ [-1,1]`（左负右正），`throttle/brake/drift ∈ [0,1]`。体感通过重力向量在屏幕上的投影相对校准中立位计算，带低通、死区、线性量程和屏幕旋转补偿。按钮可多点同时按住；`composeInput` 将推进 / 刹车 / 漂移按钮强制为 1，不会改变当前的倾斜转向量。按钮点击本身不再占用触觉振动，振动只用于 PC 真实碰撞。
 
-## 协议 v3（`window.ControllerCore`，`VERSION 3.0.0`）
+## 协议 v3（`window.ControllerCore`，`VERSION 3.0.1`）
 
 ```json
 {"type":"input","seq":12,"steer":-0.35,"throttle":0.8,"brake":0,"airbrake":0,"drift":1}

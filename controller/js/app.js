@@ -644,7 +644,20 @@
       sentinel.addEventListener('release', function () {
         if (state.wakeLock === sentinel) {
           state.wakeLock = null;
-          if (document.visibilityState === 'visible') setWake('off', '关');
+          // Some Android browsers release a screen wake lock after a while or
+          // during a transient visibility change. Keep the controller awake by
+          // re-acquiring it while the page is visibly paired, instead of silently
+          // letting the screen sleep and freezing the sensor/WebSocket timers.
+          if (document.visibilityState === 'visible' && state.started && state.wakeEnabled) {
+            setWake('off', '重新获取…');
+            setTimeout(function () {
+              if (state.started && state.wakeEnabled && !state.wakeLock && document.visibilityState === 'visible') {
+                requestWakeLock();
+              }
+            }, 600);
+          } else {
+            setWake('off', '关');
+          }
         }
       });
     } catch (err) {
@@ -1321,6 +1334,22 @@
     el.confirmCancel.addEventListener('click', function () { hideOverlay('confirm'); });
     el.confirmOk.addEventListener('click', function () { doRestart(); });
 
+    // Hotspot hand-off, screen unlock and bfcache restore may resume timers late.
+    // Ask the connection manager to probe/accelerate reconnect and push a fresh
+    // input immediately instead of waiting for the next frozen timer tick.
+    const resumeLink = function () {
+      if (!state.conn || state.conn.state === 'rejected' || state.conn.state === 'stopped') return;
+      state.conn.resume();
+      if (isPaired()) {
+        startTicker();
+        sendInput(true);
+      }
+      if (state.started) requestWakeLock();
+    };
+    window.addEventListener('online', resumeLink);
+    window.addEventListener('pageshow', resumeLink);
+    window.addEventListener('focus', resumeLink);
+
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('keyup', onKeyUp);
     // 失焦（切换窗口 / Alt+Tab）时松开所有键盘按键，避免角色持续前进或转向
@@ -1353,6 +1382,10 @@
         requestWakeLock();
         if (state.conn && state.conn.state !== 'rejected' && state.conn.state !== 'stopped') {
           state.conn.resume();
+        }
+        if (isPaired()) {
+          startTicker();
+          sendInput(true);
         }
         if (tilt.status === 'active' && tilt.want) {
           scheduleRecalibrate(350, '已回到前台，已重新校准');

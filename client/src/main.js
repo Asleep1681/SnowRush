@@ -137,14 +137,20 @@ class App {
     } else if (status === 'open') {
       if (!this.net?.paired) this._pairStatusFn?.('网关已连接，等待手机手柄扫描二维码…');
     } else if (status === 'paired') {
+      this._gatewayDropNotified = false;
       this.input.setMobileConnected(true);
       this._pairStatusFn?.('手机手柄已连接 ✓ 可以返回大厅选择赛制', 'ok');
       this.ui.toast('手机手柄已连接 · 陀螺仪转向 / 按键漂移', 'ok');
+    } else if (status === 'reconnecting') {
+      this.input.setMobileConnected(false);
+      this._pairStatusFn?.('网关连接中断，正在自动重连…', 'err');
     } else if (status === 'closed') {
       this.input.setMobileConnected(false);
-      this._pairStatusFn?.('网关连接已断开，请返回大厅重新配对', 'err');
-      if (this.inRace) this.ui.toast('手机网关已断开，可继续用键盘完成比赛', 'error', 3600);
-      this.net = null;
+      this._pairStatusFn?.('网关连接中断，正在自动重连…', 'err');
+      if (this.inRace && !this._gatewayDropNotified) {
+        this._gatewayDropNotified = true;
+        this.ui.toast('手机网关暂时抖动，正在自动重连；键盘仍可继续比赛', 'error', 3600);
+      }
     }
   }
 

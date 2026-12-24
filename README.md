@@ -111,14 +111,14 @@ https://localhost:8443/
 
 ```powershell
 cd F:\snow\SnowRush\client
-node --test tests/*.test.mjs                         # v7.2: 31/31
+node --test tests/*.test.mjs                         # v7.3: 32/32
 node node_modules\vite\bin\vite.js build             # Vite 生产构建
 node ..\tools\sync-static.mjs                        # 同步 client/dist → backend static
 
 cd F:\snow\SnowRush\backend
-mvn test                                             # v7.2: 41/41（含热点引导 URL/证书下载/手柄配对/路由）
+mvn test                                             # v7.3: 43/43（含热点引导、旧会话滑动续期、真实网关过期续期、手柄配对/路由）
 cd F:\snow\SnowRush\controller
-node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs  # 56/56（含旧姿态失效/拥塞丢弃）
+node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs  # 57/57（含旧姿态失效/拥塞丢弃/恢复探测）
 ```
 
 v7.1 在 Chrome136 headless、真实 Spring Boot(H2,dev)+Netty、三独立 Chrome 进程（房主电脑/访客电脑/Android 移动模拟）中验证：

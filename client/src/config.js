@@ -48,7 +48,11 @@ export const CONFIG = {
 
   net: {
     heartbeatMs: 5000,
-    disconnectMs: 20000,
+    // 服务端在 45 秒无入站消息时才清理通道；电脑端多等一会再主动重建，
+    // 避免手机热点短暂卡顿引起两端同时断开、互相错过重连。
+    disconnectMs: 35000,
+    reconnectBaseMs: 500,
+    reconnectMaxMs: 5000,
     scoreSubmitTimeoutMs: 8000,
     mobileInputTimeoutMs: 600,
   },

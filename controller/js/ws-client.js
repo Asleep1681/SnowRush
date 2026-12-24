@@ -183,6 +183,13 @@
       if (this._state === STATES.PAIRED && silent > this.offlineMs) {
         this.log('resume: 已 ' + Math.round(silent) + 'ms 无消息，强制重连');
         this._dropSocket(this._ws, 4004, 'resume-stale');
+      } else if (this._state === STATES.PAIRED && this._ws.readyState === 1) {
+        // Returning from background/network hand-off: probe immediately instead
+        // of waiting up to five seconds for the periodic heartbeat tick.
+        const t = this.now();
+        this._lastPingT = t;
+        this._stats.pings += 1;
+        this._sendRaw(this._ws, JSON.stringify(Core.buildPingMessage(t)));
       }
     }
   };

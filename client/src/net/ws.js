@@ -12,11 +12,27 @@ export class NetClient {
     this._heartbeatTimer = null;
     this._lastMsgAt = 0;
     this._pendingScore = null;
+    this._reconnectTimer = null;
+    this._reconnectAttempt = 0;
+    this._manualClose = true;
+    this._options = null;
   }
 
   connect({ role = 'player', code = null } = {}) {
-    this.close();
-    this._setStatus('connecting');
+    this._options = { role, code: code || null };
+    this._manualClose = false;
+    this._reconnectAttempt = 0;
+    this._clearReconnectTimer();
+    this._teardownSocket();
+    this._openSocket();
+    return this;
+  }
+
+  _openSocket() {
+    const { role = 'player', code = null } = this._options || {};
+    this._setStatus(this._reconnectAttempt > 0 ? 'reconnecting' : 'connecting', {
+      attempt: this._reconnectAttempt,
+    });
     const { wsBase } = deriveEndpoints();
     const base = String(wsBase).replace(/\/+$/, '');
     const gateway = base.endsWith('/ws') ? base : `${base}/ws`;
@@ -33,6 +49,7 @@ export class NetClient {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.connected = true;
+      this._reconnectAttempt = 0;
       this._lastMsgAt = Date.now();
       this._startHeartbeat();
       this._setStatus('open');
@@ -71,7 +88,6 @@ export class NetClient {
       this._handleClose();
     };
     ws.onerror = () => { /* onclose 随后触发 */ };
-    return this;
   }
 
   _sendRaw(obj) {
@@ -148,10 +164,14 @@ export class NetClient {
 
   _handleClose() {
     const wasConnected = this.connected || this.paired;
+    const ws = this.ws;
+    this.ws = null;
     this.connected = false;
     this.paired = false;
     this._stopHeartbeat();
-    this.ws = null;
+    if (ws) {
+      try { ws.close(); } catch (e) { /* already closed */ }
+    }
     if (this._pendingScore) {
       clearTimeout(this._pendingScore.timer);
       const pending = this._pendingScore;
@@ -159,17 +179,43 @@ export class NetClient {
       pending.resolve({ ok: false, error: '连接已断开' });
     }
     if (wasConnected) this._setStatus('closed');
+    if (!this._manualClose && this._options) this._scheduleReconnect();
+  }
+
+  _scheduleReconnect() {
+    if (this._manualClose || !this._options || this._reconnectTimer) return;
+    this._reconnectAttempt += 1;
+    const base = Math.max(100, Number(CONFIG.net.reconnectBaseMs) || 500);
+    const max = Math.max(base, Number(CONFIG.net.reconnectMaxMs) || 5000);
+    const delay = Math.min(max, base * (2 ** Math.min(4, this._reconnectAttempt - 1)));
+    this._setStatus('reconnecting', { delayMs: delay, attempt: this._reconnectAttempt });
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      if (this._manualClose || this.ws) return;
+      this._openSocket();
+    }, delay);
+  }
+
+  _clearReconnectTimer() {
+    if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+  }
+
+  _teardownSocket() {
+    this._stopHeartbeat();
+    const ws = this.ws;
+    this.ws = null;
+    this.connected = false;
+    this.paired = false;
+    if (ws) {
+      try { ws.close(); } catch (e) { /* ignore */ }
+    }
   }
 
   close() {
-    this._stopHeartbeat();
-    if (this.ws) {
-      const ws = this.ws;
-      this.ws = null;
-      try { ws.close(); } catch (e) { /* ignore */ }
-    }
-    this.connected = false;
-    this.paired = false;
+    this._manualClose = true;
+    this._clearReconnectTimer();
+    this._teardownSocket();
   }
 
   _setStatus(status, detail) {

@@ -113,7 +113,9 @@ test('v5 清晰度：默认高质量启用超采样/MSAA/各向异性，HUD 与�
   const hud = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'HUD.js'), 'utf8');
   const cfg = fs.readFileSync(path.join(root, 'client', 'src', 'config.js'), 'utf8');
   assert.match(cfg, /quality:\s*2,/);
-  assert.match(hex, /this\.renderPixelRatio = this\.quality > 2 \? 2\.0 : Math\.min\(2\.0, Math\.max\(1\.5, nativeDpr\)\)/);
+  assert.match(hex, /this\.renderPixelRatio = Math\.max\(2\.0, Math\.min\(2\.5, nativeDpr\)\)/);
+  const city = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'tracks', 'Cityscape.js'), 'utf8');
+  assert.match(city, /materials\.ship = bkcore\.Utils\.createNormalMaterial\(\{[\s\S]*?perPixel: true[\s\S]*?\}\);/);
   assert.match(hex, /antialias: this\.quality >= 2/);
   assert.match(hex, /new THREE\.WebGLRenderTarget\( this\.renderWidth, this\.renderHeight/);
   assert.match(hex, /this\.renderer\.getMaxAnisotropy/);

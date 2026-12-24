@@ -31,28 +31,28 @@
     ]
   },
   "elevation": {
-    "min": 90.0001,
-    "max": 414.6072,
-    "range": 324.6071,
-    "maxGrade": 0.095,
+    "min": 90.0046,
+    "max": 543.5151,
+    "range": 453.5105,
+    "maxGrade": 0.16,
     "terms": [
       {
+        "k": 5,
+        "amp": 0.26,
+        "phase": -0.25,
+        "sharp": 2.4
+      },
+      {
         "k": 1,
-        "amp": 1.0,
-        "phase": 3.0,
-        "sharp": 1.3
+        "amp": 0.95,
+        "phase": -0.46,
+        "sharp": 3.63
       },
       {
         "k": 3,
-        "amp": 0.24,
-        "phase": 2.1,
-        "sharp": 1.3
-      },
-      {
-        "k": 5,
-        "amp": 0.07,
-        "phase": 0.0,
-        "sharp": 1.2
+        "amp": 0.3,
+        "phase": 1.85,
+        "sharp": 3.37
       }
     ]
   },
@@ -68,15 +68,15 @@
   "outputs": {
     "collision": {
       "path": "client/public/hexgl/textures/tracks/cryo/collision.png",
-      "sha256": "e390174dff4b44fe740ad2b5fd89bdc5cfc6292efed16197ac46e480acb64c2f",
-      "bytes": 35783,
+      "sha256": "5e40833626c51ac9e680a15f02a407ec21709d8cb59ad4d55f305596ad03013e",
+      "bytes": 35741,
       "roadPixels": 243323,
       "ringPixels": 44373,
       "barrierPixels": {
-        "cryo-bulwark-1": 79,
-        "cryo-bulwark-2": 79,
-        "cryo-bulwark-3": 78,
-        "cryo-bulwark-4": 79
+        "cryo-bulwark-1": 44,
+        "cryo-bulwark-2": 45,
+        "cryo-bulwark-3": 44,
+        "cryo-bulwark-4": 44
       },
       "rampPixels": {
         "cryo-jump-1": 352,
@@ -87,8 +87,8 @@
     },
     "height": {
       "path": "client/public/hexgl/textures/tracks/cryo/height.png",
-      "sha256": "093cd86bbb81b4ecea31bc1502f9c7bdc262a353be99748f686d90185ee10d6d",
-      "bytes": 106905
+      "sha256": "e9bb2c56554aefb80ea0124e926f35fea4a5eeb4b9ee8b2a1a237206196035de",
+      "bytes": 109619
     }
   }
 }

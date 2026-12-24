@@ -1,6 +1,6 @@
 # v8 FIVE FUTURE CIRCUITS · 五条 3D 未来赛道包
 
-> 版本 `8.2`（赛道数据 schema 仍为 `version: 8`）。所有赛道由 `tools/build-tracks.py` 离线生成，运行时不改物理图；游戏入口 `race.html?track=<id>` 选择赛道包。v8.1 为五条赛道加入螺旋/旋涡造型与主题化场外 3D 景观；v8.2 把五条赛道升级为**真正立体盘旋的高架赛道**：路面沿单圈高程剖面爬升/俯冲（垂直落差 279–397 世界单位、最大坡度 9.5%），高架以桥墩落地，地面按高程开挖峡谷/路堤。
+> 版本 `8.3`（赛道数据 schema 仍为 `version: 8`）。所有赛道由 `tools/build-tracks.py` 离线生成，运行时不改物理图；游戏入口 `race.html?track=<id>` 选择赛道包。v8.1 为五条赛道加入螺旋/旋涡造型与主题化场外 3D 景观；v8.2 把五条赛道升级为**真正立体盘旋的高架赛道**；v8.3 进一步加深立体感（落差 309–642 世界单位、最大坡度 16%、每圈 3–7 个峰顶），并把 4 处飞跃改为**可选**：能量闸只封住跳台走廊，两侧各留 ≥24 宽车道，不飞跃也能直接绕过。
 
 ## 1. 需求对照
 
@@ -16,19 +16,19 @@
 
 | id | 名称 | 拓扑 | 长度 | 单圈估算 | 最小半径 | 最小间距 | 跳台/路障/箭头 | 高程范围（落差） |
 |---|---|---|---:|---:|---:|---:|---|---|
-| aurora | AURORA VEIL 极光回旋 | 双螺旋涡旋（外旋 + 反向内旋） | 27 461 | 81.9 s | 152.0 | 318.3 | 4 / 4 / 34 | 90–487（397） |
-| magma | MAGMA RIFT 熔核裂谷 | 七刃旋涡星环（swirl +0.38） | 21 022 | 88.5 s | 123.6 | 612.6 | 4 / 4 / 36 | 90–369（279） |
-| neon | NEON DISTRICT 霓虹街区 | 旋涡扭转八直道街区（swirl -0.30） | 22 730 | 92.9 s | 121.8 | 153.6 | 4 / 4 / 39 | 90–397（307） |
-| cryo | CRYO CRESCENT 霜晶新月 | 五瓣旋涡晶花（swirl -0.30） | 22 546 | 80.9 s | 124.5 | 724.2 | 4 / 4 / 35 | 90–415（325） |
-| solar | SOLAR PORT 金曜星港 | 旋涡扭转八臂齿环（swirl -0.28） | 20 837 | 99.5 s | 123.5 | 272.4 | 4 / 4 / 38 | 90–378（288） |
+| aurora | AURORA VEIL 极光回旋 | 双螺旋涡旋（外旋 + 反向内旋） | 27 461 | 81.9 s | 152.0 | 318.3 | 4 / 4 / 34 | 90–732（642，3 峰） |
+| magma | MAGMA RIFT 熔核裂谷 | 七刃旋涡星环（swirl +0.38） | 21 022 | 88.5 s | 123.6 | 612.6 | 4 / 4 / 36 | 90–610（520，4 峰） |
+| neon | NEON DISTRICT 霓虹街区 | 旋涡扭转八直道街区（swirl -0.30） | 22 730 | 92.9 s | 121.8 | 153.6 | 4 / 4 / 39 | 90–401（311，6 峰） |
+| cryo | CRYO CRESCENT 霜晶新月 | 五瓣旋涡晶花（swirl -0.30） | 22 546 | 80.9 s | 124.5 | 724.2 | 4 / 4 / 35 | 90–544（454，5 峰） |
+| solar | SOLAR PORT 金曜星港 | 旋涡扭转八臂齿环（swirl -0.28） | 20 837 | 99.5 s | 123.5 | 272.4 | 4 / 4 / 38 | 90–399（309，7 峰） |
 
-生成流程：参数化稠密折线（`spiral_double_dense` 双螺旋 / 既有星环·街区·花环·齿环）→ 可选 `swirl_dense` 旋涡剪切（`phi += k * r / 1000`）→ `resample_closed(30)` → 最多 5 轮 `curvature_relief(rmin=124)` → `align_launch`（最直段切线朝 +Z）→ 自交间距校验 → `make_elevation` 周期高程剖面（缩放至最大坡度 9.5%）→ `make_height`（高密度中心线 KD-Tree 高程场写入 `height.png`）→ 高斯丘陵地形 → `build_jumps`（曲率窗口 + 落点对齐评分，避免急弯落点）→ 箭头（不足 8 个直行箭头自动补足）→ START / 3 CP / FINISH 门 → 主题与 PNG 烘焙。
+生成流程：参数化稠密折线（`spiral_double_dense` 双螺旋 / 既有星环·街区·花环·齿环）→ 可选 `swirl_dense` 旋涡剪切（`phi += k * r / 1000`）→ `resample_closed(30)` → 最多 5 轮 `curvature_relief(rmin=124)` → `align_launch`（最直段切线朝 +Z）→ 自交间距校验 → `make_elevation` 周期高程剖面（缩放至最大坡度 16%）→ `make_height`（高密度中心线 KD-Tree 高程场写入 `height.png`）→ 高斯丘陵地形 → `build_jumps`（曲率窗口 + 落点对齐评分，避免急弯落点）→ 箭头（不足 8 个直行箭头自动补足）→ START / 3 CP / FINISH 门 → 主题与 PNG 烘焙。
 
 ## 3. 物理图约定
 
 - 尺寸 2048×2048，世界 6000，`RATIO = 2048/6000`。
 - `collision.png`：`R=255` 可行驶、`R=160` 实体路障/非致命墙、`R=0` 虚空。
-- `height.png`：24-bit 小端高度 `v = r + g*255 + b*65025`；`v/10 - 1` 为甲板高度，`v >= 16777` 无效；船体物理高度 `v/10 + 4`。v8.2 起路面与路肩像素写入高程剖面的绝对甲板高度（90–487），跳台在剖面之上叠加 `rise=12`；虚空像素仍为无效值。
+- `height.png`：24-bit 小端高度 `v = r + g*255 + b*65025`；`v/10 - 1` 为甲板高度，`v >= 16777` 无效；船体物理高度 `v/10 + 4`。v8.2 起路面与路肩像素写入高程剖面的绝对甲板高度（90–732），跳台在剖面之上叠加 `rise=12`；虚空像素仍为无效值。
 - 跳台：`surface = footDeck + (lipDeck - footDeck) * u + rise * u + 0.18`；路障覆盖 `|u| <= thickness + 0.3` 且 `|v| <= halfSpan + 0.15`，两侧留绕行车道（不冲坡只能减速绕行）。
 - 每条赛道输出：`client/public/hexgl/textures/tracks/<id>/{collision,height}.png`，清单记录 SHA-256 与像素统计。
 
@@ -92,3 +92,55 @@
 - `ns.terrainHeight()` 保留解析丘陵并叠加高架开挖：距中心线 `halfWidth + 205` 内取 `min(丘陵, 甲板 - 22 - 0.85·d)`（下限 5），使低段路面下方形成峡谷、高段高架悬在丘陵之上；地面网格加密到 `PlaneGeometry(9800, 9800, 160, 160)`。
 - 桥梁、箭头、能量闸、门架、跳台视觉与落点靶高度均来自 `height.png` 或 `routeY`，因此物理与画面完全一致（`ShipControls.heightCheck` 依据高度图自动给出爬坡/俯冲姿态）。
 - 预览图 `design/previews/tracks-v8-overview.png` 每格底部新增高程剖面 sparkline 与 `elev min-max / range / grade max` 标注。
+
+## 9. 更深立体起伏与可选飞跃（v8.3）
+
+### 高程升级（`tools/build-tracks.py`）
+- `GRADE_MAX` 9.5% → **16%**，`ELEV_SPAN_MAX` 760 → **920**，`ELEV_MIN_RANGE` 220 → **280**；仍是 `amp * tanh(sharp * sin(2πk·s + phase)) / tanh(sharp)` 周期项，尖峰平台更陡、更像过山车。
+- 五条赛道高程剖面（互不相同，峰数也各不相同）：
+
+| 赛道 | 甲板高度 | 落差 | 峰顶数 | 最大坡度 | 备注 |
+|---|---|---:|---:|---:|---|
+| aurora | 90–732 | 642 | 3 | 16% | 双层极光高架，单峰最高 |
+| magma | 90–610 | 520 | 4 | 16% | 四起四落熔岩阶地 |
+| neon | 90–401 | 311 | 6 | 16% | 高架街区逐层起伏 |
+| cryo | 90–544 | 454 | 5 | 16% | 五瓣晶脉峰谷 |
+| solar | 90–399 | 309 | 7 | 16% | 七层轨道层叠 |
+
+- `height.png`、出生点、门架、路障、箭头与跳台 `footDeck/lipDeck/targetDeck` 全部读取同一剖面；高度探测容差按坡度放宽到 1.0 世界单位（≈grade×5）。
+
+### 可选飞跃（`BULWARK_HALF = 19.6`）
+- 能量闸（bulwark）只覆盖跳台走廊：`halfSpan = 19.6`（跳台半宽 17 + 2.6），两侧各留 `bypass = halfWidth - halfSpan`（24.3–27.3）的完整车道。
+- 玩家可冲上跳台起飞越过闸门，也可从任一侧宽车道直接通过，不强制飞跃；`barriers[].optional = true`。
+- 运行时 `buildBarriers` 按 `halfSpan` 生成墙体、端柱与两侧车道指示条，墙体变窄后侧道提示自动居中。
+
+### 清晰度与船体（v8.3）
+- 渲染：`quality >= 2` 时 `renderPixelRatio = max(2.0, min(2.5, dpr))`（PC 端 2× 超采样），船体轮廓与路面线条更锐利。
+- 船体：`Cityscape.js` 中 `materials.ship` 改为逐像素光照（`perPixel: true`，`normalScale: 1.25`，`shininess: 58`，常亮 `0x5a5a5a`），法线高光更平滑。
+- 路面/路肩纹理 2× 栅格化、各向异性 16（沿用 v8.2.1）。
+
+## 9. 更深立体起伏与可选飞跃（v8.3）
+
+### 高程升级（`tools/build-tracks.py`）
+- `GRADE_MAX` 9.5% → **16%**，`ELEV_SPAN_MAX` 760 → **920**，`ELEV_MIN_RANGE` 220 → **280**；仍是 `amp * tanh(sharp * sin(2πk·s + phase)) / tanh(sharp)` 周期项，尖峰平台更陡、更像过山车。
+- 五条赛道高程剖面（互不相同，峰数也各不相同）：
+
+| 赛道 | 甲板高度 | 落差 | 峰顶数 | 最大坡度 | 备注 |
+|---|---|---:|---:|---:|---|
+| aurora | 90–732 | 642 | 3 | 16% | 双层极光高架，单峰最高 |
+| magma | 90–610 | 520 | 4 | 16% | 四起四落熔岩阶地 |
+| neon | 90–401 | 311 | 6 | 16% | 高架街区逐层起伏 |
+| cryo | 90–544 | 454 | 5 | 16% | 五瓣晶脉峰谷 |
+| solar | 90–399 | 309 | 7 | 16% | 七层轨道层叠 |
+
+- `height.png`、出生点、门架、路障、箭头与跳台 `footDeck/lipDeck/targetDeck` 全部读取同一剖面；高度探测容差按坡度放宽到 1.0 世界单位（≈grade×5）。
+
+### 可选飞跃（`BULWARK_HALF = 19.6`）
+- 能量闸（bulwark）只覆盖跳台走廊：`halfSpan = 19.6`（跳台半宽 17 + 2.6），两侧各留 `bypass = halfWidth - halfSpan`（24.3–27.3）的完整车道。
+- 玩家可冲上跳台起飞越过闸门，也可从任一侧宽车道直接通过，不强制飞跃；`barriers[].optional = true`。
+- 运行时 `buildBarriers` 按 `halfSpan` 生成墙体、端柱与两侧车道指示条，墙体变窄后侧道提示自动居中。
+
+### 清晰度与船体（v8.3）
+- 渲染：`quality >= 2` 时 `renderPixelRatio = max(2.0, min(2.5, dpr))`（PC 端 2× 超采样），船体轮廓与路面线条更锐利。
+- 船体：`Cityscape.js` 中 `materials.ship` 改为逐像素光照（`perPixel: true`，`normalScale: 1.25`，`shininess: 58`，常亮 `0x5a5a5a`），法线高光更平滑。
+- 路面/路肩纹理 2× 栅格化、各向异性 16（沿用 v8.2.1）。

@@ -50,22 +50,22 @@
     ]
   },
   "elevation": {
-    "min": 90.0002,
-    "max": 396.5849,
-    "range": 306.5847,
-    "maxGrade": 0.095,
+    "min": 90.0005,
+    "max": 400.6171,
+    "range": 310.6166,
+    "maxGrade": 0.16,
     "terms": [
       {
-        "k": 1,
-        "amp": 1.0,
-        "phase": -1.5708,
-        "sharp": 2.6
+        "k": 4,
+        "amp": 0.25,
+        "phase": 2.23,
+        "sharp": 3.41
       },
       {
         "k": 2,
-        "amp": 0.24,
-        "phase": 1.2,
-        "sharp": 2.0
+        "amp": 0.94,
+        "phase": 0.29,
+        "sharp": 2.15
       }
     ]
   },
@@ -81,15 +81,15 @@
   "outputs": {
     "collision": {
       "path": "client/public/hexgl/textures/tracks/neon/collision.png",
-      "sha256": "b430885fc8604d11730451c803114093f15f79b6f84eda1bc126c3fd07fbf3cb",
-      "bytes": 30111,
+      "sha256": "da0579adedc3e6790904730c7b5fdaaa8e239ad3b2940e6f7411a8befbc8dd9f",
+      "bytes": 30029,
       "roadPixels": 245693,
       "ringPixels": 44790,
       "barrierPixels": {
-        "neon-bulwark-1": 75,
-        "neon-bulwark-2": 77,
-        "neon-bulwark-3": 80,
-        "neon-bulwark-4": 80
+        "neon-bulwark-1": 43,
+        "neon-bulwark-2": 43,
+        "neon-bulwark-3": 42,
+        "neon-bulwark-4": 45
       },
       "rampPixels": {
         "neon-jump-1": 350,
@@ -100,8 +100,8 @@
     },
     "height": {
       "path": "client/public/hexgl/textures/tracks/neon/height.png",
-      "sha256": "d2a268d7969db5e637f73ba1573f779b853134a576242961eec33193ee1a1262",
-      "bytes": 96833
+      "sha256": "dd3261bdbfe98276d4074d229165e858987cbeb6fa7ec8e9e7928cc79d7a6e3d",
+      "bytes": 105803
     }
   }
 }

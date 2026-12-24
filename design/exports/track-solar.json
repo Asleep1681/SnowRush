@@ -33,28 +33,28 @@
     ]
   },
   "elevation": {
-    "min": 90.001,
-    "max": 377.7764,
-    "range": 287.7754,
-    "maxGrade": 0.095,
+    "min": 90.0002,
+    "max": 398.4783,
+    "range": 308.478,
+    "maxGrade": 0.16,
     "terms": [
       {
-        "k": 1,
-        "amp": 0.8,
-        "phase": 1.5,
-        "sharp": 1.3
+        "k": 6,
+        "amp": 0.26,
+        "phase": 2.29,
+        "sharp": 2.12
       },
       {
         "k": 2,
-        "amp": 0.5,
-        "phase": 2.5,
-        "sharp": 1.7
+        "amp": 0.56,
+        "phase": -2.53,
+        "sharp": 3.81
       },
       {
-        "k": 8,
-        "amp": 0.06,
-        "phase": 0.0,
-        "sharp": 1.5
+        "k": 3,
+        "amp": 0.26,
+        "phase": -2.83,
+        "sharp": 3.65
       }
     ]
   },
@@ -70,15 +70,15 @@
   "outputs": {
     "collision": {
       "path": "client/public/hexgl/textures/tracks/solar/collision.png",
-      "sha256": "cfcc8ab02ccbd931bd9a6d354e5c1819fb533cc447afe94efee154756cf6e0e7",
-      "bytes": 32937,
+      "sha256": "a88b7132bf2e6fe597805ff800bd3cba2458da1b94ff79b9bd4d8d8025d7b328",
+      "bytes": 32792,
       "roadPixels": 239128,
       "ringPixels": 41014,
       "barrierPixels": {
-        "solar-bulwark-1": 90,
-        "solar-bulwark-2": 85,
-        "solar-bulwark-3": 83,
-        "solar-bulwark-4": 72
+        "solar-bulwark-1": 50,
+        "solar-bulwark-2": 46,
+        "solar-bulwark-3": 45,
+        "solar-bulwark-4": 40
       },
       "rampPixels": {
         "solar-jump-1": 350,
@@ -89,8 +89,8 @@
     },
     "height": {
       "path": "client/public/hexgl/textures/tracks/solar/height.png",
-      "sha256": "7ef8d7a2858b8586dada90422a9cd7f5465f348b0030490b85eb616cb06130f6",
-      "bytes": 93726
+      "sha256": "63b68d50cfc6d0f192ec64e7bc9d0e94c51a76aa3792d8b4e768e99195cef5a0",
+      "bytes": 109169
     }
   }
 }

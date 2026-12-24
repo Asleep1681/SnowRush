@@ -97,6 +97,12 @@ test('v8 五条赛道包：数据完整、长度 21–27 km、单圈约 90–105
     p.checkpoints.forEach((c, i) => assert.ok(Math.abs(c.station - (i + 1) * 0.25) < 1e-9, `${id} checkpoint station ${c.station}`));
     assert.equal(p.jumps.ramps.length, 4, `${id} flyable jumps`);
     assert.equal(p.barriers.length, 4, `${id} barrier gates`);
+    for (const b of p.barriers) {
+      assert.equal(b.optional, true, `${id} ${b.id} optional jump`);
+      assert.ok(b.halfSpan <= 22, `${id} ${b.id} bulwark only covers kicker corridor (${b.halfSpan})`);
+      assert.ok(b.bypass >= 24, `${id} ${b.id} bypass lane=${b.bypass}`);
+      assert.ok(Math.abs(b.halfSpan + b.bypass - b.roadHalfWidth) < 1.2, `${id} ${b.id} lane math`);
+    }
     for (const r of p.jumps.ramps) {
       assert.ok(r.name && r.nameZh && r.tip, `${id} ramp labels`);
       assert.ok(r.chord >= 520 && r.chord <= 700, `${id} ramp chord=${r.chord}`);
@@ -167,12 +173,14 @@ test('v8 物理烘焙：2048² 碰撞/高度图与清单哈希一致；出生点
     }
     for (const b of p.barriers) {
       assert.equal(sampleWorld(collision, b.x, b.z)[0], 160, `${id} ${b.id} is a solid wall`);
-      assert.ok(Math.abs(sampleWorld(collision, b.x, b.z)[0] - sampleWorld(collision, b.x + b.rx * (b.halfSpan + 12), b.z + b.rz * (b.halfSpan + 12))[0]) <= 95, `${id} bypass lane opens`);
+      assert.equal(sampleWorld(collision, b.x + b.rx * (b.halfSpan + 3), b.z + b.rz * (b.halfSpan + 3))[0], 255, `${id} ${b.id} wide side lane opens right beside bulwark`);
+      assert.equal(sampleWorld(collision, b.x - b.rx * (b.halfSpan + 3), b.z - b.rz * (b.halfSpan + 3))[0], 255, `${id} ${b.id} left side lane opens`);
     }
     for (const r of p.jumps.ramps) {
       assert.equal(sampleWorld(collision, r.foot.x, r.foot.z)[0], 255, `${id} ${r.id} foot drivable`);
       assert.equal(sampleWorld(collision, r.lip.x, r.lip.z)[0], 255, `${id} ${r.id} lip drivable`);
       assert.equal(sampleWorld(collision, r.target.x, r.target.z)[0], 255, `${id} ${r.id} landing drivable`);
+      assert.equal(sampleWorld(collision, r.lip.x + r.right.x * (r.halfWidth + 8), r.lip.z + r.right.z * (r.halfWidth + 8))[0], 255, `${id} ${r.id} ramp flank is drivable (jump optional)`);
       const footY = deckAt(height, r.foot.x, r.foot.z);
       const lipY = deckAt(height, r.lip.x, r.lip.z);
       const expectedLift = r.rise + (r.lipDeck - r.footDeck);
@@ -193,9 +201,9 @@ test('v8.2 立体盘旋高架：五条赛道高程剖面各不相同，坡度受
     const n = p.route.length - 1;
     assert.ok(Array.isArray(p.routeY) && p.routeY.length === p.route.length, `${id} routeY length`);
     assert.ok(p.elevation && manifest.elevation, `${id} elevation metadata`);
-    assert.ok(p.elevation.range >= 220 && p.elevation.range <= 760, `${id} vertical range=${p.elevation.range}`);
-    assert.ok(p.elevation.min >= 89 && p.elevation.max <= 855, `${id} deck bounds ${p.elevation.min}-${p.elevation.max}`);
-    assert.ok(p.elevation.maxGrade <= 0.0955, `${id} maxGrade=${p.elevation.maxGrade}`);
+    assert.ok(p.elevation.range >= 280 && p.elevation.range <= 930, `${id} vertical range=${p.elevation.range}`);
+    assert.ok(p.elevation.min >= 89 && p.elevation.max <= 1015, `${id} deck bounds ${p.elevation.min}-${p.elevation.max}`);
+    assert.ok(p.elevation.maxGrade <= 0.1605, `${id} maxGrade=${p.elevation.maxGrade}`);
     assert.ok(Math.abs(manifest.elevation.range - p.elevation.range) < 0.5, `${id} manifest/pack elevation agree`);
     assert.ok(Math.abs((p.elevation.max - p.elevation.min) - p.elevation.range) < 0.5, `${id} range = max - min`);
     let maxStep = 0, peaks = 0, lo = Infinity, hi = -Infinity;
@@ -206,11 +214,11 @@ test('v8.2 立体盘旋高架：五条赛道高程剖面各不相同，坡度受
       maxStep = Math.max(maxStep, Math.abs(b - a));
       if (i > 0 && a > p.routeY[i - 1] && a >= b) peaks++;
     }
-    assert.ok(maxStep / p.sampleStep <= 0.12, `${id} per-station grade ${(maxStep / p.sampleStep).toFixed(3)}`);
+    assert.ok(maxStep / p.sampleStep <= 0.185, `${id} per-station grade ${(maxStep / p.sampleStep).toFixed(3)}`);
     assert.ok(Math.abs(lo - p.elevation.min) < 0.05 && Math.abs(hi - p.elevation.max) < 0.05, `${id} routeY bounds match metadata`);
     ranges.add(Math.round(p.elevation.range));
     peakCounts.add(peaks);
-    assert.ok(peaks >= 1, `${id} profile has crests`);
+    assert.ok(peaks >= 3, `${id} profile has multi-layer crests (${peaks})`);
 
     // The baked 24-bit height map carries the elevation profile at the centreline.
     const height = decodePng(fs.readFileSync(path.join(hexgl, p.heightUrl)));
@@ -248,10 +256,11 @@ test('v8.2 立体盘旋高架：五条赛道高程剖面各不相同，坡度受
       assert.ok(Math.abs(r.launchDeckY - (r.lipDeck + r.rise + 0.18)) <= 2.2, `${id} ${r.id} launchDeckY`);
     }
     // High circuits: at least one kicker/landing sits well above the valley floor.
-    assert.ok(p.elevation.max - p.elevation.min >= 220, `${id} non-planar`);
+    assert.ok(p.elevation.max - p.elevation.min >= 280, `${id} non-planar`);
   }
   assert.ok(ranges.size >= 4, `elevation ranges should differ: ${[...ranges].join(',')}`);
-  assert.ok(peakCounts.size >= 3, `crest counts should differ: ${[...peakCounts].join(',')}`);
+  assert.ok(peakCounts.size >= 4, `crest counts should differ: ${[...peakCounts].join(',')}`);
+  assert.ok(peakCounts.size === 5, `five distinct crest rhythms: ${[...peakCounts].join(',')}`);
 });
 
 test('v8 运行时与联机端接线：race.html 按序加载赛道包、Cityscape/桥接/竞技端/单人端携带 trackId', () => {
@@ -271,7 +280,7 @@ test('v8 运行时与联机端接线：race.html 按序加载赛道包、Citysca
   }
   const generator = fs.readFileSync(path.join(root, 'tools', 'build-tracks.py'), 'utf8');
   for (const marker of ['def spiral_double_dense', 'def swirl_dense', '"vortex": spiral_double_dense', 'swirl = float(params.pop("swirl"', 'straight_have',
-    'def make_elevation', 'def road_elevation_field', 'from scipy.spatial import cKDTree', 'GRADE_MAX = 0.095', 'ELEV_FLOOR = 90.0', '"elevation": {"base"', 'elevation.terms', '"routeY"']) {
+    'def make_elevation', 'def road_elevation_field', 'from scipy.spatial import cKDTree', 'GRADE_MAX = 0.16', 'ELEV_FLOOR = 90.0', 'BULWARK_HALF', 'BYPASS_MIN', '"elevation": {"base"', 'elevation.terms', '"routeY"']) {
     assert.ok(generator.includes(marker), `generator missing ${marker}`);
   }
   const cityscape = fs.readFileSync(path.join(hexgl, 'bkcore', 'hexgl', 'tracks', 'Cityscape.js'), 'utf8');

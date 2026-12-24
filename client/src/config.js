@@ -72,11 +72,11 @@ export function getModeConfig(key) {
 // v8 五条未来赛道（与 client/public/hexgl/data/arena-tracks.json 同源）。
 // 所有赛制共享同一赛道选择：?track=aurora|magma|neon|cryo|solar 或大厅切换。
 export const TRACKS = Object.freeze([
-  { id: 'aurora', order: 1, name: 'AURORA VEIL', nameZh: '极光回旋', subtitle: '冰蓝极光 · 双螺旋三层极光高架', tagline: '双层极光涡旋立体高架：外旋臂自低台盘旋爬升到 480 高空的极光平台，外环发卡折返后沿内旋臂俯冲回谷底，连续四段凌空飞跃能量闸。', accent: '#37e6ff', accent2: '#7b6cff', accent3: '#53ffc8', lapKm: 27.5, lapSec: 82, jumps: 4, arrows: 34 },
-  { id: 'magma', order: 2, name: 'MAGMA RIFT', nameZh: '熔核裂谷', subtitle: '熔岩赤橙 · 七刃旋涡熔岩阶地', tagline: '七刃熔核星环在旋涡力场中拧成逆时针旋臂并在熔岩阶地间起伏穿行：外刺直道与深陷折角连续交替，刃尖直道上横着四道熔岩闸。', accent: '#ff6a2a', accent2: '#ffc24d', accent3: '#ff3b3b', lapKm: 21.0, lapSec: 89, jumps: 4, arrows: 36 },
-  { id: 'neon', order: 3, name: 'NEON DISTRICT', nameZh: '霓虹街区', subtitle: '紫粉霓虹 · 旋涡街区立体高架', tagline: '八条霓虹大道由直角街口串联并被旋涡力场整体扭转，高架在霓虹街区上空两级爬升再俯冲回地面，三处街块绕行凸角构成连续减速弯，四道激光闸横跨主干道。', accent: '#ff3bd4', accent2: '#7c4dff', accent3: '#27e0ff', lapKm: 22.7, lapSec: 93, jumps: 4, arrows: 39 },
-  { id: 'cryo', order: 4, name: 'CRYO CRESCENT', nameZh: '霜晶新月', subtitle: '翠晶碧绿 · 五瓣旋涡晶花天梯', tagline: '五瓣霜晶旋花在起伏的晶脉上扭转内卷：花心半径最小、节奏最密，外瓣在峰谷之间连续爬升俯冲，四道晶闸守在主瓣。', accent: '#2dffb0', accent2: '#22c7ff', accent3: '#b6ffe8', lapKm: 22.5, lapSec: 81, jumps: 4, arrows: 35 },
-  { id: 'solar', order: 5, name: 'SOLAR PORT', nameZh: '金曜星港', subtitle: '鎏金琥珀 · 旋涡星港轨道天梯', tagline: '八臂对接星港环道在旋涡力场中缓缓扭转并沿泊位升降：齿环外环与径向泊位长臂分布在不同高度的轨道层上，臂端为 180° 发卡折返，四道轨道闸守在泊位入口。', accent: '#ffc247', accent2: '#ff8a2b', accent3: '#fff0b0', lapKm: 20.8, lapSec: 100, jumps: 4, arrows: 38 },
+  { id: 'aurora', order: 1, name: 'AURORA VEIL', nameZh: '极光回旋', subtitle: '冰蓝极光 · 双螺旋三层极光高架', tagline: '双层极光涡旋立体高架：外旋臂从 90 谷底盘旋爬升到 732 高空的极光平台，外环发卡折返后沿内旋臂俯冲回落（落差 642、最大坡度 16%）；四座能量闸只封住跳台走廊，可冲坡飞跃，也可从两侧宽车道直接绕行。', accent: '#37e6ff', accent2: '#7b6cff', accent3: '#53ffc8', lapKm: 27.5, lapSec: 82, jumps: 4, arrows: 34 },
+  { id: 'magma', order: 2, name: 'MAGMA RIFT', nameZh: '熔核裂谷', subtitle: '熔岩赤橙 · 七刃旋涡熔岩阶地', tagline: '七刃熔核星环在旋涡力场中拧成逆时针旋臂，并在 90–610 的熔岩阶地间四起四落（落差 520、最大坡度 16%）；外刺直道与深陷折角连续交替，四座熔岩闸可飞跃亦可绕行。', accent: '#ff6a2a', accent2: '#ffc24d', accent3: '#ff3b3b', lapKm: 21.0, lapSec: 89, jumps: 4, arrows: 36 },
+  { id: 'neon', order: 3, name: 'NEON DISTRICT', nameZh: '霓虹街区', subtitle: '紫粉霓虹 · 旋涡街区多层高架', tagline: '八条霓虹大道由直角街口串联并被旋涡力场整体扭转，高架在 90–401 的霓虹街区上空连续起伏六段（落差 311、最大坡度 16%），三处街块绕行凸角构成连续减速弯，四道激光闸可飞跃亦可绕行。', accent: '#ff3bd4', accent2: '#7c4dff', accent3: '#27e0ff', lapKm: 22.7, lapSec: 93, jumps: 4, arrows: 39 },
+  { id: 'cryo', order: 4, name: 'CRYO CRESCENT', nameZh: '霜晶新月', subtitle: '翠晶碧绿 · 五瓣旋涡晶花天梯', tagline: '五瓣霜晶旋花在 90–544 的晶脉上扭转内卷（落差 454、五峰五谷、最大坡度 16%）：花心半径最小、节奏最密，外瓣在峰谷之间连续爬升俯冲，四道晶闸可飞跃亦可绕行。', accent: '#2dffb0', accent2: '#22c7ff', accent3: '#b6ffe8', lapKm: 22.5, lapSec: 81, jumps: 4, arrows: 35 },
+  { id: 'solar', order: 5, name: 'SOLAR PORT', nameZh: '金曜星港', subtitle: '鎏金琥珀 · 旋涡星港轨道天梯', tagline: '八臂对接星港环道在旋涡力场中缓缓扭转，沿 90–399 的七层轨道层叠升降（落差 309、最大坡度 16%）：齿环外环与径向泊位长臂交错起伏，臂端 180° 发卡折返，四道轨道闸可飞跃亦可绕行。', accent: '#ffc247', accent2: '#ff8a2b', accent3: '#fff0b0', lapKm: 20.8, lapSec: 100, jumps: 4, arrows: 38 },
 ]);
 export const DEFAULT_TRACK_ID = 'aurora';
 

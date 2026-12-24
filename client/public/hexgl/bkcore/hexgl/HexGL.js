@@ -58,7 +58,9 @@ bkcore.hexgl.HexGL = function(opts)
 	if(this.quality >= 2)
 	{
 		var nativeDpr = window.devicePixelRatio || 1;
-		this.renderPixelRatio = this.quality > 2 ? 2.0 : Math.min(2.0, Math.max(1.5, nativeDpr));
+		// v8.3 clarity: always 2x supersampling on the PC host so the ship
+		// silhouette and deck lines stay crisp on large windows.
+		this.renderPixelRatio = Math.max(2.0, Math.min(2.5, nativeDpr));
 	}
 	this.renderWidth = Math.round(this.width * this.renderPixelRatio);
 	this.renderHeight = Math.round(this.height * this.renderPixelRatio);

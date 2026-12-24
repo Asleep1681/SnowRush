@@ -2,6 +2,24 @@
 
 All notable changes to HexRush are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses Conventional Commits.
 
+## [8.3.0] - 2026-12-24
+
+### Changed
+- Steeper, multi-crest elevation for all five circuits: `GRADE_MAX` 0.095 → 0.16, `ELEV_SPAN_MAX` 920, `ELEV_MIN_RANGE` 280; new per-track `elevation.terms` give `aurora` 90–732 (642 range, 3 crests), `magma` 90–610 (520, 4), `neon` 90–401 (311, 6), `cryo` 90–544 (454, 5), `solar` 90–399 (309, 7).
+- Optional jumps: bulwark now spans only the kicker corridor (`BULWARK_HALF = 19.6`) instead of nearly the whole road; both side lanes keep `bypass = halfWidth - halfSpan` (24.3–27.3) fully drivable (`BYPASS_MIN = 24`, `barriers[].optional = true`). Jumping clears the gate; driving around is equally valid.
+- Clarity: engine renders at `renderPixelRatio = max(2.0, min(2.5, dpr))` when quality >= 2; ship material now uses per-pixel lighting (`perPixel: true`, `normalScale 1.25`, `shininess 58`, `ambient 0x5a5a5a`) in `Cityscape.js`.
+- Regenerated all height/collision maps, `track-packs.js`, manifests, `tracks-index.json`, `arena-tracks.json`, overview preview; updated `TRACKS` copy, docs (v8.3 section) and README.
+- Tests updated: barrier `optional/halfSpan/bypass` geometry + both side lanes open at the bulwark and beside the ramp; elevation range/grade/crest-count assertions per new profiles; clarity test checks new supersampling formula and per-pixel ship material.
+
+## [8.3.0] - 2026-12-24
+
+### Changed
+- Steeper, multi-crest elevation for all five circuits: `GRADE_MAX` 0.095 → 0.16, `ELEV_SPAN_MAX` 920, `ELEV_MIN_RANGE` 280; new per-track `elevation.terms` give `aurora` 90–732 (642 range, 3 crests), `magma` 90–610 (520, 4), `neon` 90–401 (311, 6), `cryo` 90–544 (454, 5), `solar` 90–399 (309, 7).
+- Optional jumps: bulwark now spans only the kicker corridor (`BULWARK_HALF = 19.6`) instead of nearly the whole road; both side lanes keep `bypass = halfWidth - halfSpan` (24.3–27.3) fully drivable (`BYPASS_MIN = 24`, `barriers[].optional = true`). Jumping clears the gate; driving around is equally valid.
+- Clarity: engine renders at `renderPixelRatio = max(2.0, min(2.5, dpr))` when quality >= 2; ship material now uses per-pixel lighting (`perPixel: true`, `normalScale 1.25`, `shininess 58`, `ambient 0x5a5a5a`) in `Cityscape.js`.
+- Regenerated all height/collision maps, `track-packs.js`, manifests, `tracks-index.json`, `arena-tracks.json`, overview preview; updated `TRACKS` copy, docs (v8.3 section) and README.
+- Tests updated: barrier `optional/halfSpan/bypass` geometry + both side lanes open at the bulwark and beside the ramp; elevation range/grade/crest-count assertions per new profiles; clarity test checks new supersampling formula and per-pixel ship material.
+
 ## [8.2.1] - 2026-12-24
 
 ### Changed

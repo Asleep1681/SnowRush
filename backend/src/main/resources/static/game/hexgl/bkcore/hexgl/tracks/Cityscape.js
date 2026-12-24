@@ -304,10 +304,11 @@ bkcore.hexgl.tracks.Cityscape = {
 				diffuse: this.lib.get("textures", "ship.feisar.diffuse"),
 				specular: this.lib.get("textures", "ship.feisar.specular"),
 				normal: this.lib.get("textures", "ship.feisar.normal"),
-				ambient: 0x444444,
-				shininess: 42,
+				normalScale: 1.25,
+				ambient: 0x5a5a5a,
+				shininess: 58,
 				metal: true,
-				perPixel: false
+				perPixel: true
 			});
 
 			this.materials.booster = new THREE.MeshBasicMaterial({

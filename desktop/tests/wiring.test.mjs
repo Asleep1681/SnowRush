@@ -9,7 +9,7 @@ const desktopDir = path.resolve(here, '..');
 const repoRoot = path.resolve(desktopDir, '..');
 const read = (p) => fs.readFileSync(p, 'utf8');
 
-test('Electron 主进程：16:9 窗口、隔离预加载、本地服务与画质菜单接线齐全', () => {
+test('Electron 主进程：16:9 窗口、隔离预加载、本地服务、双模式菜单与设置接线齐全', () => {
   const main = read(path.join(desktopDir, 'main.cjs'));
   assert.match(main, /width:\s*1280/);
   assert.match(main, /height:\s*720/);
@@ -18,24 +18,30 @@ test('Electron 主进程：16:9 窗口、隔离预加载、本地服务与画质
   assert.match(main, /resizable:\s*false/);
   assert.match(main, /fullscreenable:\s*true/);
   assert.doesNotMatch(main, /setAspectRatio\(/);
-  assert.match(main, /autoHideMenuBar:\s*true/);
+  assert.match(main, /autoHideMenuBar:\s*false/);
+  assert.match(main, /mainWindow\.setMenuBarVisibility\(true\)/);
   assert.match(main, /const DEFAULT_QUALITY = 2;/);
+  assert.match(main, /const APP_VERSION = '0\.2\.0';/);
   assert.match(main, /const \{ startPairing, DEFAULT_PAIR_HTTPS_PORT, DEFAULT_PAIR_SETUP_PORT \} = require\('\.\/pairing\.cjs'\)/);
   assert.match(main, /startPairing\(\{[\s\S]*?dataDir:\s*path\.join\(app\.getPath\('userData'\), 'pairing'\)/);
   assert.match(main, /attachPlayerGateway\(server\)[\s\S]*?issuePair\(user\)/);
   assert.match(main, /app\.on\('before-quit'[\s\S]*?p\.close\(\)\.catch/);
   assert.doesNotMatch(main, /手机体感配对与联机大厅仅在网页/);
+  // v7.6：离线单机才启动内置配对，在线模式由后端配对；本机 /ws 在线时由 online-proxy 独占中继
+  assert.match(main, /const offline = !state\.proxy;/);
+  assert.match(main, /await ensurePairing\(offline\)/);
   assert.match(main, /preload:\s*path\.join\(__dirname, 'preload\.cjs'\)/);
   assert.match(main, /contextIsolation:\s*true/);
   assert.match(main, /nodeIntegration:\s*false/);
   assert.match(main, /requestSingleInstanceLock/);
-  assert.match(main, /startGameServer\(\{\s*gameDir:\s*gameDir\(\),\s*store:\s*offlineStore,\s*host:\s*'127\.0\.0\.1',\s*port/);
+  assert.match(main, /startGameServer\(\{[\s\S]*?online:\s*onlineProxy \|\| null/);
   assert.match(main, /const DEFAULT_PORT = 17861;/);
   assert.match(main, /e\.code === 'EADDRINUSE'/);
   assert.match(main, /index\.html\?quality=\$\{quality\}/);
+  assert.match(main, /arena\/index\.html\?quality=\$\{quality\}/);
   assert.match(main, /'中（与参考截图同款）'/);
   // 画质档位 0..3 与 client/src/config.js 的注释一致；菜单切换会保存设置并重新载入
-  assert.match(main, /settings\.quality = item\.value;[\s\S]*?saveSettings\(\);[\s\S]*?loadGame\(item\.value\);/);
+  assert.match(main, /settings\.quality = item\.value;[\s\S]*?saveSettings\(\);[\s\S]*?loadGame\(item\.value\)/);
   // 安全边界：拒绝所有权限请求、拦截外部导航
   assert.match(main, /setPermissionRequestHandler\(\([^)]*\)\s*=>\s*callback\(false\)\)/);
   assert.match(main, /setWindowOpenHandler/);
@@ -43,16 +49,45 @@ test('Electron 主进程：16:9 窗口、隔离预加载、本地服务与画质
   // 档案与设置落在 userData，不写安装目录
   assert.match(main, /'offline-profile\.json'/);
   assert.match(main, /'settings\.json'/);
+  // v7.6 双模式：设置项、CLI 覆盖、IPC 运行时、设置窗口与联机菜单
+  assert.match(main, /mode:\s*'offline'/);
+  assert.match(main, /online:\s*\{\s*serverUrl:\s*''/);
+  assert.match(main, /--mode=/);
+  assert.match(main, /--server=/);
+  assert.match(main, /--gateway=/);
+  assert.match(main, /--ca=/);
+  assert.match(main, /require\('\.\/online-proxy\.cjs'\)/);
+  assert.match(main, /createOnlineProxy\(/);
+  assert.match(main, /ipcMain\.on\('hexrush:runtime'/);
+  assert.match(main, /ipcMain\.handle\('hexrush:settings:test'/);
+  assert.match(main, /ipcMain\.handle\('hexrush:settings:save'/);
+  assert.match(main, /openSettingsWindow\(\)/);
+  assert.match(main, /'服务器设置…'/);
+  assert.match(main, /'进入联机大厅'/);
+  assert.match(main, /'返回单人竞速'/);
+  assert.match(main, /'切换为离线模式'/);
+  assert.match(main, /'切换为在线模式'/);
+  assert.match(main, /settings\.html/);
+  assert.match(main, /settings-preload\.cjs/);
+  assert.match(main, /snowrush-local-ca\.crt/);
+  // 本地服务仍只绑定回环地址
+  assert.match(main, /host:\s*'127\.0\.0\.1'/);
 });
 
-test('preload 仅暴露只读桌面标记，不泄漏 Node 能力', () => {
+test('preload 仅暴露只读桌面运行信息，不泄漏文件/进程能力', () => {
   const preload = read(path.join(desktopDir, 'preload.cjs'));
   assert.match(preload, /contextBridge\.exposeInMainWorld\('hexrushDesktop', Object\.freeze\(info\)\)/);
   assert.match(preload, /standalone:\s*true/);
-  assert.doesNotMatch(preload, /ipcRenderer|require\('node:fs'\)|require\('fs'\)|window\.require\s*=/);
+  assert.match(preload, /ipcRenderer\.sendSync\('hexrush:runtime'\)/);
+  assert.doesNotMatch(preload, /require\('node:fs'\)|require\('fs'\)|require\('node:child_process'\)|window\.require\s*=|ipcRenderer\.invoke|ipcRenderer\.send\(/);
+  const settingsPreload = read(path.join(desktopDir, 'settings-preload.cjs'));
+  assert.match(settingsPreload, /contextBridge\.exposeInMainWorld\('hexrushSettings'/);
+  assert.match(settingsPreload, /sendSync\('hexrush:settings:get'\)/);
+  assert.match(settingsPreload, /invoke\('hexrush:settings:test'/);
+  assert.match(settingsPreload, /invoke\('hexrush:settings:save'/);
 });
 
-test('离线服务路由契约与后端一致', () => {
+test('本地服务路由契约：离线路由保留，在线分支接代理与中继', () => {
   const server = read(path.join(desktopDir, 'server.cjs'));
   for (const route of [
     "'/api/health'", "'/api/auth/register'", "'/api/auth/login'", "'/api/me'", "'/api/leaderboard'",
@@ -63,23 +98,40 @@ test('离线服务路由契约与后端一致', () => {
   }
   assert.match(server, /host = '127\.0\.0\.1'/);
   assert.match(server, /不支持手机体感配对/);
+  assert.match(server, /'\/api\/desktop\/runtime'/);
+  assert.match(server, /online\.proxyApi\(req, res, url, pathname\)/);
+  assert.match(server, /server\.on\('upgrade'/);
+  assert.match(server, /online\.handleUpgrade\(req, socket, head\)/);
+  assert.match(server, /isProxiedApiPath/);
+  assert.match(server, /mode: 'online'/);
+  assert.match(server, /mode: 'offline'/);
 });
 
-test('客户端适配：独立版首次默认 Ship 03、选船坞显示全舰开放；网页版行为不变', () => {
+test('客户端适配：离线模式才默认 Ship 03/全舰开放，在线模式按后端商店与服务器运行', () => {
   const mainJs = read(path.join(repoRoot, 'client', 'src', 'main.js'));
-  assert.match(mainJs, /window\.hexrushDesktop && window\.hexrushDesktop\.standalone === true/);
-  assert.match(mainJs, /const fallback = standalone \? 'ship03' : 'feisar';/);
+  assert.match(mainJs, /const rt = desktopRuntime\(\);/);
+  assert.match(mainJs, /const offlineDesktop = !!\(rt && rt\.mode === 'offline'\);/);
+  assert.match(mainJs, /const fallback = offlineDesktop \? 'ship03' : 'feisar';/);
   const uiJs = read(path.join(repoRoot, 'client', 'src', 'ui', 'ui.js'));
+  assert.match(uiJs, /const desktopStandalone = desktopMode\(\) === 'offline';/);
   assert.match(uiJs, /desktopStandalone \? 'Feisar 免费 · 独立离线版全舰开放 · 五艘飞船操控与物理完全一致' : 'Feisar 免费 · 其余皮肤用成就星星兑换 · 五艘飞船操控与物理完全一致'/);
-  assert.match(uiJs, /st\.owned && st\.pricePaid === 0 \? '独立离线版 · 默认解锁'/);
+  assert.match(uiJs, /st\.owned && st\.pricePaid === 0 && desktopStandalone \? '独立离线版 · 默认解锁'/);
+  const configJs = read(path.join(repoRoot, 'client', 'src', 'config.js'));
+  assert.match(configJs, /export function desktopRuntime\(\)/);
+  assert.match(configJs, /if \(rt && rt\.mode === 'online' && rt\.wsBase\)/);
+  const apiJs = read(path.join(repoRoot, 'client', 'src', 'net', 'api.js'));
+  assert.match(apiJs, /function isOnlineDesktop\(\)/);
+  assert.match(apiJs, /@online:\$\{rt\.serverKey/);
+  assert.match(apiJs, /if \(mock && !isOnlineDesktop\(\)\)/);
 });
 
-test('desktop 包清单：入口、脚本与打包依赖', () => {
+test('desktop 包清单：入口、脚本、ws 依赖与离线元数据', () => {
   const pkg = JSON.parse(read(path.join(desktopDir, 'package.json')));
   assert.equal(pkg.main, 'main.cjs');
+  assert.equal(pkg.version, '0.2.0');
   assert.ok(pkg.scripts && pkg.scripts.test && pkg.scripts.start && pkg.scripts.package);
   assert.ok(pkg.devDependencies.electron && pkg.devDependencies['@electron/packager']);
-  assert.ok(pkg.dependencies.ws && pkg.dependencies['node-forge'], '桌面内嵌 WSS 网关与本地证书生成依赖');
+  assert.ok(pkg.dependencies.ws && pkg.dependencies['node-forge'], '桌面内嵌 WSS 网关、在线中继与本地证书生成依赖');
   const ignore = read(path.join(desktopDir, '.gitignore'));
   for (const entry of ['node_modules/', 'out/', 'app/game/']) assert.ok(ignore.includes(entry));
 });

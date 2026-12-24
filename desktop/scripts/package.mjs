@@ -15,7 +15,9 @@ if (!fs.existsSync(path.join(desktopDir, 'app', 'game', 'index.html'))) {
   process.exit(1);
 }
 
-const outDir = path.join(desktopDir, 'out');
+const outDir = process.env.HEXRUSH_OUT_DIR ? path.resolve(process.env.HEXRUSH_OUT_DIR) : path.join(desktopDir, 'out');
+// 可选：HEXRUSH_ELECTRON_ZIP_DIR 指向已下载的 electron-v<ver>-win32-x64.zip 目录，离线/弱网打包时跳过重新下载。
+const zipDir = process.env.HEXRUSH_ELECTRON_ZIP_DIR ? path.resolve(process.env.HEXRUSH_ELECTRON_ZIP_DIR) : '';
 const appPaths = await packager({
   dir: desktopDir,
   name: 'HexRush',
@@ -27,10 +29,11 @@ const appPaths = await packager({
   overwrite: true,
   asar: true,
   prune: true,
+  ...(zipDir ? { electronZipDir: zipDir } : {}),
   ignore: [/^\/tests($|\/)/, /^\/scripts($|\/)/, /^\/out($|\/)/, /^\/\.gitignore$/, /^\/package-lock\.json$/],
   win32metadata: {
     CompanyName: 'HexRush',
-    FileDescription: 'HexRush 极速光轨 · 独立离线版',
+    FileDescription: 'HexRush 极速光轨 · 桌面版（离线 + 联机）',
     ProductName: 'HexRush',
     InternalName: 'HexRush',
     OriginalFilename: 'HexRush.exe',

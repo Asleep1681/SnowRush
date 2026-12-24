@@ -1,6 +1,6 @@
 // HexRush 入口：登录 → 大厅 → 手机配对 → 装载 HexGL → 竞速 → 结算上传。
 import './styles.css';
-import { CONFIG, TRACKS, resolveTrackId, getModeConfig } from './config.js';
+import { CONFIG, TRACKS, resolveTrackId, getModeConfig, desktopRuntime } from './config.js';
 import { InputManager } from './input/input.js';
 import { UI } from './ui/ui.js';
 import { NetClient } from './net/ws.js';
@@ -49,10 +49,11 @@ class App {
 
   // ------------------------------ 飞船选择（仅外观） ------------------------------
   _loadShipId() {
-    // v7.5 独立离线版（Electron 壳通过 preload 注入 window.hexrushDesktop）：首次启动默认第五艘 Ship 03，
-    // 打开即是参考截图的宽翼双环战舰；网页版保持 Feisar。
-    const standalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
-    const fallback = standalone ? 'ship03' : 'feisar';
+    // v7.5/v7.6 桌面版（preload 注入 window.hexrushDesktop.runtime）：仅离线模式首次默认 Ship 03（参考截图座驾）；
+    // 在线模式与网页版一致默认 Feisar，由后端 /api/shop 的 owned 决定可选舰船。
+    const rt = desktopRuntime();
+    const offlineDesktop = !!(rt && rt.mode === 'offline');
+    const fallback = offlineDesktop ? 'ship03' : 'feisar';
     try { return normalizeShipId(localStorage.getItem(SHIP_STORAGE_KEY) || fallback); } catch (e) { return fallback; }
   }
 

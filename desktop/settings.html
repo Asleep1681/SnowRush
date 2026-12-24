@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>联机服务器设置</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 22px 24px; background: linear-gradient(165deg, #0a1a2f, #050b16 65%); color: #e8f4ff;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; font-size: 13px; user-select: none; }
+    h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.5px; }
+    .sub { margin: 0 0 16px; color: #8fb0cc; line-height: 1.6; }
+    .mode-line { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 12px; color: #a9c8e4; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #57e6c8; box-shadow: 0 0 8px #57e6c8; }
+    .dot.offline { background: #7f95ad; box-shadow: none; }
+    label { display: block; margin-bottom: 12px; }
+    label > span { display: block; margin-bottom: 5px; color: #b8d3eb; font-size: 12px; }
+    input { width: 100%; height: 36px; padding: 0 10px; border: 1px solid rgba(120, 190, 255, 0.28); border-radius: 8px;
+      background: rgba(5, 16, 32, 0.85); color: #eaf6ff; outline: none; font-size: 13px; }
+    input:focus { border-color: #4fd7ff; box-shadow: 0 0 0 2px rgba(79, 215, 255, 0.18); }
+    .hint { margin: -6px 0 14px; color: #6f8da8; font-size: 11px; line-height: 1.55; word-break: break-all; }
+    .status { min-height: 44px; padding: 9px 11px; margin: 6px 0 14px; border-radius: 8px; border: 1px solid rgba(120, 190, 255, 0.2);
+      background: rgba(4, 14, 28, 0.7); color: #a9c8e4; line-height: 1.55; white-space: pre-wrap; }
+    .status.ok { border-color: rgba(70, 230, 190, 0.5); color: #7cf0d3; }
+    .status.err { border-color: rgba(255, 110, 130, 0.5); color: #ff9dad; }
+    .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 4px; }
+    button { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(120, 190, 255, 0.35);
+      background: rgba(18, 44, 74, 0.8); color: #dcf1ff; cursor: pointer; font-size: 13px; }
+    button:hover { border-color: #4fd7ff; }
+    button.primary { background: linear-gradient(135deg, #1e88ff, #45d6ff); color: #031321; border-color: transparent; font-weight: 600; }
+    button.ghost { background: transparent; color: #9fb9d2; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(120, 190, 255, 0.14); color: #6f8da8; font-size: 11px; line-height: 1.6; }
+    code { color: #9adfff; font-family: Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <h1>联机服务器设置</h1>
+  <p class="sub">桌面版连接一台运行 HexRush Java 后端的电脑（或公网服务器），即可联机竞速并共享线上排行榜。</p>
+  <div class="mode-line"><span id="modeDot" class="dot offline"></span><span id="modeText">读取当前模式…</span></div>
+
+  <label><span>后端服务器地址（必填）</span>
+    <input id="serverUrl" type="text" placeholder="https://192.168.1.10:8443" spellcheck="false" autocomplete="off" />
+  </label>
+  <div class="hint">本机开发/自动化可使用 http://127.0.0.1:18080；局域网正式使用 https://&lt;房主IP&gt;:8443（需与后端证书覆盖的主机/IP 一致）。</div>
+
+  <label><span>WebSocket 网关地址（可选，留空自动推导）</span>
+    <input id="gatewayUrl" type="text" placeholder="留空 = 服务器主机:9443/ws（https→wss）" spellcheck="false" autocomplete="off" />
+  </label>
+
+  <label><span>CA 证书路径（可选，仅自签 HTTPS 需要）</span>
+    <input id="caFile" type="text" placeholder="留空自动查找 snowrush-local-ca.crt" spellcheck="false" autocomplete="off" />
+  </label>
+  <div class="hint">自动查找路径：<code id="autoCaPath">--</code>。请把房主后端的 <code>snowrush-local-ca.crt</code> 复制到该位置，或在上方填写绝对路径。不接受忽略证书校验。</div>
+
+  <div id="status" class="status">填写地址后点击「测试连接」。</div>
+
+  <div class="actions">
+    <button id="btnTest" type="button">测试连接</button>
+    <button id="btnSave" class="primary" type="button">保存并启用在线模式</button>
+    <button id="btnOffline" type="button">切换为离线模式</button>
+    <button id="btnCancel" class="ghost" type="button">取消</button>
+  </div>
+  <div class="footer">安全说明：证书校验始终开启；后端地址与 CA 路径保存在本机 <code>settings.json</code>。手机体感手柄仍需手机信任后端证书（见 README）。</div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const statusEl = $('status');
+    let info = null;
+
+    function setStatus(text, cls) {
+      statusEl.textContent = text;
+      statusEl.className = `status${cls ? ' ' + cls : ''}`;
+    }
+    function setBusy(busy) {
+      for (const id of ['btnTest', 'btnSave', 'btnOffline']) $(id).disabled = busy;
+    }
+    function payload() {
+      return { serverUrl: $('serverUrl').value.trim(), gatewayUrl: $('gatewayUrl').value.trim(), caFile: $('caFile').value.trim() };
+    }
+
+    async function init() {
+      try {
+        info = window.hexrushSettings.get();
+      } catch (e) {
+        setStatus('无法读取当前配置：' + (e && e.message ? e.message : e), 'err');
+        return;
+      }
+      const online = info.mode === 'online';
+      $('modeDot').className = `dot${online ? '' : ' offline'}`;
+      $('modeText').textContent = online
+        ? `当前：在线 · ${info.serverUrl}`
+        : (info.desiredMode === 'online' ? '当前：离线（在线配置未生效，请检查地址/CA）' : '当前：离线模式');
+      $('serverUrl').value = info.serverUrl || '';
+      $('gatewayUrl').value = info.gatewayUrl || '';
+      $('caFile').value = info.caFile || '';
+      $('autoCaPath').textContent = info.caAutoPath || '--';
+      $('btnOffline').disabled = !online;
+    }
+
+    $('btnTest').onclick = async () => {
+      const p = payload();
+      if (!p.serverUrl) { setStatus('请先填写后端服务器地址。', 'err'); return; }
+      setBusy(true);
+      setStatus('正在测试连接…');
+      try {
+        const res = await window.hexrushSettings.test(p);
+        setStatus((res && res.ok ? '✓ ' : '✗ ') + ((res && res.message) || '未知结果'), res && res.ok ? 'ok' : 'err');
+      } catch (e) {
+        setStatus('测试失败：' + (e && e.message ? e.message : e), 'err');
+      } finally { setBusy(false); }
+    };
+
+    $('btnSave').onclick = async () => {
+      const p = payload();
+      if (!p.serverUrl) { setStatus('请先填写后端服务器地址。', 'err'); return; }
+      setBusy(true);
+      setStatus('正在保存并启用在线模式…');
+      try {
+        const res = await window.hexrushSettings.save({ action: 'online', ...p });
+        if (!res || !res.ok) { setStatus('✗ ' + ((res && res.message) || '保存失败'), 'err'); setBusy(false); return; }
+        setStatus('✓ 已保存，正在切换到在线模式并重新加载…', 'ok');
+      } catch (e) {
+        setStatus('保存失败：' + (e && e.message ? e.message : e), 'err');
+        setBusy(false);
+      }
+    };
+
+    $('btnOffline').onclick = async () => {
+      setBusy(true);
+      setStatus('正在切换到离线模式并重新加载…');
+      try {
+        const res = await window.hexrushSettings.save({ action: 'offline' });
+        if (!res || !res.ok) { setStatus('✗ ' + ((res && res.message) || '切换失败'), 'err'); setBusy(false); }
+        else setStatus('✓ 已切换为离线模式，正在重新加载…', 'ok');
+      } catch (e) {
+        setStatus('切换失败：' + (e && e.message ? e.message : e), 'err');
+        setBusy(false);
+      }
+    };
+
+    $('btnCancel').onclick = () => window.hexrushSettings.close();
+    init();
+  </script>
+</body>
+</html>

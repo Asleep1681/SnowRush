@@ -58,10 +58,30 @@ export const CONFIG = {
   },
 };
 
+/**
+ * v7.6 桌面运行环境（由 Electron preload 注入只读 window.hexrushDesktop.runtime）。
+ * 网页版/Node 测试返回 null；桌面离线模式 mode='offline'；在线模式 mode='online' 且带 wsBase。
+ */
+export function desktopRuntime() {
+  if (typeof window === 'undefined' || !window.hexrushDesktop) return null;
+  const rt = window.hexrushDesktop.runtime;
+  return rt && typeof rt === 'object' ? rt : null;
+}
+
+export function desktopMode() {
+  const rt = desktopRuntime();
+  return rt && typeof rt.mode === 'string' ? rt.mode : null;
+}
+
 // 网页版：生产环境由 Spring Boot 托管在 8443，Netty WSS 网关在 9443；开发时可显式覆盖。
 // v8.4 独立桌面版（preload 注入 window.hexrushDesktop.standalone）：单机本地服务在同源端口
 // 17861 上直接提供 /ws 玩家通道（只监听 127.0.0.1），手机经内置局域网 WSS 接入同一个配对会话。
+// v7.6 桌面在线模式：apiBase 保持相对同源（由主进程代理），wsBase 指向主进程本地中继。
 export function deriveEndpoints() {
+  const rt = desktopRuntime();
+  if (rt && rt.mode === 'online' && rt.wsBase) {
+    return { apiBase: '', wsBase: rt.wsBase };
+  }
   const proto = location.protocol === 'https:' ? 'https' : 'http';
   const host = location.host;
   const wsProto = proto === 'https' ? 'wss' : 'ws';

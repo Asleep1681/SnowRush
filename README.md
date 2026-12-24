@@ -1,6 +1,6 @@
-# HexRush 极速光轨 · v8.4 DESKTOP STANDALONE（独立离线桌面版 Electron 壳 · 五条 v8 赛道 · 单机手机体感手柄）
+# HexRush 极速光轨 · v8.4 DESKTOP ONLINE（独立桌面版 Electron 壳 · 五条 v8 赛道 · 单机手机体感手柄 · 离线/在线双模式）
 
-基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v7.1 保留单机竞速、账号与排行榜，同时把联机模式升级为 **电脑显示并驾驶、手机只做本机玩家的陀螺仪手柄**；v7.2 新增四艘来自素材包的飞船与五选一选船界面；v7.3 将选船图全部改为高科技未来感渲染、以 `spaceship_3.zip` 新模型替换第四艘 Fighter，并把三个检查点全部改到飞跃近道（shortcut）出口之后；v7.4 重设计第五艘飞船为双环推进宽翼战舰，单机 HUD 加入实时战术地图与 3 艘纯视觉幽灵对手，整体美术由像素风切换为深青蓝全息深空风；v7.5 新增 `desktop/` 独立离线桌面版：Electron 壳内置本地静态服务与离线单机 API，双击 `HexRush.exe` 即可脱离浏览器与后端，在 1280×720 窗口里以与参考截图同一套 WebGL 渲染栈游玩单机。
+基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v7.1 保留单机竞速、账号与排行榜，同时把联机模式升级为 **电脑显示并驾驶、手机只做本机玩家的陀螺仪手柄**；v7.2 新增四艘来自素材包的飞船与五选一选船界面；v7.3 将选船图全部改为高科技未来感渲染、以 `spaceship_3.zip` 新模型替换第四艘 Fighter，并把三个检查点全部改到飞跃近道（shortcut）出口之后；v7.4 重设计第五艘飞船为双环推进宽翼战舰，单机 HUD 加入实时战术地图与 3 艘纯视觉幽灵对手，整体美术由像素风切换为深青蓝全息深空风；v7.5 新增 `desktop/` 独立离线桌面版：Electron 壳内置本地静态服务与离线单机 API，双击 `HexRush.exe` 即可脱离浏览器与后端，在 1280×720 窗口里以与参考截图同一套 WebGL 渲染栈游玩单机；v7.6 为其加入**在线模式**：桌面端通过本地反向代理与 WebSocket 中继连接现有 Java 后端（后端与数据库零改动、无迁移），支持线上排行榜、联机大厅建房/加入、同步发车与单机手机体感配对；默认仍为离线模式（离线单机手机手柄由 v8.4 内置配对服务提供）。
 
 ## v8 改动：FIVE FUTURE CIRCUITS（五条 3D 未来赛道）
 
@@ -19,11 +19,25 @@
 - 防火墙首次弹窗请允许「专用网络」；手机陀螺仪需要 HTTPS，安装并信任根证书后系统浏览器才会开放方向传感器。完整步骤、安全边界与验证见 [docs/v8.4-desktop-phone-controller.md](docs/v8.4-desktop-phone-controller.md)。
 - 自动验证：`desktop` 21 项测试（新增配对会话/钳制转发/断线重连/真实 TLS+WSS 全链路/网卡检测/证书轮换）；手机模拟客户端使用下载到的根证书严格校验 HTTPS/WSS，未跳过证书校验。本机无实体手机，实体机传感器权限与振动未人工验证。
 
+## v7.6 改动：桌面版接入联机与线上排行榜（方案 A：桌面端作联机客户端；已合并上游 v8.4）
+
+> 本节实现已 rebase 到上游 `main`（v8 五赛道 + v8.4 独立版内置手机体感手柄），与 v8.4 共存：**离线模式**使用内置 `pairing.cjs` 连接手机手柄（局域网 HTTPS 17862 / 首次引导 17863，`/api/pair` 真实 4 位码）；**在线模式**由桌面本地代理连接 Java 后端，手机配对与联机大厅由后端提供（本机 `/ws` 在线时由 `online-proxy` 独占中继）。
+
+| 项 | 实现 | 验证 |
+|---|---|---|
+| 1. 本地同源代理 | 新增 `desktop/online-proxy.cjs`：REST 白名单路径经 HTTPS 反向代理到后端（`Host` 覆写为后端 authority、`Authorization`/请求体/响应原样透传、`rejectUnauthorized:true` 严格证书校验，CA 自动读 `%APPDATA%\hexrush-desktop\snowrush-local-ca.crt`），arena 建房/加入响应中的 `wsUrl` 改写为 `ws://127.0.0.1:<本地端口>/ws`；本地服务仅回环监听并校验 Host/Origin；请求体 64KB、上游响应 4MB、日志脱敏 | `desktop` 单测 `online-proxy.test.mjs` 5 项：配置校验/白名单、代理+Host 覆写+wsUrl 改写+跨站与 Host 防护、WS 中继（查询串透传/回显/关闭码）、不可达 503/CA 无效 503/握手失败、离线回归 |
+| 2. WebSocket 本地中继 | `server.cjs` 的 `upgrade` 事件交给代理：`/ws?role/room/player/token` 经 `ws`（8.23.4）连到 `gatewayUrl`（默认 `wss://<host>:9443/ws`），双向帧透传、关闭码同步、并发上限 64、帧上限 256KB | 双客户端 E2E：房间码 6 位、双方候场名单广播 `roster=2`、双方预热完成、同步进入比赛画面 |
+| 3. 双模式与设置窗口 | `desktop` 升 0.2.0：保留 v8.4 离线内置手机手柄（`pairing/hub/certs`），新增 `settings.json` 增 `mode`（`offline|online`）与 `online{serverUrl,gatewayUrl,caFile}`；CLI `--mode/--server/--gateway/--ca`；菜单「联机」：当前模式、服务器设置…、进入联机大厅、返回单人竞速、切换离线/在线；新增 `settings.html` + `settings-preload.cjs` 模态窗口（测试连接探测 `GET /api/leaderboard?mode=sprint`、保存并启用在线模式/切换离线）；`preload.cjs` 暴露 `hexrushDesktop.mode/runtime`；主窗口菜单栏常显（`autoHideMenuBar:false` + `setMenuBarVisibility(true)`），直接点选即可，不再需要按 Alt 呼出，内容区仍为 1280×720 | E2E：在线/离线客户端 `GET /api/desktop/runtime` 正确；离线 `mode=offline`、`/api/pair` 未登录 401、登录后由内置配对返回 4 位码与引导地址 |
+| 4. 客户端在线适配 | 在线桌面 `deriveEndpoints()` 返回 `apiBase:''`（同源代理）、`wsBase=本地中继`；token/user 键按服务器隔离（`@online:<serverKey>`，SHA-256 前 12 位）；在线模式禁用 mock 演示榜、网络错误明确提示；默认船/全舰开放/离线星星规则仅 `mode==='offline'` 生效；登录页/大厅显示模式徽标与「联机大厅」按钮 | `client` 单测 `v76-desktop-online.test.mjs` 新增 2 项（三环境端点、令牌隔离与不降级）；E2E：在线单机默认 `feisar`、单机成绩 88000ms → `stars:3, rank:1, pointsAwarded:134` 并出现在后端 `/api/leaderboard`；离线仍 `ship03` 全舰开放 |
+| 5. 打包与产物 | `npm run package`（支持 `HEXRUSH_ELECTRON_ZIP_DIR` 离线打包）产出 `desktop\out\HexRush-win32-x64\HexRush.exe`（含生产依赖 `ws` + `node-forge`）与 `HexRush-0.2.0-win32-x64.sha256` | SHA-256 `f337ee9b368f35336d8ab1fa20967e4506a90c40fcfcbe5f1bffecfa77848a23`；`e2e_desktop_online.py --packaged` 打包产物 `BAD: []`；离线 `e2e_desktop.py --packaged`（含 v8.4 配对 200 断言）`BAD: []`；单测 desktop 26/26、client 64/64、backend 58/58 |
+
+> 桌面在线架构、配置 JSON、证书放置、改动文件、构建/打包/验证命令、备份回滚与限制见 [docs/v7.6-desktop-online.md](docs/v7.6-desktop-online.md)（方案背景见 [docs/v7.6-desktop-online-plan.md](docs/v7.6-desktop-online-plan.md)）。真实局域网使用步骤：房主启动后端并放行 TCP 8443/9443 → 玩家电脑把 `backend\certs\snowrush-local-ca.crt` 复制到 `%APPDATA%\hexrush-desktop\snowrush-local-ca.crt` → `HexRush.exe` 菜单「联机 → 服务器设置…」填 `https://<房主IP>:8443` → 测试连接 → 保存并启用在线模式。截图：`.workbuddy/renders/v76-online-login.png`、`v76-online-lobby.png`、`v76-online-arena-host.png`、`v76-online-arena-two.png`、`v76-online-race-a.png`、`v76-online-race-b.png`、`v76-offline-lobby.png`。
+
 ## v7.5 改动：独立离线桌面版（方案 A：WebView 壳封装）
 
 | 项 | 实现 | 验证 |
 |---|---|---|
-| 1. 独立程序与画质一致 | 新建 `desktop/`（Electron 45.8.2，与截图同一 Chromium/WebGL 渲染栈）：`main.cjs` 单实例 + 固定 1280×720 内容区 16:9 窗口（F11 全屏、Alt 呼出菜单）+ 画质菜单（0 低 / 1 中·参考截图同款 / 2 高·默认 / 3 极高）；`server.cjs` 在 `127.0.0.1:17861` 托管 `client/dist`；`preload.cjs` 仅暴露只读 `window.hexrushDesktop` | `e2e_desktop.py --packaged` 以 `out\HexRush-win32-x64\HexRush.exe` 实测：视口 `1280×720`、`shipVerts=1412`、`skyboxSrc=.../skybox/deepspace/px.jpg`、`quality=1` 走半分辨率纹理；`BAD: []` |
+| 1. 独立程序与画质一致 | 新建 `desktop/`（Electron 45.8.2，与截图同一 Chromium/WebGL 渲染栈）：`main.cjs` 单实例 + 固定 1280×720 内容区 16:9 窗口（F11 全屏；v7.5 时菜单默认隐藏按 Alt 呼出，v7.6 起菜单栏常显）+ 画质菜单（0 低 / 1 中·参考截图同款 / 2 高·默认 / 3 极高）；`server.cjs` 在 `127.0.0.1:17861` 托管 `client/dist`；`preload.cjs` 仅暴露只读 `window.hexrushDesktop` | `e2e_desktop.py --packaged` 以 `out\HexRush-win32-x64\HexRush.exe` 实测：视口 `1280×720`、`shipVerts=1412`、`skyboxSrc=.../skybox/deepspace/px.jpg`、`quality=1` 走半分辨率纹理；`BAD: []` |
 | 2. 单机离线化 | `offline-store.cjs` 离线档案（`%APPDATA%\hexrush-desktop\offline-profile.json`）：注册/登录（scrypt 加盐）、排行榜、个人最佳、成绩校验与积分（公式同 `GameService`）、星级阈值（同 `AchievementService`）、全舰默认开放；`server.cjs` 提供 `/api/auth/*`、`/api/leaderboard`、`/api/best`、`/api/scores`、`/api/achievements`、`/api/shop`、`/api/pair`（v7.5 时返回 501，v8.4 已接入真实手机配对，见上）；`client/src/main.js` 独立版首次默认 Ship 03，`ui.js` 显示「独立离线版全舰开放」 | `desktop` 单测（v7.5 时 13/13；v8.4 扩至 21 项）；v7.5 E2E：注册→大厅默认 `ship03` 且无锁定卡；`POST /api/scores` 返回 `stars 3 / pointsAwarded 125 / rank 1`；二次启动免登录、`ship03` 与 `★3` 保留 |
 | 3. 打包与发布 | `npm run package`（`@electron/packager`，asar + prune）产出 `desktop\out\HexRush-win32-x64\HexRush.exe`（目录约 375 MB），并写出 `HexRush-0.1.0-win32-x64.sha256`；`desktop/.gitignore` 排除 `node_modules/`、`out/`、`app/game/` | SHA-256 `949851904025016ede275dd7039d8d62bf464470bf0279b55e75c3ee92ffaa84`；产物 E2E 通过 |
 
@@ -155,7 +169,7 @@ https://localhost:8443/
 | `client/public/arena/` | 零构建电脑竞速客户端：首页/候场/本机手柄绑定、引擎宿主、固定地图、HUD、房间网络状态机。Vite `build` 原样复制进 `dist/arena/`。 |
 | `client/public/hexgl/` | vendored HexGL r53 + HexRush 场景层：`hexrush-runway.js` 路肩/内嵌边界、`hexrush-roadworks.js` 一体化分流岛、`hexrush-sectors.js` 三检查门与计圈、`hexrush-rivals.js` 3D 对手船、`race-bridge.js` iframe 桥、`Gameplay.js` 同步 GO 与检查点计圈。 |
 | `client/src/` | 原账号/单人/排行榜客户端（`/game/index.html`），Vite 同时构建。 |
-| `desktop/` | 独立离线桌面版（Electron 壳）：`main.cjs` 主进程/窗口/画质菜单、`server.cjs` 本地静态+离线 API、`offline-store.cjs` 离线档案、`pairing.cjs`/`pair-hub.cjs`/`pair-certs.cjs` 手机体感手柄局域网 HTTPS/WSS 与配对会话、`tests/` 单测、`scripts/` 同步与打包；`out/HexRush-win32-x64/HexRush.exe` 为免安装产物。 |
+| `desktop/` | 独立桌面版（Electron 壳，v8.4 + v7.6）：`main.cjs` 主进程/窗口/常显菜单/画质与联机菜单、`server.cjs` 本地静态+离线 API+在线入口、`offline-store.cjs` 离线档案、`online-proxy.cjs` REST 反向代理与 WS 中继、`settings.html` 服务器设置窗口、`pairing.cjs`/`pair-hub.cjs`/`pair-certs.cjs` 离线单机手机体感手柄局域网 HTTPS/WSS 与配对会话、`tests/` 单测、`scripts/` 同步与打包；`out/HexRush-win32-x64/HexRush.exe` 为免安装产物（离线/在线双模式，默认离线）。 |
 | `controller/` | 零构建手机陀螺仪手柄页（`/controller`），v7.1 由电脑候场绑定码接入 Arena 通道；旧单人配对码段保持兼容。 |
 | `backend/…/arena/` | `ArenaService` 内存房间、计时、白名单位置广播、排位；本机手机手柄码、绑定/解绑、输入/遥测定向转发。 |
 | `backend/…/gateway/` | Netty WSS。`role=arena` 电脑玩家；`role=controller` + Arena 码段 `1000–4999` 识别为某台电脑专属手柄，输入只发给绑定座位；旧单人码段 `5000–9999` 仍走原 `PairService`。 |
@@ -198,11 +212,14 @@ mvn test                                             # v7.5 + 网络修复：含
 cd F:\snow\SnowRush\controller
 node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs
 
-# v7.5 独立离线桌面版（Electron 壳）
-cd F:\snow\SnowRush\desktop
-node --test tests/*.test.mjs                         # 21/21（离线档案、本地静态+API、Electron 接线、客户端适配、手机配对会话/钳制转发/真实 TLS+WSS 全链路/证书轮换）
+# v7.5 独立离线桌面版（Electron 壳）+ v7.6 在线模式
+cd E://jingsu//desktop
+node --test tests/*.test.mjs                         # 26/26（v8.4 21 项 + v7.6 online-proxy 5 项；wiring/server 断言合并）
 npm start                                            # 开发运行（自动先同步 client/dist → app/game；也可单独 npm run sync-game，详见 docs/v7.5-desktop-standalone.md）
-npm run package                                      # 产出 out\HexRush-win32-x64\HexRush.exe + SHA-256
+npm run package                                      # 产出 out\HexRush-win32-x64\HexRush.exe + SHA-256；离线打包可加 HEXRUSH_ELECTRON_ZIP_DIR
+& "C://Users//12895//.workbuddy//binaries//python//envs//default//Scripts//python.exe" E://jingsu//.workbuddy//tools//e2e_desktop.py --packaged   # 离线回归，预期 BAD: []
+# v7.6 在线模式：先按 docs/v7.6-desktop-online.md 启动测试后端（HTTP 18080 / 网关 19080 / H2 内存库），另开终端：
+& "C://Users//12895//.workbuddy//binaries//python//envs//default//Scripts//python.exe" E://jingsu//.workbuddy//tools//e2e_desktop_online.py --packaged   # 预期 BAD: []
 ```
 
 v7.3 端到端验收（静态 `client/dist`，真实 Chrome headless 软件 WebGL）：

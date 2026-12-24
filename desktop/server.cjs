@@ -7,11 +7,14 @@
 // v8.4：startGameServer 可接收 pairing 服务（pairing.cjs）；此时 /api/pair 签发真实配对码，
 // 并在同一个本机 HTTP 服务上挂 /ws?role=player（只监听 127.0.0.1，不向局域网暴露 API）。
 // 未传入 pairing 时保持旧行为：/api/pair 返回 501。
+// v7.6：startGameServer 可接收 online 代理（online-proxy.cjs）；在线模式下 /api/* 白名单与 /ws
+// 转发到 Java 后端（本机 HTTP 服务仍只监听 127.0.0.1），离线单机路径保持不变。
 
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { StoreError } = require('./offline-store.cjs');
+const { isProxiedApiPath } = require('./online-proxy.cjs');
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -245,13 +248,41 @@ function streamFile(req, res, filePath, stat, servedPath) {
 
 /**
  * 启动本地服务。返回 Promise<{ url, port, host, close }>。
- * @param {{ gameDir: string, store: object, host?: string, port?: number, appVersion?: string, pairing?: object }} options
+ * 离线模式（online 为空）：静态资源 + offline-store 单机 API；v8.4 起可注入 pairing 服务
+ * （/api/pair 真实配对码 + 本机 /ws?role=player 玩家通道），未注入时 /api/pair 返回 501。
+ * 在线模式（传入 online 代理）：/api/* 经代理转发到 Java 后端，/ws 升级走本地中继（不再挂 pairing 本机通道）。
+ * @param {{ gameDir: string, store: object, host?: string, port?: number, appVersion?: string, pairing?: object|null, online?: object|null, runtime?: object }} options
  */
-function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVersion = '0.1.0', pairing = null }) {
+function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVersion = '0.1.0', pairing = null, online = null, runtime = {} }) {
   if (!gameDir || !fs.existsSync(path.join(gameDir, 'index.html'))) {
     return Promise.reject(new Error(`游戏静态目录无效（缺少 index.html）：${gameDir}`));
   }
   const handleApi = createApiHandler(store, { appVersion, pairing });
+  const mode = online ? 'online' : 'offline';
+  const runtimePayload = (req) => {
+    const hostHeader = req.headers.host || `${host}:${actualPort}`;
+    if (online) {
+      return {
+        mode: 'online',
+        serverUrl: online.serverUrl,
+        gatewayUrl: online.gatewayUrl,
+        serverKey: online.serverKey,
+        wsBase: `ws://${hostHeader}`,
+        appVersion,
+        onlineError: online.caError || null,
+      };
+    }
+    return {
+      mode: 'offline',
+      serverUrl: null,
+      gatewayUrl: null,
+      serverKey: null,
+      wsBase: null,
+      appVersion,
+      onlineError: runtime.onlineError || null,
+    };
+  };
+  let actualPort = port;
   const server = http.createServer((req, res) => {
     let url;
     try {
@@ -261,6 +292,32 @@ function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVers
     }
     const pathname = url.pathname;
     if (pathname === '/api' || pathname.startsWith('/api/')) {
+      const method = (req.method || 'GET').toUpperCase();
+      if (method === 'GET' && pathname === '/api/desktop/runtime') {
+        return sendJson(res, 200, runtimePayload(req));
+      }
+      if (online && method === 'GET' && pathname === '/api/health') {
+        return sendJson(res, 200, {
+          ok: true,
+          mode: 'online',
+          version: appVersion,
+          server: { url: online.serverUrl, gatewayUrl: online.gatewayUrl, caError: online.caError || null },
+        });
+      }
+      if (online) {
+        if (!isProxiedApiPath(pathname)) {
+          const message = `接口不存在: ${method} ${pathname}`;
+          return sendJson(res, 404, { message, error: message });
+        }
+        Promise.resolve()
+          .then(() => online.proxyApi(req, res, url, pathname))
+          .catch((err) => {
+            if (res.headersSent) return res.destroy();
+            console.error('[hexrush-online] API 内部错误:', err.message || err);
+            return sendJson(res, 500, { message: '联机代理内部错误', error: '联机代理内部错误' });
+          });
+        return;
+      }
       Promise.resolve()
         .then(() => handleApi(req, res, url, pathname))
         .catch((err) => {
@@ -280,23 +337,40 @@ function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVers
     }
   });
 
+  if (online) {
+    server.on('upgrade', (req, socket, head) => {
+      try {
+        online.handleUpgrade(req, socket, head);
+      } catch (err) {
+        console.error('[hexrush-online] WebSocket 升级错误:', err.message || err);
+        socket.destroy();
+      }
+    });
+  }
+
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
       let detachGateway = null;
-      if (pairing && typeof pairing.attachPlayerGateway === 'function') {
+      // 在线模式的本机 /ws 由 online-proxy 中继到后端，离线单机才挂 pairing 的玩家通道。
+      if (!online && pairing && typeof pairing.attachPlayerGateway === 'function') {
         detachGateway = pairing.attachPlayerGateway(server);
       }
       server.removeListener('error', reject);
       const addr = server.address();
-      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      actualPort = typeof addr === 'object' && addr ? addr.port : port;
       resolve({
         server,
         host,
         port: actualPort,
         url: `http://${host}:${actualPort}`,
+        mode,
+        online,
         close: () => new Promise((done) => {
           if (typeof detachGateway === 'function') detachGateway();
+          if (online) {
+            try { online.close(); } catch (e) { /* noop */ }
+          }
           server.close(() => done());
           if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
         }),

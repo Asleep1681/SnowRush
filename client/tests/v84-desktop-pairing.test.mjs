@@ -39,7 +39,8 @@ test('v8.4 独立桌面版：玩家 WebSocket 走本地同源端口，网页版�
 
 test('v8.4 桌面配对界面与引导页文案：首次使用证书说明只影响独立版，网页版保留原文', () => {
   const ui = read(path.join(repoRoot, 'client', 'src', 'ui', 'ui.js'));
-  assert.match(ui, /async showPair\(\{ code, controllerUrl, onStatus, onBack \}\) \{\s*const desktopStandalone = typeof window !== 'undefined' && window\.hexrushDesktop && window\.hexrushDesktop\.standalone === true;/);
+  // v7.6 合并：在线桌面版走后端配对，只有离线桌面才显示本地证书引导文案
+  assert.match(ui, /async showPair\(\{ code, controllerUrl, onStatus, onBack \}\) \{\s*(?:\/\/[^\n]*\n\s*)*const desktopStandalone = desktopMode\(\) === 'offline';/);
   assert.match(ui, /首次使用按引导安装一次 HexRush 根证书即可启用陀螺仪/);
   assert.match(ui, /下载并信任 HexRush 本地根证书（仅公开证书）/);
   const setup = read(path.join(repoRoot, 'controller', 'setup.html'));

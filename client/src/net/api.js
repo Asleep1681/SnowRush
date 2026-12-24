@@ -1,9 +1,24 @@
 // REST API 客户端：登录/注册、配对、竞速排行榜与个人最佳。
 // 仅前端本地预览时降级到演示数据；正式运行由 Spring Boot 提供真实接口。
-import { CONFIG, deriveEndpoints } from '../config.js';
+import { CONFIG, deriveEndpoints, desktopRuntime } from '../config.js';
 
-const TOKEN_KEY = 'snow_rush_token';
-const USER_KEY = 'snow_rush_user';
+const OFFLINE_TOKEN_KEY = 'snow_rush_token';
+const OFFLINE_USER_KEY = 'snow_rush_user';
+
+function isOnlineDesktop() {
+  const rt = desktopRuntime();
+  return !!(rt && rt.mode === 'online');
+}
+
+/** v7.6：在线桌面模式的令牌按服务器隔离（serverKey 由主进程按服务器地址哈希生成）；离线/网页保持原键。 */
+function storageKeys() {
+  const rt = desktopRuntime();
+  if (rt && rt.mode === 'online') {
+    const suffix = `@online:${rt.serverKey || 'server'}`;
+    return { token: `snow_rush_token${suffix}`, user: `snow_rush_user${suffix}` };
+  }
+  return { token: OFFLINE_TOKEN_KEY, user: OFFLINE_USER_KEY };
+}
 
 let endpoints = deriveEndpoints();
 
@@ -16,25 +31,27 @@ export function setEndpoints(e) {
 }
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+  return localStorage.getItem(storageKeys().token) || '';
 }
 
 export function setToken(t) {
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
+  const key = storageKeys().token;
+  if (t) localStorage.setItem(key, t);
+  else localStorage.removeItem(key);
 }
 
 export function getUser() {
   try {
-    return JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+    return JSON.parse(localStorage.getItem(storageKeys().user) || 'null');
   } catch (e) {
     return null;
   }
 }
 
 export function setUser(u) {
-  if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
-  else localStorage.removeItem(USER_KEY);
+  const key = storageKeys().user;
+  if (u) localStorage.setItem(key, JSON.stringify(u));
+  else localStorage.removeItem(key);
 }
 
 /**
@@ -53,13 +70,13 @@ async function request(path, { method = 'GET', body, auth = false, mock = true }
   try {
     res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   } catch (e) {
-    // 网络错误（后端未启动）→ 仅只读演示接口降级 mock
-    if (mock) return mockRequest(path, { method, body });
-    throw new Error('无法连接后端服务，请确认服务已启动');
+    // 网络错误（后端未启动）→ 仅网页/离线只读演示接口降级 mock；在线桌面模式绝不伪造线上榜
+    if (mock && !isOnlineDesktop()) return mockRequest(path, { method, body });
+    throw new Error(isOnlineDesktop() ? '无法连接联机服务器，请确认房主已启动后端且与本机处于同一网络' : '无法连接后端服务，请确认服务已启动');
   }
   if (!res.ok) {
     // 404/500/502/503 等：后端未部署或未启动（preview/dev 代理常见）→ 只读演示接口降级 mock
-    if (mock && (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503)) {
+    if (mock && !isOnlineDesktop() && (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503)) {
       return mockRequest(path, { method, body });
     }
     const text = await res.text().catch(() => '');

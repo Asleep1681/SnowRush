@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { SHIPS, getShip, normalizeShipId } from '../ship-catalog.js';
 // v7.4 单机实时地图：复用联机端同一套环道投影与 Canvas 绘制（arena/js/map.js）。
 import { TrackMap } from '../../public/arena/js/map.js';
+import { desktopRuntime, desktopMode } from '../config.js';
 
 let trackDataPromise = null;
 function loadTrackData() {
@@ -89,6 +90,15 @@ export class UI {
 
   // ------------------------------ 登录 / 注册 ------------------------------
   showLogin(onSubmit) {
+    const rt = desktopRuntime();
+    const online = desktopMode() === 'online';
+    const authNote = rt
+      ? (online
+        ? `在线模式 · 已连接 ${escapeHtml(rt.serverUrl || '联机服务器')}，登录后成绩写入联机服务器排行榜；手机手柄由后端配对。`
+        : (rt.onlineError
+          ? `离线模式 · 联机配置未生效：${escapeHtml(rt.onlineError)}`
+          : '离线模式 · 账号与成绩仅保存在本机，可在菜单「联机 → 服务器设置…」启用在线榜。'))
+      : '演示环境 · 账号与成绩存储在本机后端。首次使用请先注册；';
     this.showScreen(`
       <div class="hr-screen">
         <div class="login-screen">
@@ -117,8 +127,8 @@ export class UI {
           </section>
           <section class="login-panel">
             <div class="auth-card">
-              <div class="auth-head"><h2>车手登录</h2><span>PILOT ACCESS</span></div>
-              <p class="auth-sub">登录后成绩会写入赛道排行榜；没有账号可直接注册。</p>
+              <div class="auth-head"><h2>车手登录</h2><span>${rt ? (online ? 'ONLINE LEAGUE' : 'OFFLINE MODE') : 'PILOT ACCESS'}</span></div>
+              <p class="auth-sub">${rt ? `当前：${online ? '在线' : '离线'}模式 · ${online ? '成绩写入联机服务器排行榜' : '成绩保存在本机档案'}。` : '登录后成绩会写入赛道排行榜；没有账号可直接注册。'}</p>
               <div class="auth-tabs" role="tablist">
                 <button class="auth-tab is-active" id="tab-login" type="button">登录</button>
                 <button class="auth-tab" id="tab-register" type="button">注册新车手</button>
@@ -129,7 +139,7 @@ export class UI {
                 <button class="hr-btn primary auth-submit" id="submit-btn" type="submit">进入维修区</button>
                 <p class="auth-msg" id="login-msg" role="alert"></p>
               </form>
-              <p class="auth-note">演示环境 · 账号与成绩存储在本机后端。首次使用请先注册；配置见 <a href="#" id="login-about2">引擎与许可</a>。</p>
+              <p class="auth-note">${authNote}${rt ? ' ' : '配置见 '}<a href="#" id="login-about2">引擎与许可</a>。</p>
             </div>
           </section>
         </div>
@@ -180,8 +190,8 @@ export class UI {
    */
   _shipDockHtml(rawId, shop = this._lobbyShop, ach = this._lobbyAch) {
     const active = getShip(rawId);
-    // v7.5 独立离线版：全舰默认解锁，文案改用「独立离线版全舰开放」；网页版保持星星兑换说明。
-    const desktopStandalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
+    // v7.5/v7.6 离线桌面版：全舰默认解锁，文案改用「独立离线版全舰开放」；在线模式与网页版按后端商店规则显示。
+    const desktopStandalone = desktopMode() === 'offline';
     const skinMap = {};
     (shop?.skins || []).forEach((s) => { skinMap[s.id] = s; });
     const balance = shop?.balanceStars;
@@ -208,7 +218,7 @@ export class UI {
     let detail;
     if (owned) {
       const ownNote = st ? (st.free ? '免费原厂艇 · 默认拥有'
-        : (st.owned && st.pricePaid === 0 ? '独立离线版 · 默认解锁' : `已用 ★ ${st.price} 兑换 · 已拥有`)) : '';
+        : (st.owned && st.pricePaid === 0 && desktopStandalone ? '独立离线版 · 默认解锁' : `已用 ★ ${st.price} 兑换 · 已拥有`)) : '';
       detail = `
       <div class="ship-detail" style="--ship-accent:${active.accent}">
         <span class="ship-detail-mark">当前座驾</span>
@@ -317,13 +327,21 @@ export class UI {
         </section>`;
     }).join('');
 
+    const rt = desktopRuntime();
+    const online = desktopMode() === 'online';
+    const modeChip = rt
+      ? `<span class="desktop-mode-chip${online ? ' is-online' : ''}" title="${online ? escapeHtml(rt.serverUrl || '') : (rt.onlineError ? escapeHtml(rt.onlineError) : '离线单机模式')}">${online ? '在线' : '离线'}${online && rt.serverUrl ? ` · ${escapeHtml(String(rt.serverUrl).replace(/^https?:\/\//, ''))}` : ''}</span>`
+      : '';
+    const arenaBtn = online ? '<button class="hr-btn sm" id="btn-arena" type="button">联机大厅</button>' : '';
     this.showScreen(`
       <div class="hr-screen lobby-screen">
         <header class="lobby-nav">
           ${BRAND}
           <div class="lobby-actions">
+            ${modeChip}
             ${wallet}
             <span class="pilot-chip"><i>${avatar}</i>${pilotName}</span>
+            ${arenaBtn}
             <button class="hr-btn primary sm" id="btn-pair" type="button">连接手机手柄</button>
             <button class="hr-btn sm" id="btn-rules" type="button">操作说明</button>
             <button class="hr-btn ghost sm" id="btn-about" type="button">引擎与许可</button>
@@ -385,6 +403,8 @@ export class UI {
       if (typeof onSelectShip === 'function') onSelectShip(nextId);
     });
     this.screenRoot.querySelector('#btn-pair').onclick = () => onPair();
+    const arenaBtnEl = this.screenRoot.querySelector('#btn-arena');
+    if (arenaBtnEl) arenaBtnEl.onclick = () => { location.href = `./arena/index.html${location.search}`; };
     this.screenRoot.querySelector('#btn-rules').onclick = () => this.showRules();
     this.screenRoot.querySelector('#btn-about').onclick = () => this.showAbout();
     this.screenRoot.querySelector('#btn-logout').onclick = () => this.emitLogout();
@@ -430,7 +450,8 @@ export class UI {
 
   // ------------------------------ 手机配对 ------------------------------
   async showPair({ code, controllerUrl, onStatus, onBack }) {
-    const desktopStandalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
+    // v8.4 内置手机手柄仅离线桌面版；v7.6 在线桌面版走后端配对（扫码即用，无需本地证书引导）。
+    const desktopStandalone = desktopMode() === 'offline';
     this.showScreen(`
       <div class="hr-screen center-screen">
         <div class="glass-card pair-card">

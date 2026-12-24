@@ -37,7 +37,12 @@ export function setUser(u) {
   else localStorage.removeItem(USER_KEY);
 }
 
-async function request(path, { method = 'GET', body, auth = false } = {}) {
+/**
+ * 统一请求封装。
+ * mock 默认 true：后端未启动/未部署（网络错误或 404/500/502/503）时降级到演示数据，仅用于本地联调；
+ * 成绩提交、成就与商店接口必须传 mock:false —— 写操作或资产相关请求绝不能伪造成功。
+ */
+async function request(path, { method = 'GET', body, auth = false, mock = true } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (auth) {
     const t = getToken();
@@ -48,16 +53,25 @@ async function request(path, { method = 'GET', body, auth = false } = {}) {
   try {
     res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   } catch (e) {
-    // 网络错误（后端未启动）→ 降级 mock
-    return mockRequest(path, { method, body });
+    // 网络错误（后端未启动）→ 仅只读演示接口降级 mock
+    if (mock) return mockRequest(path, { method, body });
+    throw new Error('无法连接后端服务，请确认服务已启动');
   }
   if (!res.ok) {
-    // 404/500/502/503 等：后端未部署或未启动（preview/dev 代理常见）→ 降级 mock
-    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503) {
+    // 404/500/502/503 等：后端未部署或未启动（preview/dev 代理常见）→ 只读演示接口降级 mock
+    if (mock && (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503)) {
       return mockRequest(path, { method, body });
     }
     const text = await res.text().catch(() => '');
-    throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
+    let message = '';
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed.message === 'string') message = parsed.message;
+    } catch (e) { /* 非 JSON 错误体，退回 HTTP 状态文案 */ }
+    if (!message) message = `HTTP ${res.status}: ${text.slice(0, 120)}`;
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -99,6 +113,28 @@ export async function getLeaderboard(mode) {
 
 export async function getPersonalBest(mode) {
   return request(`/api/best?mode=${mode}`, { auth: true });
+}
+
+// ---- v7.2：单机成绩提交、成就星星与皮肤商店（写操作/资产接口禁止 mock 降级）----
+
+/** 提交一场已完赛成绩：POST /api/scores，返回 {ok, recordId, rank, best, bestLapMs, pointsAwarded, stars, starsTotal, balanceStars}。 */
+export async function submitScore(payload) {
+  return request('/api/scores', { method: 'POST', body: payload, auth: true, mock: false });
+}
+
+/** 三场赛制的星级、阈值、个人最佳与星星余额：GET /api/achievements。 */
+export async function getAchievements() {
+  return request('/api/achievements', { auth: true, mock: false });
+}
+
+/** 皮肤商店状态（价格 / 免费 / 已拥有 / 余额）：GET /api/shop。 */
+export async function getShop() {
+  return request('/api/shop', { auth: true, mock: false });
+}
+
+/** 用成就星星兑换皮肤：POST /api/shop/unlock，返回 {ok, skinId, name, price, progress}。 */
+export async function unlockSkin(skinId) {
+  return request('/api/shop/unlock', { method: 'POST', body: { skinId }, auth: true, mock: false });
 }
 
 // ---- 本地 mock（后端未就绪时的降级，供联调）----

@@ -33,10 +33,11 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.thrust = 0.02;
 	this.airBrake = 0.02;
 	this.maxSpeed = 7.0;
-	// v6 speed model (internal units ×100 = HUD km/h):
+	// v6/v7.2 speed model (internal units ×100 = HUD km/h):
 	//   normal driving / base thrust: hard-capped at 600 (6.0)
 	//   nitro strip: +100 held for 3 s, then gradually decays
-	//   charged drift release: +100 (700 total) held for 2 s, then decays
+	//   charged drift release (v7.2): +100 over the speed carried out of the
+	//   corner (no reset to a fixed 700), held for 2 s, then decays
 	// `boost` is the temporary surplus on top of base speed; it can never
 	// exceed 1.0, so live speed + boost is in [0, 700].
 	this.hardSpeedCap = 6.0;
@@ -601,10 +602,14 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 	{
 		if(this.active && this.driftCharge >= this.driftMinCharge && !this._collisionActive)
 		{
-			// Potential energy threshold reached: snap the base speed back to
-			// normal max (600) and add the full temporary +100 overdrive for
-			// exactly 2 seconds. After the hold, boosterCheck bleeds it to 0.
-			this.speed = Math.max(this.speed, Math.min(this.maxSpeed, this.hardSpeedCap));
+			// v7.2: the release reward is "current speed + 100", not a fixed
+			// 700. The base speed is left exactly where the drift left it and
+			// the +100 is the same 1.0 overdrive surge used by nitro strips,
+			// held for 120 frames (2 s) and then bled off by boosterCheck().
+			// Because base speed is hard-capped at 6.0, live speed after the
+			// release is `previous live speed + 1.0` capped at overSpeedCap
+			// (700); a concurrent nitro +100 never stacks into +200.
+			this.stats.lastDriftBaseSpeed = this.speed;
 			this.applyOverBoost(1.0, 120, 'drift');
 			this.stats.driftBoosts = (this.stats.driftBoosts || 0) + 1;
 			if(typeof bkcore.Audio !== 'undefined' && bkcore.Audio) bkcore.Audio.play('boost');

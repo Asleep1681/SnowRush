@@ -38,9 +38,10 @@ public class ArenaController {
     public Map<String, Object> create(@RequestBody(required = false) Map<String, Object> body,
                                       HttpServletRequest request) {
         String name = string(body, "name");
+        String shipId = string(body, "shipId");
         int laps = integer(body, "laps", 1);
         int difficulty = integer(body, "difficulty", 0);
-        Map<String, Object> result = new LinkedHashMap<>(arena.createRoom(name, laps, difficulty));
+        Map<String, Object> result = new LinkedHashMap<>(arena.createRoom(name, laps, difficulty, shipId));
         decorateUrls(result, request);
         return result;
     }
@@ -49,7 +50,7 @@ public class ArenaController {
     public Map<String, Object> join(@PathVariable String code,
                                     @RequestBody(required = false) Map<String, Object> body,
                                     HttpServletRequest request) {
-        Map<String, Object> result = new LinkedHashMap<>(arena.joinRoom(code, string(body, "name")));
+        Map<String, Object> result = new LinkedHashMap<>(arena.joinRoom(code, string(body, "name"), string(body, "shipId")));
         decorateUrls(result, request);
         return result;
     }

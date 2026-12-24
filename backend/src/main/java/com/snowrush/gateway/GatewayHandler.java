@@ -229,6 +229,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
                     pong.put("serverNow", arenaService.serverNow());
                     sendText(ch, toJson(pong));
                 }
+                case "ship" -> arenaService.setShip(room, player, node.path("shipId").asText("feisar"));
                 case "ready" -> arenaService.setReady(room, player, node.path("ready").asBoolean(false));
                 case "prepared" -> arenaService.setPrepared(room, player, node.path("ready").asBoolean(false));
                 case "start" -> arenaService.startRace(room, player);
@@ -356,6 +357,9 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             ack.put("bestLapMs", result.bestLapMs());
             ack.put("rank", result.rank());
             ack.put("pointsAwarded", result.pointsAwarded());
+            ack.put("stars", result.stars());
+            ack.put("starsTotal", result.starsTotal());
+            ack.put("balanceStars", result.balanceStars());
             sendText(ch, toJson(ack));
         } catch (com.snowrush.common.ApiException e) {
             sendError(ch, e.getMessage());

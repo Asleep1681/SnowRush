@@ -44,3 +44,18 @@ HexRush 的登录/大厅/配对 UI、`src/race.js`、网关和 Spring Boot 后�
 - **qrcode-generator 2.0.4**（`client/public/arena/js/vendor/qrcode.js`，随 Vite 原样复制到后端静态目录）：Copyright (c) 2009 Kazuhiko Arase，MIT License，项目主页 <https://github.com/kazuhikoarase/qrcode-generator>。npm registry tarball `qrcode-generator-2.0.4.tgz` 的 `dist/qrcode.js` 未修改引入，文件头保留完整版权与 MIT 声明；`vendor/NOTICE.txt` 另记录来源。仅用于在手机浏览器本地绘制房间邀请二维码，不调用外部二维码服务，不收集/上传房间码以外数据。
 - **v7 原创代码/数据**：`tools/build-v7-circuit.py`、`design/exports/circuit-v7.json`、`data/aurora-v7.js`、`data/arena-track.json`、`textures[.full]/.../collision-aurora.png`、`hexrush-roadworks.js`、`hexrush-sectors.js`、`hexrush-rivals.js`、`client/public/arena/` 整套首页/候场/联机 HUD/全局地图/触控交互，以及 `backend/src/main/java/com/snowrush/arena/` 的房间服务与测试。均为本项目原创；v7 截图来自本机浏览器实际渲染，不包含第三方引擎宣传图。
 - **v7 运行时无新增外部服务**：字体使用系统 Bahnschrift/Segoe UI/Microsoft YaHei 等，无外部 CDN、分析 SDK 或远程 API。`collision-aurora.png`、地图数据与原创贴图沿用上游 HexGL 的非商业课程演示边界。
+
+## v7.2 新增飞船素材（用户提供的四个素材包）
+
+v7.2 在保留原 Feisar 建模与全部几何/贴图文件不变的前提下，把用户提供的四个素材包各制作为一艘可选飞船（`overtone`、`xstarfighter`、`fighter`、`ship03`）。四个原始包原样解压到 `design/ship-packs/<id>/`，源文件、`.blend`/`.fbx` 与包内许可/署名文件均未被改写；游戏运行时只加载转换后的 r53 几何体与（overtone、xstarfighter 的）原始涂装图集。
+
+| 飞船 id | 原始素材（位于 `design/ship-packs/`） | 运行时派生文件 | 署名与许可 |
+| --- | --- | --- | --- |
+| `overtone` | `overtone/Overtone.blend`、`Overtone_Default_Diffuse.png` 等（`overtone_sources.zip`） | `client/public/hexgl/geometries/ships/overtone/overtone.js`、`textures/ships/overtone/diffuse.png` | 素材包内**未附**作者/许可文件，来源与授权条款未在包内标明。按用户提供仅用于本项目非商业课程演示；对外分发前需向素材提供方确认授权。 |
+| `xstarfighter` | `xstarfighter/xStarFighter.fbx`、`Texture.png`、`front/side/topSprite.png`（`xStarFighter.zip`） | `geometries/ships/xstarfighter/xstarfighter.js`、`textures/ships/xstarfighter/diffuse.png` | 素材包内**未附**作者/许可文件，来源与授权条款未在包内标明。同上，对外分发前需确认授权。 |
+| `fighter` | `spaceship_3/spaceship.obj`、`spaceship.mtl`、`spaceship.blend`、`spaceship.fbx`（`spaceship_3.zip`，v7.3 起取代旧 `fighter.blend`） | `geometries/ships/fighter/fighter.js` | 素材包内**未附**作者/许可文件，来源与授权条款未在包内标明。同上，对外分发前需确认授权。 |
+| `ship03` | `ship03/ship03/ship03.blend`（`ship03_blend.7z`，包内另附 `credit.txt`、`Attribution 3.0 Unported.txt`、`Attribution-ShareAlike 3.0.txt`） | `geometries/ships/ship03/ship03.js` | **K.L.Jonasson, Winnipeg, Canada · Triki Minut Interactive（www.trikiminut.com）**，为游戏原型 *Space Pioneer* 制作（包内 `credit.txt` 原文）。包内同时附 CC Attribution 3.0 Unported 与 Attribution-ShareAlike 3.0 许可文本，原始文本保留在 `design/ship-packs/ship03/ship03/`。选船界面与 `client/public/hexgl/ships/CREDITS.md` 已显示/保留署名。 |
+
+- **转换方式与改动说明**：`tools/export-ship-packs.py`（Blender 4.2 后台运行）读取上述源文件，合并网格与镜像修改器、三角化、去重后导出为 HexGL 使用的 Three.js r53 OBJConverter JSON 几何体；统一归一化为船头 +Z、底部 `y=0`、水平居中、尺寸上限 `6.2×2.6×8.4`，并烘焙光照顶点色（有原厂贴图的船保留 UV 并叠加顶点色；无贴图的船按原材质槽调色板着色）。**未改动任何源素材文件**；派生物同样仅限非商业课程演示使用。
+- `overtone`、`xstarfighter`、`fighter` 三个包因原包未附许可文件，本声明不为其虚构作者或授权；如素材提供方另有说明，以其说明为准。
+- 对应船模缩略图 `client/public/hexgl/ships/thumbs/*.png` 由本项目派生：v7.3 起先用 `tools/render-ship-previews.py`（Blender 4.2 Cycles）对上述（含原 Feisar）几何体离线渲染出 1024×1024 透明底图，再由 `tools/build-ship-thumbs.py` 合成 768×768 高科技风格展示图（深空/全息 HUD 背景为本项目程序化生成），属本项目派生展示图；v7.2 的像素化 288×288 版本已退役。

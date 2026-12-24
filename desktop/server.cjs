@@ -1,0 +1,288 @@
+'use strict';
+
+// HexRush 独立离线版 · 本地静态资源 + 单机 REST 服务。
+// 只监听 127.0.0.1 随机端口：既让浏览器同源策略、ES Module、fetch('./hexgl/data/arena-track.json')
+// 与 iframe 全部按线上方式工作，又不需要用户安装 Java 或连接外网。
+// 路由契约与后端 GameController / AchievementController / AuthController 对齐，
+// 仅 /api/pair 在离线单机中返回 501（不支持手机体感配对）。
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { StoreError } = require('./offline-store.cjs');
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.glb': 'model/gltf-binary',
+  '.wasm': 'application/wasm',
+};
+
+function sendJson(res, status, payload) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8');
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+}
+
+function sendText(res, status, text) {
+  const body = Buffer.from(text, 'utf8');
+  res.writeHead(status, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new StoreError(413, '请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', (e) => reject(e));
+  });
+}
+
+function bearerToken(req) {
+  const raw = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
+  return match ? match[1].trim() : '';
+}
+
+function createApiHandler(store, { appVersion }) {
+  return async function handleApi(req, res, url, pathname) {
+    const method = (req.method || 'GET').toUpperCase();
+    let body = {};
+    if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+      const raw = await readBody(req);
+      if (raw && raw.trim()) {
+        try {
+          body = JSON.parse(raw);
+        } catch (e) {
+          throw new StoreError(400, '请求体不是合法 JSON');
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError(400, '请求体必须是 JSON 对象');
+      }
+    }
+    const needUser = () => store.authenticate(bearerToken(req));
+
+    if (method === 'GET' && pathname === '/api/health') {
+      return sendJson(res, 200, { ok: true, mode: 'offline', version: appVersion, stats: store.stats() });
+    }
+    if (method === 'POST' && pathname === '/api/auth/register') {
+      return sendJson(res, 200, store.register(body.username, body.password, body.nickname));
+    }
+    if (method === 'POST' && pathname === '/api/auth/login') {
+      return sendJson(res, 200, store.login(body.username, body.password));
+    }
+    if (method === 'GET' && pathname === '/api/me') {
+      const user = needUser();
+      return sendJson(res, 200, { id: user.id, username: user.username, nickname: user.nickname, points: user.points });
+    }
+    if (method === 'GET' && pathname === '/api/leaderboard') {
+      return sendJson(res, 200, store.leaderboard(url.searchParams.get('mode'), url.searchParams.get('limit')));
+    }
+    if (method === 'GET' && pathname === '/api/best') {
+      const user = needUser();
+      return sendJson(res, 200, store.best(user.id, url.searchParams.get('mode')));
+    }
+    if (method === 'GET' && pathname === '/api/me/records') {
+      const user = needUser();
+      const mode = url.searchParams.get('mode');
+      const limit = Math.max(1, Math.min(100, Math.floor(Number(url.searchParams.get('limit')) || 20)));
+      const rows = store.leaderboard(mode, 100).filter((r) => r.userId === user.id).slice(0, limit);
+      return sendJson(res, 200, rows);
+    }
+    if (method === 'POST' && pathname === '/api/scores') {
+      const user = needUser();
+      return sendJson(res, 200, store.submitScore(user.id, body));
+    }
+    if (method === 'GET' && pathname === '/api/achievements') {
+      const user = needUser();
+      return sendJson(res, 200, store.progress(user.id));
+    }
+    if (method === 'GET' && pathname === '/api/shop') {
+      const user = needUser();
+      return sendJson(res, 200, store.progress(user.id));
+    }
+    if (method === 'POST' && pathname === '/api/shop/unlock') {
+      const user = needUser();
+      const result = store.unlockSkin(user.id, body.skinId);
+      return sendJson(res, 200, result);
+    }
+    if (pathname === '/api/pair') {
+      throw new StoreError(501, '独立离线版仅支持单机竞速，不支持手机体感配对');
+    }
+    throw new StoreError(404, `接口不存在: ${method} ${pathname}`);
+  };
+}
+
+function contentTypeOf(filePath) {
+  return MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+}
+
+function serveStatic(req, res, gameDir, pathname) {
+  const method = (req.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed');
+
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch (e) {
+    return sendText(res, 400, 'Bad Request');
+  }
+  if (decoded.includes('\0')) return sendText(res, 400, 'Bad Request');
+  // posix 规范化后再拼到 gameDir，阻断 ../ 与多余分隔符；最终仍以 resolve 结果做前缀校验。
+  let rel = path.posix.normalize(decoded).replace(/^\/+/, '');
+  if (rel === '.' || rel === '') rel = 'index.html';
+  if (rel.endsWith('/')) rel += 'index.html';
+  const root = path.resolve(gameDir);
+  const filePath = path.resolve(root, rel);
+  if (filePath !== root && !filePath.startsWith(root + path.sep)) return sendText(res, 403, 'Forbidden');
+
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+    if (stat.isDirectory()) {
+      const indexPath = path.join(filePath, 'index.html');
+      stat = fs.statSync(indexPath);
+      return streamFile(req, res, indexPath, stat, '/index.html');
+    }
+  } catch (e) {
+    return sendText(res, 404, 'Not Found');
+  }
+  return streamFile(req, res, filePath, stat, '/' + rel);
+}
+
+function streamFile(req, res, filePath, stat, servedPath) {
+  const type = contentTypeOf(filePath);
+  const headers = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': servedPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  let start = 0;
+  let end = stat.size - 1;
+  let status = 200;
+  const range = req.headers.range;
+  if (range && stat.size > 0) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+    if (m && (m[1] !== '' || m[2] !== '')) {
+      if (m[1] === '') {
+        start = Math.max(0, stat.size - Number(m[2]));
+      } else {
+        start = Number(m[1]);
+        if (m[2] !== '') end = Math.min(stat.size - 1, Number(m[2]));
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= stat.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+        return res.end();
+      }
+      status = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
+    }
+  }
+  headers['Content-Length'] = stat.size === 0 ? 0 : end - start + 1;
+  res.writeHead(status, headers);
+  if ((req.method || 'GET').toUpperCase() === 'HEAD' || stat.size === 0) return res.end();
+  const stream = fs.createReadStream(filePath, { start, end });
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
+
+/**
+ * 启动本地服务。返回 Promise<{ url, port, host, close }>。
+ * @param {{ gameDir: string, store: object, host?: string, port?: number, appVersion?: string }} options
+ */
+function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVersion = '0.1.0' }) {
+  if (!gameDir || !fs.existsSync(path.join(gameDir, 'index.html'))) {
+    return Promise.reject(new Error(`游戏静态目录无效（缺少 index.html）：${gameDir}`));
+  }
+  const handleApi = createApiHandler(store, { appVersion });
+  const server = http.createServer((req, res) => {
+    let url;
+    try {
+      url = new URL(req.url, 'http://127.0.0.1');
+    } catch (e) {
+      return sendText(res, 400, 'Bad Request');
+    }
+    const pathname = url.pathname;
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      Promise.resolve()
+        .then(() => handleApi(req, res, url, pathname))
+        .catch((err) => {
+          if (res.headersSent) return res.destroy();
+          if (err instanceof StoreError) return sendJson(res, err.status, { message: err.message, error: err.message });
+          console.error('[hexrush-offline] API 内部错误:', err);
+          return sendJson(res, 500, { message: '本地服务内部错误', error: '本地服务内部错误' });
+        });
+      return;
+    }
+    try {
+      serveStatic(req, res, gameDir, pathname);
+    } catch (err) {
+      console.error('[hexrush-offline] 静态资源错误:', err);
+      if (!res.headersSent) sendText(res, 500, 'Internal Server Error');
+      else res.destroy();
+    }
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.removeListener('error', reject);
+      const addr = server.address();
+      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      resolve({
+        server,
+        host,
+        port: actualPort,
+        url: `http://${host}:${actualPort}`,
+        close: () => new Promise((done) => {
+          server.close(() => done());
+          if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+        }),
+      });
+    });
+  });
+}
+
+module.exports = { startGameServer, MIME, MAX_BODY_BYTES };

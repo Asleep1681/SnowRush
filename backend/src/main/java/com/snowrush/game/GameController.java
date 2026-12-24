@@ -94,6 +94,68 @@ public class GameController {
     }
 
     /**
+     * v7.2：单机成绩 REST 提交（登录态即可，不依赖手机/WebSocket 网关）。
+     * 请求体为 ScoreSubmission 契约：{mode, laps?, totalMs, bestLapMs, topSpeedKph, boostCount, collisions}，
+     * 其中 laps 仅为兼容旧客户端而接收，服务端按赛制确定圈数、不信任客户端上报。
+     * 响应含排行榜名次、车队积分与本场/累计/可用成就星星。
+     */
+    @PostMapping("/scores")
+    public Map<String, Object> submitScore(HttpServletRequest request,
+                                           @RequestBody(required = false) Map<String, Object> body) {
+        User user = authService.requireUser(request);
+        if (body == null) {
+            throw ApiException.badRequest("请求体不能为空");
+        }
+        Object rawMode = body.get("mode");
+        String mode = rawMode == null ? null : String.valueOf(rawMode);
+        long totalMs = longField(body, "totalMs");
+        long bestLapMs = longField(body, "bestLapMs");
+        int topSpeedKph = intField(body, "topSpeedKph");
+        int boostCount = intField(body, "boostCount");
+        int collisions = intField(body, "collisions");
+
+        GameService.SubmitResult result = gameService.submitScore(
+                user, mode, totalMs, bestLapMs, topSpeedKph, boostCount, collisions);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("recordId", result.recordId());
+        out.put("mode", mode);
+        out.put("stars", result.stars());
+        out.put("starsTotal", result.starsTotal());
+        out.put("balanceStars", result.balanceStars());
+        out.put("best", result.bestTotalMs());
+        out.put("bestTotalMs", result.bestTotalMs());
+        out.put("bestLapMs", result.bestLapMs());
+        out.put("rank", result.rank());
+        out.put("pointsAwarded", result.pointsAwarded());
+        return out;
+    }
+
+    private static long longField(Map<String, Object> body, String key) {
+        Object v = body.get(key);
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        if (v instanceof String s && !s.isBlank()) {
+            try {
+                return Long.parseLong(s.trim());
+            } catch (NumberFormatException ignored) {
+                // 落到下方统一报错
+            }
+        }
+        throw ApiException.badRequest(key + " 须为整数");
+    }
+
+    private static int intField(Map<String, Object> body, String key) {
+        long v = longField(body, key);
+        if (v < Integer.MIN_VALUE || v > Integer.MAX_VALUE) {
+            throw ApiException.badRequest(key + " 超出整数范围");
+        }
+        return (int) v;
+    }
+
+    /**
      * PC 登录后申请配对码：返回 4 位码与手机手柄页地址，10 分钟有效。
      */
     @PostMapping("/pair")

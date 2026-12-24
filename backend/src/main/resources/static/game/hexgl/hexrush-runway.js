@@ -19,7 +19,20 @@
 
   ns.SETTINGS = {
     innerOffset: 30.0,   // overlaps the original top deck (~40 half-width) by ~10
-    outerOffset: 62.5,   // new outer kerb; physical widened edge is ≈64
+    // v7.2: the drivable deck is NOT a constant half-width. It follows the
+    // dilated v5 collision map and reaches 54..72 world units either side of
+    // the centreline. The outer kerb is therefore measured per sample from
+    // the live height map (pavement == height-valid pixels) instead of being
+    // frozen at 62.5, which used to leave a band of invisible "road" outside
+    // the painted kerb and a skirt floating in mid-air.
+    outerOffset: 62.5,   // legacy nominal value (kept for docs / fallbacks)
+    minOuterOffset: 47.0, maxOuterOffset: 88.0,
+    edgeStep: 0.75,      // lateral scan step (world units)
+    edgeGap: 3.0,        // wider than one quantised pixel (2.93 u) → real edge
+    kerbInset: 0.8,      // keep the painted kerb just inside the physical edge
+    kerbOverhang: 0.0,   // the kerb never overhangs the physical edge (max outside = 0)
+    kerbInsetMax: 1.25,   // smoothing may tuck the kerb in by at most this much
+    edgeSmooth: 3,       // moving-average radius in densified samples
     lift: 0.96,
     subdivisions: 4,
     repeatV: 210,
@@ -37,6 +50,39 @@
   function catmull(p0, p1, p2, p3, t) {
     var t2 = t * t, t3 = t2 * t;
     return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  }
+
+  // Largest lateral offset (measured from the centreline towards `side`) whose
+  // whole segment stays on the pavement. "Pavement" is exactly where the live
+  // height map holds a valid sample: ShipControls reads that same map both for
+  // the ground height and (via the shared v5 collision map) for wall hits, so
+  // the measured edge is the real physical edge of the road.
+  function reachAt(heightData, maps, p, side, cfg) {
+    var dx = p.tz * side, dz = -p.tx * side;
+    var last = cfg.innerOffset, o = cfg.innerOffset + cfg.edgeStep;
+    while (o <= cfg.maxOuterOffset) {
+      var h = sampleDeck(heightData, maps, p.x + dx * o, p.z + dz * o);
+      if (h !== null) last = o;
+      else if (o - last > cfg.edgeGap) break;
+      o += cfg.edgeStep;
+    }
+    return Math.min(cfg.maxOuterOffset, Math.max(cfg.innerOffset + 1, last - cfg.kerbInset));
+  }
+
+  // Circular moving average that removes the single-pixel stair-stepping of
+  // the collision map, then clamps the result around the raw measured edge:
+  // the kerb may overhang the physical edge by at most kerbOverhang (half a
+  // pixel, unreachable by the ship) and may tuck in by at most kerbInsetMax,
+  // so the lane is always fully covered and never shows invisible off-road.
+  function smoothReach(pts, key, cfg) {
+    var n = pts.length, raw = new Array(n), out = new Array(n), i, k, w = cfg.edgeSmooth;
+    for (i = 0; i < n; i++) raw[i] = pts[i][key];
+    for (i = 0; i < n; i++) {
+      var sum = 0, cnt = 0;
+      for (k = -w; k <= w; k++) { sum += raw[(i + k + n) % n]; cnt++; }
+      out[i] = Math.min(raw[i] + cfg.kerbOverhang, Math.max(raw[i] - cfg.kerbInsetMax, sum / cnt));
+    }
+    for (i = 0; i < n; i++) pts[i][key] = out[i];
   }
 
   function densify(route, heightData, maps, cfg) {
@@ -57,7 +103,21 @@
       var cy = sampleDeck(heightData, maps, pts[i].x, pts[i].z);
       pts[i].cy = cy === null ? 0 : cy;
     }
+    for (i = 0; i < n; i++) {
+      pts[i].outL = reachAt(heightData, maps, pts[i], -1, cfg);
+      pts[i].outR = reachAt(heightData, maps, pts[i], 1, cfg);
+    }
+    smoothReach(pts, 'outL', cfg);
+    smoothReach(pts, 'outR', cfg);
     return pts;
+  }
+
+  function outerEdge(p, side, cfg, heightData, maps) {
+    var rx = p.tz * side, rz = -p.tx * side;
+    var off = side < 0 ? p.outL : p.outR;
+    var x = p.x + rx * off, z = p.z + rz * off;
+    var y = sampleDeck(heightData, maps, x, z);
+    return { x: x, z: z, y: y === null ? p.cy : y, off: off };
   }
 
   function shoulderTexture() {
@@ -131,11 +191,12 @@
     for (i = 0; i < n; i++) {
       var p = pts[i], rx = p.tz * side, rz = -p.tx * side;
       var ix = p.x + rx * cfg.innerOffset, iz = p.z + rz * cfg.innerOffset;
-      var ox = p.x + rx * cfg.outerOffset, oz = p.z + rz * cfg.outerOffset;
       var iy = sampleDeck(pts._heightData, pts._maps, ix, iz);
-      var oy = sampleDeck(pts._heightData, pts._maps, ox, oz);
       if (iy === null) iy = p.cy;
-      if (oy === null) oy = iy;
+      // Outer edge follows the measured pavement; its height is sampled at
+      // that exact vertex so the ribbon never floats above or sinks into it.
+      var e = outerEdge(p, side, cfg, pts._heightData, pts._maps);
+      var ox = e.x, oy = e.y, oz = e.z;
       // Soft visual lap: lift both seams just above the original textured mesh.
       geo.vertices.push(new THREE.Vector3(ix, iy + cfg.lift, iz));
       geo.vertices.push(new THREE.Vector3(ox, oy + cfg.lift, oz));
@@ -157,14 +218,21 @@
     return mesh;
   }
 
+  // v7.2: the armour skirt hangs from the SAME outer edge vertices (and the
+  // same sampled edge height) as the shoulder ribbon. Previously it used the
+  // centreline height p.cy and a fixed 63.1 offset, so on banked or widened
+  // sections its top edge poked through the ribbon or dropped below it,
+  // leaving an open seam under the kerb.
   function skirt(pts, cfg) {
     var n = pts.length, i, geo = new THREE.Geometry();
     for (i = 0; i < n; i++) {
       var p = pts[i];
       for (var side = -1; side <= 1; side += 2) {
-        var x = p.x + p.tz * side * (cfg.outerOffset + 0.6), z = p.z - p.tx * side * (cfg.outerOffset + 0.6);
-        geo.vertices.push(new THREE.Vector3(x, p.cy + cfg.lift - 0.4, z));
-        geo.vertices.push(new THREE.Vector3(x, p.cy - 7.2, z));
+        var e = outerEdge(p, side, cfg, pts._heightData, pts._maps);
+        var kx = p.tz * side * 0.04, kz = -p.tx * side * 0.04;
+        var x = e.x + kx, z = e.z + kz;
+        geo.vertices.push(new THREE.Vector3(x, e.y + cfg.lift - 0.02, z));
+        geo.vertices.push(new THREE.Vector3(x, e.y - 6.2, z));
       }
     }
     for (i = 0; i < n; i++) {

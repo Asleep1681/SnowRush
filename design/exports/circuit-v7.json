@@ -62,7 +62,16 @@
     "tz": 0.999965,
     "rx": 0.999965,
     "rz": -0.008381,
-    "halfWidth": 60.0,
+    "halfWidth": 96.0,
+    "archHalfWidth": 66.5,
+    "archExtent": [
+      64.0,
+      64.75
+    ],
+    "deckExtent": [
+      64.0,
+      64.75
+    ],
     "color": 5041407,
     "label": "START",
     "labelZh": "起点"
@@ -78,7 +87,16 @@
     "tz": 0.776939,
     "rx": 0.776939,
     "rz": -0.629576,
-    "halfWidth": 60.0,
+    "halfWidth": 96.0,
+    "archHalfWidth": 72.75,
+    "archExtent": [
+      71.0,
+      56.25
+    ],
+    "deckExtent": [
+      70.75,
+      54.5
+    ],
     "color": 16765803,
     "label": "FINISH",
     "labelZh": "终点"
@@ -87,56 +105,98 @@
     {
       "id": "sector-1",
       "kind": "checkpoint",
-      "station": 0.25,
-      "index": 67.0,
-      "x": -490.16,
-      "z": 717.54,
-      "tx": 0.813983,
-      "tz": 0.580889,
-      "rx": 0.580889,
-      "rz": -0.813983,
-      "halfWidth": 60.0,
+      "station": 0.3948,
+      "index": 105.8064,
+      "x": 356.3512,
+      "z": 1398.6342,
+      "tx": -0.992843,
+      "tz": -0.119429,
+      "rx": -0.119429,
+      "rz": 0.992843,
+      "halfWidth": 96.0,
+      "archHalfWidth": 68.75,
+      "archExtent": [
+        62.75,
+        67.0
+      ],
+      "deckExtent": [
+        61.5,
+        65.0
+      ],
       "color": 5041407,
       "label": "CHECKPOINT 01",
       "labelZh": "检查点 01",
       "nameEn": "AURORA GATE",
-      "nameZh": "极光门"
+      "nameZh": "极光门",
+      "afterShortcut": "aurora",
+      "shortcutEntry": 0.2843,
+      "shortcutExit": 0.3648,
+      "postShortcutMargin": 0.03,
+      "nominalStation": 0.25
     },
     {
       "id": "sector-2",
       "kind": "checkpoint",
-      "station": 0.5,
-      "index": 134.0,
-      "x": -2162.9,
-      "z": 1413.96,
-      "tx": -0.004949,
-      "tz": 0.999988,
-      "rx": 0.999988,
-      "rz": 0.004949,
-      "halfWidth": 60.0,
+      "station": 0.5949,
+      "index": 159.4332,
+      "x": -148.2271,
+      "z": 1986.989,
+      "tx": 0.834896,
+      "tz": 0.550407,
+      "rx": 0.550407,
+      "rz": -0.834896,
+      "halfWidth": 96.0,
+      "archHalfWidth": 67.25,
+      "archExtent": [
+        65.5,
+        64.25
+      ],
+      "deckExtent": [
+        64.0,
+        62.0
+      ],
       "color": 16757844,
       "label": "CHECKPOINT 02",
       "labelZh": "检查点 02",
       "nameEn": "HELION GATE",
-      "nameZh": "日冕门"
+      "nameZh": "日冕门",
+      "afterShortcut": "titan",
+      "shortcutEntry": 0.4508,
+      "shortcutExit": 0.5649,
+      "postShortcutMargin": 0.03,
+      "nominalStation": 0.5
     },
     {
       "id": "sector-3",
       "kind": "checkpoint",
-      "station": 0.75,
-      "index": 201.0,
-      "x": 1546.37,
-      "z": -337.61,
-      "tx": -0.972221,
-      "tz": -0.234066,
-      "rx": -0.234066,
-      "rz": 0.972221,
-      "halfWidth": 60.0,
+      "station": 0.9073,
+      "index": 243.1564,
+      "x": -463.001,
+      "z": -2344.4581,
+      "tx": -0.998364,
+      "tz": -0.05717,
+      "rx": -0.05717,
+      "rz": 0.998364,
+      "halfWidth": 96.0,
+      "archHalfWidth": 68.0,
+      "archExtent": [
+        62.75,
+        66.25
+      ],
+      "deckExtent": [
+        62.25,
+        63.75
+      ],
       "color": 12032767,
       "label": "CHECKPOINT 03",
       "labelZh": "检查点 03",
       "nameEn": "VESPER GATE",
-      "nameZh": "暮星门"
+      "nameZh": "暮星门",
+      "afterShortcut": "zenith",
+      "shortcutEntry": 0.7875,
+      "shortcutExit": 0.8773,
+      "postShortcutMargin": 0.03,
+      "nominalStation": 0.75
     }
   ],
   "grid": {
@@ -144,6 +204,15 @@
     "z": -880.14
   },
   "startClearRadius": 300.0,
+  "checkpointPlacement": {
+    "rule": "each checkpoint = shortcut.exitProgress + postShortcutMargin of the first shortcut ending after its nominal anchor",
+    "nominalTargets": [
+      0.25,
+      0.5,
+      0.75
+    ],
+    "postShortcutMargin": 0.03
+  },
   "scoring": "cross START, pass CHECKPOINT 01 → 02 → 03 in order, then cross FINISH",
   "outputs": {
     "textures.full": {

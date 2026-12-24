@@ -53,7 +53,7 @@
     </div>
     <div class="kicker">FIRST-TIME SECURE CONNECTION</div>
     <h1>先装一次证书，<br>再打开体感手柄</h1>
-    <p class="lede">你的电脑正在手机热点上运行本地 HTTPS 服务。HTTPS 是手机陀螺仪必需的安全环境；首次连接只需在这部手机上安装并信任 HexRush 根证书，之后不用重复安装。</p>
+    <p class="lede">你的电脑正在运行 HexRush 本地服务。HTTPS 是手机陀螺仪必需的安全环境；首次连接只需在这部手机上安装并信任 HexRush 根证书，之后不用重复安装。</p>
 
     <section class="panel" aria-label="首次连接步骤">
       <div class="step">
@@ -89,7 +89,7 @@
       </div>
       <p class="status" id="mainStatus" role="status" aria-live="polite"></p>
     </section>
-    <p class="foot">保持手机热点和电脑端服务开启 · 所有数据只在这台手机与这台电脑之间传输</p>
+    <p class="foot">手机与电脑连接同一 Wi‑Fi / 热点并保持 HexRush 开启 · 数据只在这台手机与这台电脑之间传输</p>
   </main>
 
   <script>
@@ -138,7 +138,7 @@
       } catch (e) { target = null; }
 
       if (!target) {
-        openHint.textContent = '没有读取到配对目标。请回到电脑端候场区，点击“绑定手机手柄”，重新扫描最新二维码。';
+        openHint.textContent = '没有读取到配对目标。请回到电脑端点击“连接手机手柄”（联机候场区为“绑定手机手柄”），重新扫描最新二维码。';
         openHint.style.borderLeftColor = '#ff9ba8';
         targetText.textContent = raw || '（二维码未携带配对目标）';
         return;

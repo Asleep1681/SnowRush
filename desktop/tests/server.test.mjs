@@ -176,7 +176,8 @@ test('离线 API：注册→大厅只读接口→成绩提交→成就/商店，
     const unlockUnknown = await json(await fetch(`${srv.url}/api/shop/unlock`, { method: 'POST', headers: auth, body: JSON.stringify({ skinId: 'nope' }) }));
     assert.equal(unlockUnknown.status, 404);
 
-    // 手机配对在离线版明确不支持；未知接口 404
+    // 未注入 pairing 服务的裸 startGameServer 保持 501 降级；真实桌面版由 main.cjs 注入 pairing.cjs
+    // （真实配对/局域网 HTTPS/WSS 全链路见 pair-integration.test.mjs）；未知接口 404
     const pair = await json(await fetch(`${srv.url}/api/pair`, { method: 'POST', headers: auth }));
     assert.equal(pair.status, 501);
     assert.match(pair.body.message, /不支持手机体感配对/);

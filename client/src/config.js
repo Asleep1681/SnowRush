@@ -58,14 +58,17 @@ export const CONFIG = {
   },
 };
 
-// 生产环境由 Spring Boot 托管在 8443，Netty WSS 网关在 9443；开发时可显式覆盖。
+// 网页版：生产环境由 Spring Boot 托管在 8443，Netty WSS 网关在 9443；开发时可显式覆盖。
+// v8.4 独立桌面版（preload 注入 window.hexrushDesktop.standalone）：单机本地服务在同源端口
+// 17861 上直接提供 /ws 玩家通道（只监听 127.0.0.1），手机经内置局域网 WSS 接入同一个配对会话。
 export function deriveEndpoints() {
   const proto = location.protocol === 'https:' ? 'https' : 'http';
   const host = location.host;
   const wsProto = proto === 'https' ? 'wss' : 'ws';
+  const standalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
   return {
     apiBase: CONFIG.apiBase || `${proto}://${host}`,
-    wsBase: CONFIG.wsBase || `${wsProto}://${location.hostname}:9443`,
+    wsBase: CONFIG.wsBase || (standalone ? `${wsProto}://${host}` : `${wsProto}://${location.hostname}:9443`),
   };
 }
 

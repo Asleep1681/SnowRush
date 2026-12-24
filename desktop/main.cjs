@@ -7,8 +7,10 @@
 //    页面里的 ES Module、fetch('./hexgl/data/arena-track.json')、iframe 与 postMessage 全部按线上方式工作；
 // 2. 单机离线：同一服务上挂 /api 离线路由（offline-store.cjs），账号、排行榜、成绩、成就星星、商店
 //    全部落盘到 userData/offline-profile.json，无需 Java 后端或网络；
-// 3. 窗口固定 16:9（默认 1280×720 内容区），与参考截图 v74-ship03-race.png 的构图比例一致；
-// 4. 画质通过 URL ?quality=0..3 透传给 client/src/main.js（与网页版同一参数），菜单可切并持久化；
+// 3. 手机体感手柄（v8.4）：内置 pairing.cjs，在本机生成并信任 HexRush 根证书，通过局域网 HTTPS/WSS
+//    把手机陀螺仪/按键输入送到单机比赛（配对 API + /ws 玩家通道仍只监听 127.0.0.1）；
+// 4. 窗口固定 16:9（默认 1280×720 内容区），与参考截图 v74-ship03-race.png 的构图比例一致；
+// 5. 画质通过 URL ?quality=0..3 透传给 client/src/main.js（与网页版同一参数），菜单可切并持久化；
 //    quality=1 与参考截图同档（半分辨率纹理、无超采样），quality=2 为默认高画质（全尺寸纹理 + 超采样 + MSAA）。
 
 const { app, BrowserWindow, Menu, dialog, shell, session } = require('electron');
@@ -16,6 +18,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { createStore } = require('./offline-store.cjs');
 const { startGameServer } = require('./server.cjs');
+const { startPairing, DEFAULT_PAIR_HTTPS_PORT, DEFAULT_PAIR_SETUP_PORT } = require('./pairing.cjs');
 
 const APP_NAME = 'HexRush';
 const APP_VERSION = '0.1.0';
@@ -33,6 +36,8 @@ const QUALITY_ITEMS = [
 
 let mainWindow = null;
 let gameServer = null;
+let pairing = null;
+let pairingError = null;
 let store = null;
 let profileDir = '';
 let settings = { quality: DEFAULT_QUALITY, serverPort: DEFAULT_PORT };
@@ -147,7 +152,9 @@ function buildMenu() {
                 `当前画质档位：${q}（${(QUALITY_ITEMS.find((i) => i.value === q) || {}).label || ''}）`,
                 `离线档案：${profileFile()}`,
                 '',
-                '单机竞速完全离线运行；手机体感配对与联机大厅仅在网页／服务端版本提供。',
+                '单机竞速与手机体感手柄完全离线运行（手机与电脑需在同一 Wi‑Fi/热点）。',
+                `手机手柄服务：${pairing ? `局域网 HTTPS ${pairing.httpsPort} / 首次引导 ${pairing.setupPort}` : `未启动${pairingError ? `（${pairingError.message || pairingError}）` : ''}`}`,
+                '联机房间大厅仅在网页／服务端版本提供。',
               ].join('\n'),
               buttons: ['好'],
             });
@@ -216,7 +223,7 @@ function createWindow() {
   loadGame(activeQuality());
 }
 
-async function startOfflineServer(offlineStore) {
+async function startOfflineServer(offlineStore, pairingFacade = null) {
   const candidates = [];
   if (Number.isInteger(settings.serverPort) && settings.serverPort > 0) candidates.push(settings.serverPort);
   for (let p = DEFAULT_PORT; p <= DEFAULT_PORT + PORT_SCAN; p++) {
@@ -225,7 +232,7 @@ async function startOfflineServer(offlineStore) {
   let lastError = null;
   for (const port of candidates) {
     try {
-      const srv = await startGameServer({ gameDir: gameDir(), store: offlineStore, host: '127.0.0.1', port, appVersion: APP_VERSION });
+      const srv = await startGameServer({ gameDir: gameDir(), store: offlineStore, host: '127.0.0.1', port, appVersion: APP_VERSION, pairing: pairingFacade });
       if (srv.port !== settings.serverPort) {
         settings.serverPort = srv.port;
         saveSettings();
@@ -244,9 +251,47 @@ async function boot() {
   loadSettings();
   try {
     store = createStore({ file: profileFile(), trackCount: 1 });
-    gameServer = await startOfflineServer(store);
+  } catch (e) {
+    dialog.showErrorBox('HexRush 启动失败', `${e.message || e}\n\n请确认存档目录可写后重试。`);
+    app.quit();
+    return;
+  }
+  // 手机手柄服务独立于游戏主服务：即使局域网端口/Cert 生成失败，单机仍可启动并给出明确错误。
+  try {
+    pairing = await startPairing({
+      gameDir: gameDir(),
+      store,
+      dataDir: path.join(app.getPath('userData'), 'pairing'),
+      httpsPort: DEFAULT_PAIR_HTTPS_PORT,
+      setupPort: DEFAULT_PAIR_SETUP_PORT,
+      appVersion: APP_VERSION,
+    });
+    console.log(`[hexrush-desktop] phone pairing: https=${pairing.httpsPort}, setup=${pairing.setupPort}, ca=${path.join(app.getPath('userData'), 'pairing', 'certs', 'local-ca.crt')}`);
+  } catch (e) {
+    pairingError = e;
+    pairing = null;
+    console.error('[hexrush-desktop] 手机手柄服务启动失败:', e);
+  }
+  try {
+    // pairing 门面：启动失败时 /api/pair 返回具体原因；成功时签发真实码并挂本机 /ws。
+    const pairingFacade = {
+      attachPlayerGateway(server) {
+        if (pairing) return pairing.attachPlayerGateway(server);
+        return null;
+      },
+      issuePair(user) {
+        if (!pairing) {
+          const err = new Error(`手机手柄服务未启动${pairingError ? `：${pairingError.message || pairingError}` : ''}`);
+          err.status = 503;
+          throw err;
+        }
+        return pairing.issuePair(user);
+      },
+    };
+    gameServer = await startOfflineServer(store, pairingFacade);
   } catch (e) {
     dialog.showErrorBox('HexRush 启动失败', `${e.message || e}\n\n请确认安装目录完整（resources/app/app/game/index.html 应存在）。`);
+    if (pairing) { const p = pairing; pairing = null; p.close().catch(() => {}); }
     app.quit();
     return;
   }
@@ -280,6 +325,11 @@ if (!gotLock) {
   });
 
   app.on('before-quit', () => {
+    if (pairing) {
+      const p = pairing;
+      pairing = null;
+      p.close().catch(() => {});
+    }
     if (gameServer) {
       const srv = gameServer;
       gameServer = null;

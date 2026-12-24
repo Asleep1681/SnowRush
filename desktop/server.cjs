@@ -3,8 +3,10 @@
 // HexRush 独立离线版 · 本地静态资源 + 单机 REST 服务。
 // 只监听 127.0.0.1 随机端口：既让浏览器同源策略、ES Module、fetch('./hexgl/data/arena-track.json')
 // 与 iframe 全部按线上方式工作，又不需要用户安装 Java 或连接外网。
-// 路由契约与后端 GameController / AchievementController / AuthController 对齐，
-// 仅 /api/pair 在离线单机中返回 501（不支持手机体感配对）。
+// 路由契约与后端 GameController / AchievementController / AuthController 对齐。
+// v8.4：startGameServer 可接收 pairing 服务（pairing.cjs）；此时 /api/pair 签发真实配对码，
+// 并在同一个本机 HTTP 服务上挂 /ws?role=player（只监听 127.0.0.1，不向局域网暴露 API）。
+// 未传入 pairing 时保持旧行为：/api/pair 返回 501。
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -38,6 +40,8 @@ const MIME = {
   '.ttf': 'font/ttf',
   '.glb': 'model/gltf-binary',
   '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.crt': 'application/x-x509-ca-cert',
 };
 
 function sendJson(res, status, payload) {
@@ -86,7 +90,7 @@ function bearerToken(req) {
   return match ? match[1].trim() : '';
 }
 
-function createApiHandler(store, { appVersion }) {
+function createApiHandler(store, { appVersion, pairing = null }) {
   return async function handleApi(req, res, url, pathname) {
     const method = (req.method || 'GET').toUpperCase();
     let body = {};
@@ -147,8 +151,19 @@ function createApiHandler(store, { appVersion }) {
       const result = store.unlockSkin(user.id, body.skinId);
       return sendJson(res, 200, result);
     }
+    if (method === 'POST' && pathname === '/api/pair') {
+      const user = needUser();
+      if (!pairing || typeof pairing.issuePair !== 'function') {
+        throw new StoreError(501, '独立离线版仅支持单机竞速，不支持手机体感配对');
+      }
+      try {
+        return sendJson(res, 200, await pairing.issuePair(user));
+      } catch (e) {
+        throw new StoreError(Number(e && e.status) || 503, (e && e.message) || '手机手柄服务暂不可用');
+      }
+    }
     if (pathname === '/api/pair') {
-      throw new StoreError(501, '独立离线版仅支持单机竞速，不支持手机体感配对');
+      throw new StoreError(405, '请使用 POST /api/pair');
     }
     throw new StoreError(404, `接口不存在: ${method} ${pathname}`);
   };
@@ -230,13 +245,13 @@ function streamFile(req, res, filePath, stat, servedPath) {
 
 /**
  * 启动本地服务。返回 Promise<{ url, port, host, close }>。
- * @param {{ gameDir: string, store: object, host?: string, port?: number, appVersion?: string }} options
+ * @param {{ gameDir: string, store: object, host?: string, port?: number, appVersion?: string, pairing?: object }} options
  */
-function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVersion = '0.1.0' }) {
+function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVersion = '0.1.0', pairing = null }) {
   if (!gameDir || !fs.existsSync(path.join(gameDir, 'index.html'))) {
     return Promise.reject(new Error(`游戏静态目录无效（缺少 index.html）：${gameDir}`));
   }
-  const handleApi = createApiHandler(store, { appVersion });
+  const handleApi = createApiHandler(store, { appVersion, pairing });
   const server = http.createServer((req, res) => {
     let url;
     try {
@@ -268,6 +283,10 @@ function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVers
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
+      let detachGateway = null;
+      if (pairing && typeof pairing.attachPlayerGateway === 'function') {
+        detachGateway = pairing.attachPlayerGateway(server);
+      }
       server.removeListener('error', reject);
       const addr = server.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
@@ -277,6 +296,7 @@ function startGameServer({ gameDir, store, host = '127.0.0.1', port = 0, appVers
         port: actualPort,
         url: `http://${host}:${actualPort}`,
         close: () => new Promise((done) => {
+          if (typeof detachGateway === 'function') detachGateway();
           server.close(() => done());
           if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
         }),

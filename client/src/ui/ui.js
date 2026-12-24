@@ -430,12 +430,15 @@ export class UI {
 
   // ------------------------------ 手机配对 ------------------------------
   async showPair({ code, controllerUrl, onStatus, onBack }) {
+    const desktopStandalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
     this.showScreen(`
       <div class="hr-screen center-screen">
         <div class="glass-card pair-card">
           <p class="modal-kicker">REMOTE LINK // 4-DIGIT CODE</p>
           <h2>把手机变成竞速方向盘</h2>
-          <p class="pair-sub">手机与电脑连接同一局域网或热点，用 <b style="color:var(--mint)">微信扫一扫</b> 扫描二维码即可打开竞速手柄，无需安装 App。</p>
+          <p class="pair-sub">${desktopStandalone
+            ? '手机与电脑连接同一 Wi‑Fi 或热点，用系统相机 / Chrome / Edge / Safari 扫码。首次使用按引导安装一次 HexRush 根证书即可启用陀螺仪，无需安装 App。'
+            : '手机与电脑连接同一局域网或热点，用 <b style="color:var(--mint)">微信扫一扫</b> 扫描二维码即可打开竞速手柄，无需安装 App。'}</p>
           <div class="pair-code" id="pair-code">${escapeHtml(code)}</div>
           <div class="pair-qr" id="pair-qr"><span style="color:var(--dim);font-size:11px">正在生成二维码…</span></div>
           <div class="pair-link"><code id="pair-url">${escapeHtml(controllerUrl)}</code><button class="hr-btn ghost sm" id="pair-copy" type="button">复制链接</button></div>
@@ -445,7 +448,9 @@ export class UI {
             <button class="hr-btn ghost" id="pair-back" type="button">返回大厅</button>
             <button class="hr-btn primary" id="pair-enter" type="button" disabled>配对后进入大厅</button>
           </div>
-          <p class="pair-tip">推荐使用支持体感与振动的手机浏览器扫码（Android Chrome / Edge 等），如微信提示非官方网页，选择继续访问即可。手机只使用陀螺仪体感转向，不提供虚拟摇杆；若内置浏览器不提供体感权限，请改用系统浏览器或电脑键盘。电脑防火墙需允许手柄 HTTP 端口与 WS 网关端口。</p>
+          <p class="pair-tip">${desktopStandalone
+            ? '请用手机系统浏览器打开，不要使用微信内置浏览器。首次连接：扫码 → 下载并信任 HexRush 本地根证书（仅公开证书）→ 打开体感手柄 → 点击「启用体感并开始」。电脑防火墙首次弹窗请选择允许「专用网络」；手机与电脑必须连接同一个 Wi‑Fi / 热点。手机只负责陀螺仪转向与推进/刹车/漂移，不显示游戏画面。'
+            : '推荐使用支持体感与振动的手机浏览器扫码（Android Chrome / Edge 等），如微信提示非官方网页，选择继续访问即可。手机只使用陀螺仪体感转向，不提供虚拟摇杆；若内置浏览器不提供体感权限，请改用系统浏览器或电脑键盘。电脑防火墙需允许手柄 HTTP 端口与 WS 网关端口。'}</p>
         </div>
       </div>`);
     const statusEl = this.screenRoot.querySelector('#pair-status');

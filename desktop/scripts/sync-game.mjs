@@ -33,6 +33,21 @@ function prune(srcDir, destDir) {
 }
 prune(src, dest);
 
+// v8.4：手机体感手柄页面（零构建）随桌面版一起打包，由内置配对服务托管给同一局域网手机。
+// 只复制运行所需的静态文件；controller/tests、tools、certs 等开发资料不进入安装包。
+const controllerSrc = path.resolve(desktopDir, '..', 'controller');
+const controllerDest = path.join(dest, 'controller');
+if (!fs.existsSync(path.join(controllerSrc, 'index.html'))) {
+  console.error(`[sync-game] 找不到 ${controllerSrc}\\index.html（手机手柄页面缺失）`);
+  process.exit(1);
+}
+fs.mkdirSync(controllerDest, { recursive: true });
+for (const item of ['index.html', 'setup.html', 'config.js', 'manifest.webmanifest', 'assets', 'css', 'js']) {
+  const from = path.join(controllerSrc, item);
+  if (!fs.existsSync(from)) continue;
+  fs.cpSync(from, path.join(controllerDest, item), { recursive: true, force: true });
+}
+
 function walk(dir) {
   let files = 0;
   let bytes = 0;

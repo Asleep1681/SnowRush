@@ -2,6 +2,18 @@
 
 All notable changes to HexRush are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses Conventional Commits.
 
+## [8.4.0] - 2026-12-24
+
+### Added
+- Standalone desktop `HexRush.exe` can now pair a phone as a real-time gyroscope controller with no Java backend, MySQL or internet connection. Click **连接手机手柄** in the single-player lobby, scan the QR with the phone's system browser on the same Wi‑Fi/hotspot, install the generated HexRush local root CA once, then open the HTTPS controller page.
+- New `desktop/pair-hub.cjs` (4-digit codes 5000–9999, 10-minute sliding TTL, token/user checks, paired notification, input/event/race_state whitelist clamp forwarding, reconnect), `desktop/pair-certs.cjs` (pure-JS node-forge CA + IP-SAN server certificate in `userData/pairing/certs`, reuse and CA-preserving re-sign on IP change), and `desktop/pairing.cjs` (LAN HTTPS+WSS on 17862, HTTP certificate bootstrap on 17863, only `/controller*` and `/ws?role=controller` exposed; private Wi‑Fi/Ethernet IPv4 selection that skips proxy/VPN adapters).
+- Desktop `POST /api/pair` now returns a real pairing code and bootstrap URL; the PC player WebSocket is served on the existing loopback game server (`/ws?role=player`) and the standalone client derives its `wsBase` from the same origin. Offline APIs and the game page remain loopback-only.
+
+### Changed
+- `desktop/scripts/sync-game.mjs` copies the zero-build `controller/` runtime pages into the packaged app; `desktop/main.cjs` starts the pairing service independently of the game so a LAN/port/certificate failure never blocks single-player, and reports the reason via `/api/pair`.
+- Standalone pairing UI explains the one-time root-certificate install; `controller/setup.html` wording now covers both desktop single-player and backend arena flows.
+- Tests: desktop suite grows to 21 tests (pair hub protocol/clamping/reconnect/expiry, real TLS + WSS end-to-end using the downloaded CA without skipping verification, interface scoring, CA/certificate rotation); client adds v8.4 endpoint/UI regression tests.
+
 ## [8.3.0] - 2026-12-24
 
 ### Changed

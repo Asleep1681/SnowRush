@@ -20,6 +20,11 @@ test('Electron 主进程：16:9 窗口、隔离预加载、本地服务与画质
   assert.doesNotMatch(main, /setAspectRatio\(/);
   assert.match(main, /autoHideMenuBar:\s*true/);
   assert.match(main, /const DEFAULT_QUALITY = 2;/);
+  assert.match(main, /const \{ startPairing, DEFAULT_PAIR_HTTPS_PORT, DEFAULT_PAIR_SETUP_PORT \} = require\('\.\/pairing\.cjs'\)/);
+  assert.match(main, /startPairing\(\{[\s\S]*?dataDir:\s*path\.join\(app\.getPath\('userData'\), 'pairing'\)/);
+  assert.match(main, /attachPlayerGateway\(server\)[\s\S]*?issuePair\(user\)/);
+  assert.match(main, /app\.on\('before-quit'[\s\S]*?p\.close\(\)\.catch/);
+  assert.doesNotMatch(main, /手机体感配对与联机大厅仅在网页/);
   assert.match(main, /preload:\s*path\.join\(__dirname, 'preload\.cjs'\)/);
   assert.match(main, /contextIsolation:\s*true/);
   assert.match(main, /nodeIntegration:\s*false/);
@@ -74,6 +79,24 @@ test('desktop 包清单：入口、脚本与打包依赖', () => {
   assert.equal(pkg.main, 'main.cjs');
   assert.ok(pkg.scripts && pkg.scripts.test && pkg.scripts.start && pkg.scripts.package);
   assert.ok(pkg.devDependencies.electron && pkg.devDependencies['@electron/packager']);
+  assert.ok(pkg.dependencies.ws && pkg.dependencies['node-forge'], '桌面内嵌 WSS 网关与本地证书生成依赖');
   const ignore = read(path.join(desktopDir, '.gitignore'));
   for (const entry of ['node_modules/', 'out/', 'app/game/']) assert.ok(ignore.includes(entry));
+});
+
+test('v8.4 独立版手机手柄接线：同源玩家 WS、controller 随包同步、局域网服务仅暴露手柄资源', () => {
+  const config = read(path.join(repoRoot, 'client', 'src', 'config.js'));
+  assert.match(config, /const standalone = typeof window !== 'undefined' && window\.hexrushDesktop && window\.hexrushDesktop\.standalone === true;/);
+  assert.match(config, /standalone \? `\$\{wsProto\}:\/\/\$\{host\}` : `\$\{wsProto\}:\/\/\$\{location\.hostname\}:9443`/);
+  const sync = read(path.join(desktopDir, 'scripts', 'sync-game.mjs'));
+  assert.match(sync, /controllerSrc = path\.resolve\(desktopDir, '\.\.', 'controller'\)/);
+  assert.match(sync, /for \(const item of \['index\.html', 'setup\.html', 'config\.js', 'manifest\.webmanifest', 'assets', 'css', 'js'\]\)/);
+  const pairing = read(path.join(desktopDir, 'pairing.cjs'));
+  assert.match(pairing, /DEFAULT_PAIR_HTTPS_PORT = 17862/);
+  assert.match(pairing, /DEFAULT_PAIR_SETUP_PORT = 17863/);
+  assert.match(pairing, /if \(role !== 'controller'\) throw new PairError\('该端口仅接受手机手柄通道'/);
+  assert.match(pairing, /if \(role !== 'player'\) throw new PairError\('本机网关仅接受玩家通道'/);
+  assert.match(pairing, /application\/x-x509-ca-cert/);
+  const server = read(path.join(desktopDir, 'server.cjs'));
+  assert.match(server, /pairing\.attachPlayerGateway\(server\)/);
 });

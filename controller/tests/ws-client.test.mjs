@@ -528,3 +528,17 @@ test('不注入 WebSocket 实现且环境无 WebSocket 时进入 rejected 并提
     globalThis.WebSocket = orig;
   }
 });
+
+test('拥塞保护：输入缓冲积压时丢弃旧姿态帧，心跳/事件不被连带丢弃', () => {
+  const env = setup();
+  env.conn.start();
+  const ws = env.pair();
+  const sentBefore = ws.sent.length;
+  ws.bufferedAmount = 2048;
+  assert.equal(env.conn.send({ type: 'input', seq: 1, steer: 0.8, throttle: 1, brake: 0 }), false);
+  assert.equal(ws.sent.length, sentBefore, '积压期间不得继续排队旧输入');
+  assert.equal(env.conn.getStats().inputsSkipped, 1);
+  assert.equal(env.conn.send({ type: 'ping', t: 99 }), true, '心跳仍应发送以维护连接');
+  ws.bufferedAmount = 0;
+  assert.equal(env.conn.send({ type: 'input', seq: 2, steer: 0.1, throttle: 1, brake: 0 }), true, '链路排空后立即恢复最新输入');
+});

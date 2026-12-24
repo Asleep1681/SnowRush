@@ -31,7 +31,7 @@ https://localhost:8443/
 
 ## 两台电脑局域网联机步骤
 
-1. **同一局域网**：两台（或更多）电脑、以及要使用的手机连接同一个 Wi‑Fi / 热点；Windows 防火墙允许 Java 接受 TCP `8443` 与 `9443` 入站。
+1. **同一局域网**：两台（或更多）电脑、以及要使用的手机连接同一个 Wi‑Fi / 热点；Windows 防火墙允许 Java 接受 TCP `8443`、`9443` 与首次连接引导 `8088` 入站（手机热点下 Windows 常把 WLAN 识别为“公用网络”，对应配置也要放行）。
 2. **访客电脑信任根证书**：把 `backend/certs/snowrush-local-ca.crt` 复制到第二台电脑并安装到「受信任的根证书颁发机构」（当前用户即可），例如：
    ```powershell
    certutil -user -addstore -f Root .\snowrush-local-ca.crt
@@ -39,7 +39,7 @@ https://localhost:8443/
    然后重启浏览器。根证书也由 `https://<房主局域网IP>:8443/snowrush-local-ca.crt` 提供。
 3. **房主建房**：房主在 `https://localhost:8443/` 输入昵称，选圈数/调校，点「创建房间」。候场区展示 6 位房间码、邀请链接和二维码，邀请地址会自动使用房主的局域网 IP。
 4. **玩家用电脑加入**：玩家在自己的电脑浏览器打开 `https://<房主局域网IP>:8443/game/arena/index.html?room=CODE`（扫描房主电脑上的邀请二维码或手动输入房间码亦可），输入昵称加入。每台电脑候场时自动预热 3D 引擎。
-5. **各自绑定手机手柄（可选）**：每台电脑候场区的「本机手机体感手柄」栏点击「绑定手机手柄」，出现**该电脑专属**的 4 位配对码和二维码。玩家用手机相机/系统浏览器扫码 → 打开零构建 `/controller` 体感手柄页 → 点启用体感并允许动作与方向访问。手机屏只有陀螺仪姿态、速度/护盾小读数和推进/刹车/漂移按钮，不会加载赛道或显示任何游戏画面。每台电脑的手机只操作该电脑的飞船，刷新配对码会使旧码/旧手柄失效。
+5. **各自绑定手机手柄（可选）**：每台电脑候场区的「本机手机体感手柄」栏点击「绑定手机手柄」，出现**该电脑专属**的 4 位配对码和二维码。用手机系统相机/Chrome/Edge/Safari 扫码会先打开明文 HTTP 首次连接引导页（`http://<电脑热点IP>:8088/controller/setup`）：下载公开根证书 `snowrush-local-ca.crt`，在手机系统设置中把它安装为 **CA 证书**并信任，再点「已安装，打开体感手柄」进入 HTTPS `/controller`，启用体感并允许动作与方向访问。证书只需安装一次；配对码在二维码的 `#` 片段里，不会进入明文 HTTP 请求。手机屏只有陀螺仪姿态、速度/护盾小读数和推进/刹车/漂移按钮，不会加载赛道或显示任何游戏画面。每台电脑的手机只操作该电脑的飞船，刷新配对码会使旧码/旧手柄失效。
 6. **准备并发车**：所有在线电脑预热完成后各自点「准备」；≥2 台电脑在线且全员就绪后，房主点「开始比赛」。服务器统一下发 GO 时间戳，每台电脑以 3、2、1 同步放行；服务器还广播各电脑的发车格位姿，因此倒计时时每台电脑已经渲染 1 艘本地飞船 + N−1 艘对手飞船。
 7. **比赛与结算**：每台电脑的相机、HUD、名次、右上角固定地图与 3D 场景都只在本机屏幕。完赛/护盾耗尽/断线判负后出最终排名；房主可「再来一局」，所有人回到原房间重新准备；房主离开则自动迁移给下一位在线玩家。
 
@@ -50,8 +50,8 @@ https://localhost:8443/
 
 ### HTTPS 与证书
 
-- 默认 `https://…:8443` 页面 + `wss://…:9443/ws` 网关。仓库内 `backend/src/main/resources/keystore.p12` 与 `backend/certs/server.crt` 已按本次环境 WLAN IP `10.13.32.176`、`localhost`、`127.0.0.1`、主机名重签（至 2029-03-28），同一份根证书签发，已信任旧根的设备无需换根。
-- 若 DHCP 后来更换 IP，执行 `pwsh -File backend/scripts/setup-https.ps1 -LanIp <新房主IP>` 后重启后端；所有电脑/手机仍需信任 `snowrush-local-ca.crt`。手机必须信任根证书并使用系统浏览器，否则陀螺仪在不受信任的 HTTPS/HTTP 上可能被禁用。
+- 默认 `https://…:8443` 页面 + `wss://…:9443/ws` 网关 + 首次引导 `http://…:8088/controller/setup`。仓库内 `backend/src/main/resources/keystore.p12` 已按本次环境手机热点 WLAN IP `10.43.226.174`、`localhost`、`127.0.0.1`、主机名重签（至 2029-03-28），同一份根证书签发，已信任旧根的设备无需换根。
+- 若手机热点或 DHCP 更换了电脑 IP，执行 `pwsh -File backend/scripts/setup-https.ps1` 后重启后端。脚本会优先选择当前默认路由所在接口的 IPv4，不再误选断开的以太网/虚拟网卡；也可用 `-LanIp <新房主IP>` 显式指定。所有电脑/手机仍使用同一份根证书，手机必须信任它并使用系统浏览器，否则陀螺仪会被浏览器禁用。`LAN_SETUP_PORT` 可覆盖首次引导端口（默认 `8088`，设为 `0` 关闭）。
 - 仅想用键盘、无证书调试时可显式设 `SSL_ENABLED=false GATEWAY_SSL_ENABLED=false SERVER_PORT=8080 GATEWAY_PORT=9080` 后重启，访问 `http://localhost:8080/`；此时手机体感不可用，不推荐用于正式验收。
 
 ## 界面预览（v7.1 真实浏览器验证）
@@ -90,7 +90,7 @@ https://localhost:8443/
 - `POST /api/arena/rooms` `{name,laps,difficulty}`：建房，返回 `player{id,name,color,token,slot,isHost}`、`room`、`wsUrl`、`inviteBaseUrl`（房主用 localhost 时自动替换为局域网 IP）。
 - `POST /api/arena/rooms/{code}/join` `{name}`：加入电脑座位。
 - `GET /api/arena/rooms/{code}`：房间公开状态。
-- **`POST /api/arena/controller-code`** `{room,player,token}`：电脑用自己座位的私有凭证申请本机专属 4 位手机手柄码；返回 `code`、`expiresAt`、`controllerUrl`。该 URL 指向 `/controller?code=…&ws=wss://…`，非电脑邀请链接。
+- **`POST /api/arena/controller-code`** `{room,player,token}`：电脑用自己座位的私有凭证申请本机专属 4 位手机手柄码；返回 `code`、`expiresAt`、`controllerUrl`，HTTPS 模式还返回 `bootstrapUrl`（`http://<热点IP>:8088/controller/setup#code=…&port=8443&ws=…`）。电脑端二维码优先编码 `bootstrapUrl`，手机装好根证书后由引导页打开 `controllerUrl`。二者都不是电脑邀请链接。
 - 原有 `/api/auth/*`、`/api/leaderboard`、`/api/best`、`/api/pair` 等单人/账号接口保留。
 
 ### WebSocket 消息
@@ -111,14 +111,14 @@ https://localhost:8443/
 
 ```powershell
 cd F:\snow\SnowRush\client
-node --test tests/*.test.mjs                         # v7.1: 29/29
+node --test tests/*.test.mjs                         # v7.2: 31/31
 node node_modules\vite\bin\vite.js build             # Vite 生产构建
 node ..\tools\sync-static.mjs                        # 同步 client/dist → backend static
 
 cd F:\snow\SnowRush\backend
-mvn test                                             # v7.1: 39/39（含新手柄配对/路由/倒计时位姿）
+mvn test                                             # v7.2: 41/41（含热点引导 URL/证书下载/手柄配对/路由）
 cd F:\snow\SnowRush\controller
-node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs  # 54/54
+node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs  # 56/56（含旧姿态失效/拥塞丢弃）
 ```
 
 v7.1 在 Chrome136 headless、真实 Spring Boot(H2,dev)+Netty、三独立 Chrome 进程（房主电脑/访客电脑/Android 移动模拟）中验证：

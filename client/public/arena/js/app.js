@@ -65,7 +65,7 @@ class ArenaApp {
   }
 
   _blankPhone() {
-    return { code: '', expiresAt: 0, controllerUrl: '', connected: false, busy: false };
+    return { code: '', expiresAt: 0, controllerUrl: '', bootstrapUrl: '', connected: false, busy: false };
   }
 
   async init() {
@@ -373,7 +373,7 @@ class ArenaApp {
     if (this.el.phoneStatus) {
       this.el.phoneStatus.textContent = connected
         ? '已连接 · 陀螺仪转向与手机按键正控制这台电脑的飞船'
-        : (this.phone.code ? `等待手机扫码绑定 · 配对码 ${this.phone.code}` : '未绑定 · 可点击右侧按钮扫码绑定，或直接用电脑键盘驾驶');
+        : (this.phone.code ? `等待手机扫码连接 · 配对码 ${this.phone.code} · 首次需在手机上安装一次证书` : '未绑定 · 可点击右侧按钮扫码绑定，或直接用电脑键盘驾驶');
     }
     if (this.el.btnPairPhone) this.el.btnPairPhone.textContent = connected ? '查看 / 更换手柄' : '绑定手机手柄';
     if (this.el.hudController) this.el.hudController.dataset.connected = connected ? 'true' : 'false';
@@ -397,7 +397,11 @@ class ArenaApp {
     }
     this.el.btnPhonePairRefresh.disabled = !!phone.busy;
     this.el.btnPhonePairRefresh.textContent = phone.code ? '刷新配对码' : '重新生成';
-    if (phone.controllerUrl) this._renderQr(phone.controllerUrl, this.el.phonePairQr);
+    // The plain-HTTP onboarding page is the reliable first entry point: phones
+    // cannot load the HTTPS controller until they trust the local root CA.
+    const handoffUrl = phone.bootstrapUrl || phone.controllerUrl;
+    if (this.el.phoneSetupLink) this.el.phoneSetupLink.textContent = handoffUrl || '--';
+    if (handoffUrl) this._renderQr(handoffUrl, this.el.phonePairQr);
   }
 
   async _onPairPhone() {
@@ -414,6 +418,7 @@ class ArenaApp {
       this.phone.code = String(data.code || '');
       this.phone.expiresAt = Number(data.expiresAt) || 0;
       this.phone.controllerUrl = String(data.controllerUrl || '');
+      this.phone.bootstrapUrl = String(data.bootstrapUrl || '');
       this.phone.connected = false;
       this.phone.busy = false;
       this._renderPhonePair();
@@ -422,6 +427,7 @@ class ArenaApp {
       this.phone.busy = false;
       this.phone.code = '';
       this.phone.controllerUrl = '';
+      this.phone.bootstrapUrl = '';
       this.el.phonePairCode.textContent = '----';
       this.el.phonePairStatus.dataset.state = 'error';
       this.el.phonePairStatus.textContent = error.message || '生成配对码失败，请重试';

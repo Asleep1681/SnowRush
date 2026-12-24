@@ -22,9 +22,23 @@ $resources = Join-Path $backend 'src\main\resources'
 New-Item -ItemType Directory -Force -Path $certDir | Out-Null
 
 if (-not $LanIp) {
-    $candidates = Get-NetIPAddress -AddressFamily IPv4 -PrefixOrigin Dhcp -ErrorAction SilentlyContinue |
-        Where-Object { $_.IPAddress -notlike '169.254.*' } | Sort-Object InterfaceMetric
-    if ($candidates) { $LanIp = $candidates[0].IPAddress }
+    # Prefer the interface that currently carries the default route. When the PC
+    # joins a phone hotspot, Wi-Fi/DHCP is the reachable path while a disconnected
+    # Ethernet/virtual adapter can still appear earlier in NetworkInterface order.
+    $defaultRoute = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+        Sort-Object @{ Expression = { [int]$_.RouteMetric + [int]$_.InterfaceMetric } } |
+        Select-Object -First 1
+    if ($defaultRoute) {
+        $preferred = Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $defaultRoute.ifIndex -ErrorAction SilentlyContinue |
+            Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+            Select-Object -First 1
+        if ($preferred) { $LanIp = $preferred.IPAddress }
+    }
+    if (-not $LanIp) {
+        $candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.AddressState -eq 'Preferred' -and $_.PrefixOrigin -in @('Dhcp', 'Manual') -and $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }
+        if ($candidates) { $LanIp = ($candidates | Select-Object -First 1).IPAddress }
+    }
     if (-not $LanIp) { throw '未自动识别局域网 IPv4，请传 -LanIp 192.168.x.x。' }
 }
 if ($LanIp -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { throw "无效的 IPv4: $LanIp" }

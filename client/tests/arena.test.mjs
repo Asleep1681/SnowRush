@@ -181,3 +181,38 @@ test('v7.1 电脑竞速页面接线：PC 画面 + 本机手柄绑定弹层 + 手
   assert.ok(fs.existsSync(path.join(arena, 'manifest.webmanifest')));
   assert.ok(fs.existsSync(path.join(arena, 'assets', 'icon.svg')));
 });
+
+test('热点首次连接：二维码先走 HTTP 安装引导页，再打开 HTTPS 体感手柄', () => {
+  const app = fs.readFileSync(path.join(arena, 'js', 'app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(arena, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(arena, 'arena.css'), 'utf8');
+  const setup = fs.readFileSync(path.join(root, 'controller', 'setup.html'), 'utf8');
+  const sync = fs.readFileSync(path.join(root, 'tools', 'sync-static.mjs'), 'utf8');
+  assert.match(app, /bootstrapUrl: ''/, '手柄状态需保存后端返回的首次连接引导地址');
+  assert.match(app, /this\.phone\.bootstrapUrl = String\(data\.bootstrapUrl \|\| ''\)/);
+  assert.match(app, /const handoffUrl = phone\.bootstrapUrl \|\| phone\.controllerUrl/);
+  assert.match(app, /this\._renderQr\(handoffUrl, this\.el\.phonePairQr\)/);
+  assert.match(html, /id="phoneSetupLink"/);
+  assert.match(html, /手机开热点、电脑连热点也可以/);
+  assert.match(css, /\.phone-setup-link/);
+  assert.match(setup, /href="\/snowrush-local-ca\.crt"/, '引导页必须提供公开根证书下载');
+  assert.match(setup, /new URLSearchParams\(location\.hash\.replace\(\/\^#\/, ''\)\)/, '配对目标必须从 fragment 读取');
+  assert.match(setup, /new URL\('\/controller\?code=' \+ encodeURIComponent\(code\)/, '只在本机主机名上重建 HTTPS 手柄目标');
+  assert.match(setup, /wsUrl\.protocol === 'wss:'/, '只允许重建 WSS 网关目标');
+  assert.match(setup, /guideAndroid/);
+  assert.match(setup, /guideIos/);
+  assert.match(sync, /'index\.html', 'setup\.html'/);
+});
+
+test('手机输入可靠性：旧体感样本会失效，推进按钮可覆盖误判体感刹车', () => {
+  const app = fs.readFileSync(path.join(root, 'controller', 'js', 'app.js'), 'utf8');
+  const core = fs.readFileSync(path.join(root, 'controller', 'js', 'core.js'), 'utf8');
+  const ws = fs.readFileSync(path.join(root, 'controller', 'js', 'ws-client.js'), 'utf8');
+  assert.match(core, /const TILT_SAMPLE_TTL_MS = 250/);
+  assert.match(core, /function isTiltSampleFresh\(tiltState, now, ttlMs\)/);
+  assert.match(app, /Core\.isTiltSampleFresh\(tilt, performance\.now\(\)\)/);
+  assert.match(app, /function neutralizeTiltOutput\(\)/);
+  assert.match(app, /if \(throttleButton && !brakeButton\) base\.brake = 0/);
+  assert.match(app, /neutralizeTiltOutput\(\);\s*sendInput\(true\);\s*\}\s*releaseAllKeys\(true\)/, '切后台前要清空旧体感输出');
+  assert.match(ws, /Number\(ws\.bufferedAmount\) > 1024/);
+});

@@ -272,10 +272,11 @@
         <small>本机手柄配对码</small>
         <div id="phonePairCode" class="phone-pair-code">----</div>
         <p id="phonePairStatus" class="phone-pair-status" role="status">正在生成专属配对码…</p>
+        <code id="phoneSetupLink" class="phone-setup-link" aria-label="手机首次连接安装地址">--</code>
         <button id="btnPhonePairRefresh" class="btn btn-ghost btn-small" type="button">刷新配对码</button>
       </div>
     </div>
-    <p class="phone-pair-tip">让手机与所有电脑连接同一个 Wi-Fi / 热点，用系统相机或浏览器扫码，并按提示允许动作与方向访问。配对码只控制当前这台电脑的飞船；不扫码也可以直接用电脑键盘 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Space</kbd>。</p>
+    <p class="phone-pair-tip"><b>手机开热点、电脑连热点也可以。</b>首次用系统相机或浏览器扫码会先进入 HTTP 安装引导页：在手机上安装并信任根证书 <code>snowrush-local-ca.crt</code>，再点“打开体感手柄”。以后可在引导页一键打开，或收藏其中的 HTTPS 手柄地址；请按提示允许动作与方向访问。配对码只控制当前这台电脑的飞船；不扫码也可以直接用电脑键盘 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Space</kbd>。</p>
   </div>
 </div>
 <div id="toastHost" class="toast-host" aria-live="polite"></div>

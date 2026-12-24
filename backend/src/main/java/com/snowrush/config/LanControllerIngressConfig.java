@@ -24,20 +24,34 @@ public class LanControllerIngressConfig {
     @Bean
     public WebServerFactoryCustomizer<TomcatServletWebServerFactory> lanControllerConnector(
             PairProperties pairProperties,
+            OnboardingProperties onboardingProperties,
             @Value("${server.ssl.enabled:false}") boolean sslEnabled) {
         return factory -> {
             int port = pairProperties.lanHttpPort();
-            if (!sslEnabled || port <= 0) return;
-            Connector connector = new Connector("org.apache.coyote.http11.Http11NioProtocol");
-            connector.setPort(port);
-            connector.setScheme("http");
-            connector.setSecure(false);
-            factory.addAdditionalTomcatConnectors(connector);
+            int setupPort = onboardingProperties.port();
+            if (!sslEnabled) return;
+            if (port > 0) {
+                factory.addAdditionalTomcatConnectors(plainConnector(port));
+            }
+            if (setupPort > 0 && setupPort != port) {
+                factory.addAdditionalTomcatConnectors(plainConnector(setupPort));
+            }
         };
     }
 
+    private static Connector plainConnector(int port) {
+        Connector connector = new Connector("org.apache.coyote.http11.Http11NioProtocol");
+        connector.setPort(port);
+        connector.setScheme("http");
+        connector.setSecure(false);
+        return connector;
+    }
+
     @Bean
-    public FilterRegistrationBean<OncePerRequestFilter> lanControllerOnlyFilter(PairProperties pairProperties) {
+    public FilterRegistrationBean<OncePerRequestFilter> lanControllerOnlyFilter(
+            PairProperties pairProperties,
+            OnboardingProperties onboardingProperties,
+            @Value("${server.port:0}") int mainPort) {
         FilterRegistrationBean<OncePerRequestFilter> registration = new FilterRegistrationBean<>();
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         registration.setFilter(new OncePerRequestFilter() {
@@ -47,9 +61,19 @@ public class LanControllerIngressConfig {
                                             jakarta.servlet.FilterChain filterChain)
                     throws java.io.IOException, jakarta.servlet.ServletException {
                 int lanPort = pairProperties.lanHttpPort();
+                int setupPort = onboardingProperties.port();
                 String path = request.getRequestURI();
                 boolean controllerPath = "/controller".equals(path) || path.startsWith("/controller/");
-                if (lanPort > 0 && request.getLocalPort() == lanPort && !controllerPath) {
+                boolean onLegacyLanPort = lanPort > 0 && request.getLocalPort() == lanPort;
+                boolean onSetupPort = setupPort > 0 && setupPort != mainPort
+                        && request.getLocalPort() == setupPort;
+                boolean setupResource = "/controller/setup".equals(path)
+                        || "/controller/setup.html".equals(path)
+                        || "/snowrush-local-ca.crt".equals(path);
+                // 明文附加端口只暴露明确需要的静态资源，API/管理端/游戏页仍只能走 HTTPS 主站。
+                boolean allowed = (onLegacyLanPort && controllerPath)
+                        || (onSetupPort && (setupResource || (onLegacyLanPort && controllerPath)));
+                if ((onLegacyLanPort || onSetupPort) && !allowed) {
                     response.sendError(404);
                     return;
                 }

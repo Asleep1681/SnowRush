@@ -31,6 +31,12 @@
 
 体感映射（`ControllerCore.createTiltMapper`）：`steer` 来自标定后左右倾角，前倾为正 `throttle`，后仰为正 `brake`；死区/范围/平滑见 `TILT_DEFAULTS`。`composeInput` 将大按钮的 throttle/brake/drift 强制为 1，并保留 `airbrake` 兼容输入。
 
+输入可靠性补充：
+
+- 只有最近 `250ms` 内更新过方向样本的 `active` 体感姿态才参与 `steer/throttle/brake` 合成（`TILT_SAMPLE_TTL_MS`）。切后台、旋转屏幕或传感器暂停前缓存的后仰刹车会被立即清零，不会由 30Hz ticker 当作新鲜姿态反复重发；推进/刹车等按钮输入不依赖体感样本，仍可独立发送。
+- 仅按住“推进”按钮（且没有同时按住刹车/键盘 S）时，显式推进优先并清除体感误判的 `brake`；同时按刹车时仍由刹车优先。
+- 浏览器 WebSocket 的 `bufferedAmount > 1024` 时，新的 `input` 姿态帧直接丢弃，让下一次 ticker 发送最新姿态；`ping` 与 `event` 不受该丢弃规则影响。丢帧计入 `connStats.inputsSkipped`，不递增已成功发送的 `seq`。
+
 ## 手柄事件 `event`（白名单）
 
 | event | 语义 | PC 行为 |
@@ -77,5 +83,6 @@ PC 主机在竞速中约 10Hz 发遥测；检测到真实碰撞计数上升沿�
 
 - PC 前端 `NetClient` 尚不会像手机端那样自动重连；后端已支持同一配对码重连并重发 paired，手机侧自动重连已可用。PC 刷新/重新打开后重新登录申请新码即可；不自动重连时仍可用键盘继续当前比赛。
 - 没有 WebRTC/低延迟 UDP；30Hz WebSocket+LAN 已可操控。`race_state` 为尽力而为遥测，不用于成绩结算。
+- 首次使用本地 HTTPS 时必须让手机信任 `snowrush-local-ca.crt`。电脑端二维码在 HTTPS 模式下先指向明文 `http://<热点IP>:8088/controller/setup` 引导页（只提供说明与公开证书下载），避免手机在未信任证书时直接被 TLS 警告拦截。
 - 真机陀螺仪需要安全上下文：HTTPS 或 localhost；后端 HTTPS 模式的 LAN 明文手柄入口见根 README。实际振动手感与 iOS 不支持振动 API 的边界需真机确认。
 - 跨公网/VPN 延迟与 NAT 不在演示范围。

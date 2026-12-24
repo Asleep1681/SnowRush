@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071727">
+  <title>HexRush · 手机首次连接</title>
+  <style>
+    :root { color-scheme: dark; --mint: #5cf5da; --cyan: #73dcff; --amber: #ffd18c; --ink: #06111f; --panel: #0d263c; --text: #eaf9ff; --muted: #9abbce; --line: rgba(125, 205, 235, .2); }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; min-height: 100vh; color: var(--text); background: radial-gradient(circle at 15% 0%, #123b55 0, transparent 42%), radial-gradient(circle at 100% 100%, #133342 0, transparent 40%), var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.65; }
+    .wrap { width: min(640px, 100%); margin: 0 auto; padding: 30px 18px 52px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; color: var(--cyan); font-weight: 800; letter-spacing: .08em; }
+    .mark { width: 34px; height: 34px; }
+    .kicker { color: var(--mint); font-size: 12px; font-weight: 800; letter-spacing: .14em; }
+    h1 { margin: 8px 0 10px; font-size: clamp(26px, 7vw, 36px); line-height: 1.24; letter-spacing: -.02em; }
+    .lede { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
+    .panel { margin-top: 15px; padding: 19px 17px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, rgba(17, 51, 77, .92), rgba(7, 25, 43, .92)); box-shadow: 0 22px 55px rgba(0, 4, 12, .35); }
+    .step { display: flex; gap: 13px; align-items: flex-start; }
+    .step + .step { margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(125, 205, 235, .13); }
+    .num { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; color: #06201f; background: var(--mint); font-size: 14px; font-weight: 900; box-shadow: 0 0 22px rgba(92, 245, 218, .24); }
+    .body { min-width: 0; flex: 1; }
+    h2 { margin: 2px 0 7px; font-size: 17px; line-height: 1.4; }
+    p { margin: 0; color: var(--muted); font-size: 13.5px; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 13px; padding: 12px 16px; border: 0; border-radius: 13px; color: #052321; background: linear-gradient(135deg, #77ffdf, #5ad7ff); box-shadow: 0 10px 28px rgba(44, 220, 224, .18); font: inherit; font-size: 15px; font-weight: 900; text-align: center; text-decoration: none; }
+    .btn:active { transform: translateY(1px); }
+    .btn[aria-disabled="true"] { opacity: .42; filter: grayscale(.45); pointer-events: none; }
+    .btn small { display: block; margin-top: 2px; font-size: 10px; font-weight: 700; opacity: .68; }
+    .btn .copy { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+    .hint { margin-top: 10px; padding: 10px 12px; border-left: 2px solid var(--amber); border-radius: 0 8px 8px 0; color: #cfdfea; background: rgba(255, 209, 140, .07); font-size: 12.5px; }
+    .guide { display: none; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 15, 28, .45); }
+    .guide.show { display: block; }
+    .guide b { color: #e2f5ff; }
+    .guide ol { margin: 7px 0 0; padding-left: 21px; color: var(--muted); font-size: 12.5px; }
+    .guide li + li { margin-top: 5px; }
+    .guide code { padding: 1px 4px; border-radius: 4px; color: #edfaff; background: rgba(107, 181, 217, .16); overflow-wrap: anywhere; }
+    .status { margin-top: 12px; color: #a9cadd; font-size: 12px; }
+    .status[data-kind="ok"] { color: var(--mint); }
+    .status[data-kind="warn"] { color: var(--amber); }
+    .target { margin-top: 13px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(2, 12, 23, .55); }
+    .target small { display: block; margin-bottom: 3px; color: #80a6bd; font-size: 10px; letter-spacing: .08em; }
+    .target code { display: block; color: #c8e6f5; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+    .foot { margin-top: 17px; color: #7096ae; font-size: 11.5px; text-align: center; }
+    a { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 42 13v22L24 45 6 35V13z" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="m14 31 10-18 10 18-10-6z" fill="currentColor"/></svg>
+      <span>HEXRUSH · 手机手柄</span>
+    </div>
+    <div class="kicker">FIRST-TIME SECURE CONNECTION</div>
+    <h1>先装一次证书，<br>再打开体感手柄</h1>
+    <p class="lede">你的电脑正在手机热点上运行本地 HTTPS 服务。HTTPS 是手机陀螺仪必需的安全环境；首次连接只需在这部手机上安装并信任 HexRush 根证书，之后不用重复安装。</p>
+
+    <section class="panel" aria-label="首次连接步骤">
+      <div class="step">
+        <span class="num">1</span>
+        <div class="body">
+          <h2>下载根证书</h2>
+          <p>文件很小，只有公开证书，不含电脑私钥。请下载 <code>snowrush-local-ca.crt</code>。</p>
+          <a class="btn" id="downloadBtn" href="/snowrush-local-ca.crt" download="snowrush-local-ca.crt"><span class="copy">下载 HexRush 根证书<small>snowrush-local-ca.crt</small></span></a>
+          <p class="status" id="downloadStatus" role="status">点击后请等待浏览器提示“已下载”。</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="num">2</span>
+        <div class="body">
+          <h2>把证书装成“受信任的根证书”</h2>
+          <p>只下载文件不会生效，必须在系统设置里完成安装。不要使用微信内置浏览器打开本页，请用系统 Chrome、Edge 或 Safari。</p>
+          <div class="guide" id="guideAndroid"><b>Android（vivo / OriginOS 等）</b><ol><li>打开系统<b>设置</b> → <b>安全与隐私 / 安全</b> → 更多安全设置 → <b>加密与凭据</b> → <b>安装证书</b> → <b>CA 证书</b>。</li><li>若提示风险，选择<b>仍要安装</b>，然后在“下载”里选择 <code>snowrush-local-ca.crt</code>。</li><li>安装后建议在最近任务里划掉浏览器再重新扫码。</li></ol></div>
+          <div class="guide" id="guideIos"><b>iPhone / iPad（Safari）</b><ol><li>用 Safari 下载后，打开<b>设置</b>，点击顶部的<b>已下载描述文件</b>并安装。</li><li>再进入<b>设置 → 通用 → 关于本机 → 证书信任设置</b>，为 <b>HexRush Local Dev CA</b> 打开完全信任。</li><li>完全关闭 Safari 后重新扫码。</li></ol></div>
+          <div class="guide" id="guideOther"><b>其他手机</b><ol><li>打开系统的安全 / 凭据设置，选择安装 <b>CA 证书</b>，再选择下载的 <code>snowrush-local-ca.crt</code>。</li><li>安装后完全关闭浏览器并重新扫码。</li></ol></div>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="num">3</span>
+        <div class="body">
+          <h2>打开体感手柄</h2>
+          <p>证书装好后回到本页（或重新扫电脑上的同一个二维码），点击下面的按钮。电脑端显示“已连接”后，点手机上的“启用体感并开始”。</p>
+          <a class="btn" id="openBtn" href="#" aria-disabled="true"><span class="copy">已安装，打开体感手柄<small>HTTPS 安全连接 · 仅本机手柄</small></span></a>
+          <p class="hint" id="openHint">正在读取电脑端二维码里的配对信息…</p>
+          <div class="target"><small>配对目标（如果没有自动打开，可选中复制到浏览器）</small><code id="targetText">--</code></div>
+        </div>
+      </div>
+      <p class="status" id="mainStatus" role="status" aria-live="polite"></p>
+    </section>
+    <p class="foot">保持手机热点和电脑端服务开启 · 所有数据只在这台手机与这台电脑之间传输</p>
+  </main>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || '';
+      var isAndroid = /Android/i.test(ua);
+      var isIos = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+      document.getElementById(isAndroid ? 'guideAndroid' : (isIos ? 'guideIos' : 'guideOther')).classList.add('show');
+
+      var downloadBtn = document.getElementById('downloadBtn');
+      var downloadStatus = document.getElementById('downloadStatus');
+      var openBtn = document.getElementById('openBtn');
+      var openHint = document.getElementById('openHint');
+      var mainStatus = document.getElementById('mainStatus');
+      var targetText = document.getElementById('targetText');
+
+      downloadBtn.addEventListener('click', function () {
+        downloadStatus.textContent = '已发起下载。下载完成后请继续第 2 步，在系统设置里安装并信任它。';
+        downloadStatus.dataset.kind = 'ok';
+      });
+
+      var raw = '';
+      try {
+        var hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+        raw = hash.get('target') || '';
+      } catch (e) { raw = ''; }
+
+      var target = null;
+      try {
+        if (raw) {
+          // Backwards compatibility with an old full-target QR fragment.
+          target = new URL(raw);
+          if (target.protocol !== 'https:' || (target.pathname !== '/controller' && target.pathname !== '/controller/index.html')) {
+            target = null;
+          }
+        } else {
+          var hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+          var code = hashParams.get('code') || '';
+          var pagePort = Number(hashParams.get('port'));
+          var wsUrl = new URL(hashParams.get('ws') || '');
+          if (/^\d{4}$/.test(code) && Number.isInteger(pagePort) && pagePort > 0 && pagePort <= 65535 && wsUrl.protocol === 'wss:') {
+            var httpsBase = 'https://' + location.hostname + ':' + pagePort;
+            target = new URL('/controller?code=' + encodeURIComponent(code) + '&ws=' + encodeURIComponent(wsUrl.href), httpsBase);
+          }
+        }
+      } catch (e) { target = null; }
+
+      if (!target) {
+        openHint.textContent = '没有读取到配对目标。请回到电脑端候场区，点击“绑定手机手柄”，重新扫描最新二维码。';
+        openHint.style.borderLeftColor = '#ff9ba8';
+        targetText.textContent = raw || '（二维码未携带配对目标）';
+        return;
+      }
+
+      targetText.textContent = target.href;
+      openBtn.href = target.href;
+      openBtn.setAttribute('aria-disabled', 'false');
+      openHint.textContent = '确认已完成第 2 步安装并信任根证书。若打开后仍提示“证书不受信任”，请检查是否安装成了 CA 证书，或换用系统浏览器。';
+      openBtn.addEventListener('click', function () {
+        mainStatus.textContent = '正在打开安全手柄页…若浏览器仍提示证书风险，说明系统尚未信任根证书。';
+        mainStatus.dataset.kind = 'warn';
+      });
+    }());
+  </script>
+</body>
+</html>

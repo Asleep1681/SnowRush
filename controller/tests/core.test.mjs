@@ -474,3 +474,16 @@ test('常量与协议版本', () => {
     assert.ok(Object.isFrozen(d), '默认配置应冻结防止运行时被意外修改');
   }
 });
+
+test('体感输入时效：传感器停更后旧的后仰刹车不能继续冒充实时姿态', () => {
+  const staleBrake = { status: 'active', last: { steer: 0.2, throttle: 0, brake: 1 }, lastAt: 1000 };
+  assert.equal(Core.isTiltSampleFresh(staleBrake, 1100), true, '正常采样间隔内有效');
+  assert.equal(Core.isTiltSampleFresh(staleBrake, 1000 + Core.TILT_SAMPLE_TTL_MS), true, '边界内有效');
+  assert.equal(Core.isTiltSampleFresh(staleBrake, 1001 + Core.TILT_SAMPLE_TTL_MS), false, '超时后必须丢弃旧姿态');
+  assert.equal(Core.isTiltSampleFresh({ ...staleBrake, status: 'waiting' }, 1100), false);
+  assert.equal(Core.isTiltSampleFresh({ ...staleBrake, lastAt: NaN }, 1100), false);
+  // 带旧油门/转向的样本也要一起失效；按钮输入不依赖 tilt.last，仍会由 composeInput 继续发送。
+  const freshButtonOnly = Core.composeInput({ base: { steer: 0, throttle: 0, brake: 0 }, throttleButton: true });
+  assert.equal(freshButtonOnly.throttle, 1);
+  assert.equal(freshButtonOnly.brake, 0);
+});

@@ -604,10 +604,7 @@
       lastDriftBoosts: 0,
       camera: null,
       scene: scene,
-      arch: null,
-      roadworks: null,
-      sectors: null,
-      rivals: null
+      arch: null
     };
 
     // ---- Lights: warm key / cool rim complement the snowy dawn sky.
@@ -787,20 +784,9 @@
     if (bkcore.hexgl.hexrushRunway) {
       state.runway = bkcore.hexgl.hexrushRunway.build({ scene: scene, DATA: DATA, heightData: heightData, maps: maps });
     }
-    // v7: the start-grid obstacle is removed; two low, road-anchored armoured
-    // dividers are carved into collision-aurora.png and rendered flush with
-    // hazard-painted aprons by hexrush-roadworks.js.
-    if (bkcore.hexgl.hexrushRoadworks && bkcore.hexgl.hexrushRoadworks.available()) {
-      state.roadworks = bkcore.hexgl.hexrushRoadworks.build({ scene: scene, heightData: heightData, maps: maps });
-    }
-    // v7: labelled START / CHECKPOINT 01–03 / FINISH timing gantries. The
-    // checkpoint lights react to the real local sector tracker.
-    if (bkcore.hexgl.hexrushSectors) {
-      state.sectors = bkcore.hexgl.hexrushSectors.build({ scene: scene, heightData: heightData, maps: maps });
-    }
-    // v7 online rivals: recoloured Feisar ghosts fed by server snapshots.
-    if (bkcore.hexgl.hexrushRivals) {
-      state.rivals = bkcore.hexgl.hexrushRivals.build({ ctx: ctx, scene: scene });
+    // v6 AURORA WEAVE: physical chicane barriers already carved in collision-apex.png.
+    if (bkcore.hexgl.hexrushChicanes && bkcore.hexgl.hexrushChicanes.available()) {
+      state.chicanes = bkcore.hexgl.hexrushChicanes.build({ scene: scene, heightData: heightData, maps: maps });
     }
 
     // ---- Original Aero Kit on the Feisar ship.
@@ -897,14 +883,8 @@
     if (state.jumpVisuals && bkcore.hexgl.hexrushJumps) {
       bkcore.hexgl.hexrushJumps.update(state.jumpVisuals, time, dt);
     }
-    if (state.roadworks && bkcore.hexgl.hexrushRoadworks) {
-      bkcore.hexgl.hexrushRoadworks.update(state.roadworks, time);
-    }
-    if (state.sectors && bkcore.hexgl.hexrushSectors) {
-      bkcore.hexgl.hexrushSectors.updateVisual(state.sectors, state.ctx, time);
-    }
-    if (state.rivals && bkcore.hexgl.hexrushRivals) {
-      bkcore.hexgl.hexrushRivals.update(state.rivals, dt, state.camera, time);
+    if (state.chicanes && bkcore.hexgl.hexrushChicanes) {
+      bkcore.hexgl.hexrushChicanes.update(state.chicanes, time, dt);
     }
 
     // Feisar's accent strips breathe with drift charge.

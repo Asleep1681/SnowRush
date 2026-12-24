@@ -1,6 +1,4 @@
-# HexRush 手机竞速手柄（协议 v3 · v6 历史入口）
-
-> **v7 更新**：主版本手机不再只是 PC 的手柄，而是在 `/game/arena/index.html` 直接运行完整 3D 游戏并与好友手机同场联机。源码在 `client/public/arena/`，说明见根 [README](../README.md) 与 [docs/v7-party-checkpoints.md](../docs/v7-party-checkpoints.md)。本目录的陀螺仪手柄保留给旧 `/game/index.html` 单人 PC 模式，54 项旧测试仍通过。
+# HexRush 手机竞速手柄（协议 v3）
 
 纯静态 HTML/CSS/JS、无构建与运行时依赖。手机浏览器与 PC 扫码配对后，经 Netty 网关以 30Hz 发送竞速输入；同时接收 PC 下行的 `race_state`，显示速度 / 圈数 / 护盾 / 漂移充能，并在真实碰撞时调用振动 API。
 

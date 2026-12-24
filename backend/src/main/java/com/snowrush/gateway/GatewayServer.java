@@ -1,7 +1,6 @@
 package com.snowrush.gateway;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.snowrush.arena.ArenaService;
 import com.snowrush.auth.AuthService;
 import com.snowrush.auth.JwtService;
 import com.snowrush.config.GatewayProperties;
@@ -42,7 +41,6 @@ public class GatewayServer {
     private final JwtService jwtService;
     private final AuthService authService;
     private final GameService gameService;
-    private final ArenaService arenaService;
 
     private EventLoopGroup boss;
     private EventLoopGroup workers;
@@ -65,8 +63,7 @@ public class GatewayServer {
 
     public GatewayServer(GatewayProperties props, PairProperties pairProps, ObjectMapper json,
                          PairService pairService, JwtService jwtService,
-                         AuthService authService, GameService gameService,
-                         ArenaService arenaService) {
+                         AuthService authService, GameService gameService) {
         this.props = props;
         this.pairProps = pairProps;
         this.json = json;
@@ -74,7 +71,6 @@ public class GatewayServer {
         this.jwtService = jwtService;
         this.authService = authService;
         this.gameService = gameService;
-        this.arenaService = arenaService;
     }
 
     @PostConstruct
@@ -85,7 +81,7 @@ public class GatewayServer {
         boss = new NioEventLoopGroup(1);
         workers = new NioEventLoopGroup(2);
         serverChannel = bind(props.port(), ssl, json, pairService, jwtService,
-                authService, gameService, arenaService, heartbeatTracker);
+                authService, gameService, heartbeatTracker);
         actualPort = serverChannel.localAddress() instanceof java.net.InetSocketAddress addr
                 ? addr.getPort() : props.port();
         if (props.sslEnabled()) {
@@ -98,7 +94,7 @@ public class GatewayServer {
         // PC 玩家仍连接 WSS 主网关。两者共享 PairService 与心跳表。
         if (props.sslEnabled() && pairProps.lanWsPort() > 0 && pairProps.lanWsPort() != props.port()) {
             lanServerChannel = bind(pairProps.lanWsPort(), null, json, pairService, jwtService,
-                    authService, gameService, arenaService, heartbeatTracker);
+                    authService, gameService, heartbeatTracker);
             actualLanPort = lanServerChannel.localAddress() instanceof java.net.InetSocketAddress addr
                     ? addr.getPort() : pairProps.lanWsPort();
             log.info("手机 LAN 明文 WS 入口启动，端口 {}", actualLanPort);
@@ -124,7 +120,6 @@ public class GatewayServer {
 
     private Channel bind(int port, SslContext ssl, ObjectMapper json, PairService pairService,
                          JwtService jwtService, AuthService authService, GameService gameService,
-                         ArenaService arenaService,
                          HeartbeatTracker heartbeatTracker) throws InterruptedException {
         return new ServerBootstrap()
                 .group(boss, workers)
@@ -132,7 +127,7 @@ public class GatewayServer {
                 .option(ChannelOption.SO_BACKLOG, 128)
                 .childOption(ChannelOption.TCP_NODELAY, true)
                 .childHandler(new GatewayInitializer(ssl, json, pairService, jwtService,
-                        authService, gameService, arenaService, heartbeatTracker))
+                        authService, gameService, heartbeatTracker))
                 .bind(port)
                 .sync()
                 .channel();

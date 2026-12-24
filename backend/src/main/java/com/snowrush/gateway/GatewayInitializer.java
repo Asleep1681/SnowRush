@@ -1,7 +1,6 @@
 package com.snowrush.gateway;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.snowrush.arena.ArenaService;
 import com.snowrush.auth.AuthService;
 import com.snowrush.auth.JwtService;
 import com.snowrush.game.GameService;
@@ -35,12 +34,10 @@ public class GatewayInitializer extends ChannelInitializer<SocketChannel> {
     private final JwtService jwtService;
     private final AuthService authService;
     private final GameService gameService;
-    private final ArenaService arenaService;
     private final HeartbeatTracker heartbeatTracker;
 
     public GatewayInitializer(SslContext sslContext, ObjectMapper json, PairService pairService,
                              JwtService jwtService, AuthService authService, GameService gameService,
-                             ArenaService arenaService,
                              HeartbeatTracker heartbeatTracker) {
         this.sslContext = sslContext;
         this.json = json;
@@ -48,7 +45,6 @@ public class GatewayInitializer extends ChannelInitializer<SocketChannel> {
         this.jwtService = jwtService;
         this.authService = authService;
         this.gameService = gameService;
-        this.arenaService = arenaService;
         this.heartbeatTracker = heartbeatTracker;
     }
 
@@ -84,6 +80,6 @@ public class GatewayInitializer extends ChannelInitializer<SocketChannel> {
         p.addLast(new WebSocketServerProtocolHandler("/ws"));
         // 每通道独立 Handler 实例（Netty 要求非 @Sharable handler 每通道一个）
         p.addLast(new GatewayHandler(json, pairService, jwtService, authService,
-                gameService, arenaService, heartbeatTracker));
+                gameService, heartbeatTracker));
     }
 }

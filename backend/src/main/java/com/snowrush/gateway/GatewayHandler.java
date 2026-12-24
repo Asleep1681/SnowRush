@@ -2,10 +2,8 @@ package com.snowrush.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.snowrush.arena.ArenaService;
 import com.snowrush.auth.AuthService;
 import com.snowrush.auth.JwtService;
-import com.snowrush.common.ApiException;
 import com.snowrush.game.GameService;
 import com.snowrush.game.PairService;
 import io.netty.channel.Channel;
@@ -33,8 +31,6 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
 
     private static final Logger log = LoggerFactory.getLogger(GatewayHandler.class);
     private static final AttributeKey<String> ROLE = AttributeKey.valueOf("snowrush.role");
-    private static final AttributeKey<String> ARENA_ROOM = AttributeKey.valueOf("snowrush.arena.room");
-    private static final AttributeKey<String> ARENA_PLAYER = AttributeKey.valueOf("snowrush.arena.player");
     private static final Set<String> CONTROLLER_EVENTS = Set.of("restart", "toggle-pause", "pause");
     private static final Set<String> RACE_PHASES = Set.of("countdown", "racing", "paused", "finished");
 
@@ -43,19 +39,16 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
     private final JwtService jwtService;
     private final AuthService authService;
     private final GameService gameService;
-    private final ArenaService arenaService;
     private final HeartbeatTracker heartbeatTracker;
 
     public GatewayHandler(ObjectMapper json, PairService pairService, JwtService jwtService,
                           AuthService authService, GameService gameService,
-                          ArenaService arenaService,
                           HeartbeatTracker heartbeatTracker) {
         this.json = json;
         this.pairService = pairService;
         this.jwtService = jwtService;
         this.authService = authService;
         this.gameService = gameService;
-        this.arenaService = arenaService;
         this.heartbeatTracker = heartbeatTracker;
     }
 
@@ -75,22 +68,6 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         Map<String, String> q = flatten(params);
         String role = q.get("role");
         ch.attr(ROLE).set(role);
-
-        // v7: 手机同场联机使用独立的房间/选手凭证，不经过 PC 手柄的 4 位配对码。
-        if ("arena".equals(role)) {
-            String room = q.get("room");
-            String player = q.get("player");
-            String token = q.get("token");
-            try {
-                arenaService.attach(room, player, token, new ChannelImpl(ch));
-                ch.attr(ARENA_ROOM).set(room == null ? "" : room.strip().toUpperCase(java.util.Locale.ROOT));
-                ch.attr(ARENA_PLAYER).set(player);
-                log.info("联机选手 {} 已连接房间 {}", player, room);
-            } catch (ApiException e) {
-                sendErrorAndClose(ch, e.getMessage());
-            }
-            return;
-        }
 
         String code = q.get("code");
         PairService.PairState state = (code == null) ? null : pairService.lookup(code);
@@ -122,7 +99,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             state.bindController(new ChannelImpl(ch));
             log.info("手柄通道已绑定配对码 {}", code);
         } else {
-            sendErrorAndClose(ch, "role 必须为 player、controller 或 arena");
+            sendErrorAndClose(ch, "role 必须为 player 或 controller");
             return;
         }
 
@@ -162,9 +139,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
             String type = node.path("type").asText("");
 
             String role = ch.attr(ROLE).get();
-            if ("arena".equals(role)) {
-                handleArena(ch, node, type);
-            } else if ("controller".equals(role)) {
+            if ("controller".equals(role)) {
                 switch (type) {
                     case "input" -> forwardInput(ch, node);
                     case "event" -> forwardEvent(ch, node);
@@ -186,42 +161,6 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
         } catch (Exception e) {
             log.warn("处理消息失败: {}", e.getMessage());
             sendError(ch, "消息格式错误");
-        }
-    }
-
-    /** 同场联机房间协议：全部业务校验与广播在 ArenaService 中完成。 */
-    private void handleArena(Channel ch, JsonNode node, String type) {
-        ArenaService.ClientChannel client = new ChannelImpl(ch);
-        String room = ch.attr(ARENA_ROOM).get();
-        String player = ch.attr(ARENA_PLAYER).get();
-        if (room == null || player == null) {
-            arenaService.sendError(client, "联机会话尚未就绪");
-            return;
-        }
-        try {
-            switch (type) {
-                case "ping" -> {
-                    Map<String, Object> pong = new LinkedHashMap<>();
-                    pong.put("type", "pong");
-                    pong.put("t", node.path("t").asLong(0));
-                    pong.put("serverNow", arenaService.serverNow());
-                    sendText(ch, toJson(pong));
-                }
-                case "ready" -> arenaService.setReady(room, player, node.path("ready").asBoolean(false));
-                case "prepared" -> arenaService.setPrepared(room, player, node.path("ready").asBoolean(false));
-                case "start" -> arenaService.startRace(room, player);
-                case "state" -> arenaService.ingestState(room, player, node);
-                case "finish" -> arenaService.finish(room, player, node);
-                case "retire" -> arenaService.retire(room, player, node.path("reason").asText("DNF"));
-                case "rematch" -> arenaService.rematch(room, player);
-                case "leave" -> arenaService.leave(room, player);
-                default -> arenaService.sendError(client, "未知联机指令: " + type);
-            }
-        } catch (ApiException e) {
-            arenaService.sendError(client, e.getMessage());
-        } catch (Exception e) {
-            log.warn("联机指令 {} 处理失败: {}", type, e.getMessage());
-            arenaService.sendError(client, "联机指令处理失败");
         }
     }
 
@@ -346,15 +285,6 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
     public void channelInactive(ChannelHandlerContext ctx) {
         Channel ch = ctx.channel();
         heartbeatTracker.remove(ch);
-        if ("arena".equals(ch.attr(ROLE).get())) {
-            String room = ch.attr(ARENA_ROOM).get();
-            String player = ch.attr(ARENA_PLAYER).get();
-            if (room != null && player != null) {
-                arenaService.detach(room, player, new ChannelImpl(ch));
-            }
-            log.info("联机通道断开: {}", ch);
-            return;
-        }
         // O(1) 解绑：反向索引直查，再清空该会话中的本通道
         PairService.PairState state = pairService.lookupByChannel(new ChannelImpl(ch));
         if (state != null) {
@@ -434,7 +364,7 @@ public class GatewayHandler extends SimpleChannelInboundHandler<WebSocketFrame> 
     }
 
     /** 包装 Netty Channel 为 PairService.Channel 接口。 */
-    private record ChannelImpl(Channel channel) implements PairService.Channel, ArenaService.ClientChannel {
+    private record ChannelImpl(Channel channel) implements PairService.Channel {
         @Override
         public void sendText(String text) {
             channel.writeAndFlush(new TextWebSocketFrame(text));

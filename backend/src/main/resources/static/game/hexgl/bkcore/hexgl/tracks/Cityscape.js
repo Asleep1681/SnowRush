@@ -78,7 +78,7 @@ bkcore.hexgl.tracks.Cityscape = {
 				},
 				analysers: {
 					// v5 widened runway maps, derived offline from untouched originals by tools/build-wide-circuit.py
-					'track.cityscape.collision'			: "textures/tracks/cityscape/collision-aurora.png",
+					'track.cityscape.collision'			: "textures/tracks/cityscape/collision-apex.png",
 					'track.cityscape.height'			: "textures/tracks/cityscape/height-wide.png"
 				},
 				images: {
@@ -164,7 +164,7 @@ bkcore.hexgl.tracks.Cityscape = {
 				},
 				analysers: {
 					// v5 widened runway maps, derived offline from untouched originals by tools/build-wide-circuit.py
-					'track.cityscape.collision'			: "textures.full/tracks/cityscape/collision-aurora.png",
+					'track.cityscape.collision'			: "textures.full/tracks/cityscape/collision-apex.png",
 					'track.cityscape.height'			: "textures.full/tracks/cityscape/height-wide.png"
 				},
 				images: {

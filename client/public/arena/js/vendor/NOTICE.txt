@@ -1,5 +1,0 @@
-qrcode-generator 2.0.4 (dist/qrcode.js)
-Copyright (c) 2009 Kazuhiko Arase
-https://github.com/kazuhikoarase/qrcode-generator
-Licensed under the MIT License. The full copyright and license notice is retained in qrcode.js.
-Vendored unchanged from the npm registry tarball; used only to draw room-invite QR codes entirely client-side.

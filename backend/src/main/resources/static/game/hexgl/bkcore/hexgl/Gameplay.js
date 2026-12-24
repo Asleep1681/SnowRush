@@ -31,12 +31,6 @@ bkcore.hexgl.Gameplay = function(opts)
 	this.track = opts.track;
 	this.analyser = opts.analyser;
 	this.pixelRatio = opts.pixelRatio;
-	// v7: optional server-synchronised countdown. When externalGoAt is set the
-	// host's clock (epoch ms, already offset-corrected) replaces the local
-	// fixed 3-2-1 delays so every phone releases its ship on the same tick.
-	this.externalGoAt = null;
-	this.externalNow = null;
-	this.onHexRushSector = null;
 
 	this.previousCheckPoint = -1;
 
@@ -66,31 +60,7 @@ bkcore.hexgl.Gameplay = function(opts)
 		self.hud != null && self.hud.updateTime(self.timer.getElapsedTime());
 		var cp = self.checkPoint();
 
-		// v7 AURORA SECTOR CIRCUIT: real, visible checkpoints control the lap.
-		// START → CHECKPOINT 01 → 02 → 03 → FINISH. The legacy colour-pixel
-		// checkpoints remain untouched below as a fallback for stock track data.
-		if(bkcore.hexgl.hexrushSectors)
-		{
-			var sectorEvent = bkcore.hexgl.hexrushSectors.update(self);
-			if(sectorEvent && sectorEvent.type == 'lap')
-			{
-				var sectorTime = self.timer.time.elapsed;
-				self.lapTimes.push(sectorTime - self.lapTimeElapsed);
-				self.lapTimeElapsed = sectorTime;
-				if(self.lap == self.maxLaps)
-				{
-					self.end(self.results.FINISH);
-				}
-				else
-				{
-					self.lap++;
-					self.hud != null && self.hud.updateLap(self.lap, self.maxLaps);
-					if(self.lap == self.maxLaps)
-						self.hud != null && self.hud.display("Final lap", 0.5);
-				}
-			}
-		}
-		else if(cp == self.track.checkpoints.start && self.previousCheckPoint == self.track.checkpoints.last)
+		if(cp == self.track.checkpoints.start && self.previousCheckPoint == self.track.checkpoints.last)
 		{
 			self.previousCheckPoint = cp;
 			var t = self.timer.time.elapsed;
@@ -151,15 +121,11 @@ bkcore.hexgl.Gameplay.prototype.start = function(opts)
 	this.lapTimes = [];
 	this.lapTimeElapsed = 0;
 	this.result = this.results.NONE;
-	this.externalGoAt = null;
-	this.externalNow = null;
 
 	this.shipControls.reset(this.track.spawn, this.track.spawnRotation);
 	this.shipControls.active = false;
 
 	this.previousCheckPoint = this.track.checkpoints.start;
-	if(bkcore.hexgl.hexrushSectors)
-		bkcore.hexgl.hexrushSectors.reset(this);
 
 	this.raceData = new bkcore.hexgl.RaceData(this.track.name, this.mode, this.shipControls);
 	if(this.mode == 'replay')
@@ -192,20 +158,6 @@ bkcore.hexgl.Gameplay.prototype.start = function(opts)
 	}
 }
 
-/**
- * Start a shared-clock race. A multiplayer client calls this immediately when
- * it receives the server's scheduled GO timestamp; the ship remains inactive
- * (and the race clock frozen at zero) until that wall-clock instant arrives.
- */
-bkcore.hexgl.Gameplay.prototype.startSynced = function(goAt, nowFn)
-{
-	this.start();
-	this.externalGoAt = Number(goAt);
-	this.externalNow = typeof nowFn === 'function' ? nowFn : Date.now;
-	this.step = 0;
-	this.shipControls.active = false;
-}
-
 bkcore.hexgl.Gameplay.prototype.end = function(result)
 {
 	this.score = this.timer.getElapsedTime();
@@ -230,12 +182,6 @@ bkcore.hexgl.Gameplay.prototype.end = function(result)
 bkcore.hexgl.Gameplay.prototype.update = function()
 {
 	if(!this.active) return;
-
-	if(this.externalGoAt != null && typeof this.externalNow === 'function')
-	{
-		this.updateSynced();
-		return;
-	}
 
 	this.timer.update();
 	
@@ -271,48 +217,6 @@ bkcore.hexgl.Gameplay.prototype.update = function()
 	{
 		this.active = false;
 		this.onFinish.call(this);
-	}
-}
-
-bkcore.hexgl.Gameplay.prototype.updateSynced = function()
-{
-	var self = this;
-	this.timer.update();
-	if(this.step == 4)
-	{
-		this.modes[this.mode].call(this);
-		return;
-	}
-	if(this.step == 100)
-	{
-		if(this.timer.time.elapsed >= 2000)
-		{
-			this.active = false;
-			this.onFinish.call(this);
-		}
-		return;
-	}
-	// Positive while the shared GO timestamp is still in the future.
-	var remain = this.externalGoAt - this.externalNow();
-	if(remain <= 0)
-	{
-		if(this.hud != null) this.hud.display("Go", 0.5);
-		this.step = 4;
-		this.timer.start();
-		if(this.mode != "replay") this.shipControls.active = true;
-		this.modes[this.mode].call(this);
-		return;
-	}
-	var nextStep = remain > 3000 ? 0 : (remain > 2000 ? 1 : (remain > 1000 ? 2 : 3));
-	if(nextStep > this.step)
-	{
-		this.step = nextStep;
-		if(this.hud != null)
-		{
-			if(this.step == 1) this.hud.display("3");
-			else if(this.step == 2) this.hud.display("2");
-			else if(this.step == 3) this.hud.display("1");
-		}
 	}
 }
 

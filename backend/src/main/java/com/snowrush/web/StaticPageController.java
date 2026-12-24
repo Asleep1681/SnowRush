@@ -11,10 +11,10 @@ import jakarta.servlet.http.HttpServletRequest;
 @Controller
 public class StaticPageController {
 
-    /** v7 主入口：手机优先的同场联机版；旧 PC 单人版仍保留在 /game/index.html。 */
-    @GetMapping({"/", "/arena", "/play"})
+    /** PC 竞速页（HexGL / HexRush 静态构建） */
+    @GetMapping("/")
     public String game() {
-        return "redirect:/game/arena/index.html";
+        return "redirect:/game/index.html";
     }
 
     /** 手机手柄页 */

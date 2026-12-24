@@ -38,9 +38,3 @@ HexRush 的登录/大厅/配对 UI、`src/race.js`、网关和 Spring Boot 后�
 
 - 不得将包含 HexGL 资源/代码的商业产品直接发布；如需商用，请独立评估每个文件的 CC BY-NC 与非商业条款、音效 CC 署名要求并取得必要授权。
 - 本项目不是 HexGL 官方续作，也不代表原作者对本课程项目的背书。游戏显示名、中文文案与服务端/手机扩展由本项目提供。
-
-## v7 新增组件与原创内容
-
-- **qrcode-generator 2.0.4**（`client/public/arena/js/vendor/qrcode.js`，随 Vite 原样复制到后端静态目录）：Copyright (c) 2009 Kazuhiko Arase，MIT License，项目主页 <https://github.com/kazuhikoarase/qrcode-generator>。npm registry tarball `qrcode-generator-2.0.4.tgz` 的 `dist/qrcode.js` 未修改引入，文件头保留完整版权与 MIT 声明；`vendor/NOTICE.txt` 另记录来源。仅用于在手机浏览器本地绘制房间邀请二维码，不调用外部二维码服务，不收集/上传房间码以外数据。
-- **v7 原创代码/数据**：`tools/build-v7-circuit.py`、`design/exports/circuit-v7.json`、`data/aurora-v7.js`、`data/arena-track.json`、`textures[.full]/.../collision-aurora.png`、`hexrush-roadworks.js`、`hexrush-sectors.js`、`hexrush-rivals.js`、`client/public/arena/` 整套首页/候场/联机 HUD/全局地图/触控交互，以及 `backend/src/main/java/com/snowrush/arena/` 的房间服务与测试。均为本项目原创；v7 截图来自本机浏览器实际渲染，不包含第三方引擎宣传图。
-- **v7 运行时无新增外部服务**：字体使用系统 Bahnschrift/Segoe UI/Microsoft YaHei 等，无外部 CDN、分析 SDK 或远程 API。`collision-aurora.png`、地图数据与原创贴图沿用上游 HexGL 的非商业课程演示边界。

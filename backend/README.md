@@ -1,7 +1,5 @@
 # HexRush 后端（Spring Boot + Netty）
 
-> **v7 更新**：新增 `com.snowrush.arena` 手机同场联机（`ArenaService`、`ArenaController`、`GatewayHandler role=arena`），主入口 `/` → `/game/arena/index.html`；当前自动测试 37 项。旧 `/game/index.html`、`/controller` 与账号/排行榜接口保持兼容。v7 API、协议和验证见 [docs/v7-party-checkpoints.md](../docs/v7-party-checkpoints.md) 与根 [README](../README.md)。
-
 竞速成绩平台：账号/JWT、竞速排行榜、车队积分、配对码、Netty WebSocket 网关、管理端，以及 PC/手机静态产物托管。原滑雪业务已替换为 HexGL 竞速遥测；Java 包名与 Maven artifact 保持 `snowrush` 以兼容原课程结构。
 
 ## 启动

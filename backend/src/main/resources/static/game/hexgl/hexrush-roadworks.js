@@ -30,7 +30,13 @@
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
   ns.available = function () { return !!(DATA && DATA.barriers && DATA.barriers.length); };
-  ns.settings = { topLift: 3.35, apronLift: 1.16, footDepth: 0.35, bevelledEdge: 0.98 };
+  // v7.2 reach settings: every divider vertex is clipped to the live pavement
+  // (height-valid pixels == drivable collision pixels), so the slab, its hull
+  // and the hatched apron never hang over the road edge into the void.
+  ns.settings = {
+    topLift: 3.35, apronLift: 1.16, footDepth: 0.35, bevelledEdge: 0.98,
+    reachLimit: 96.0, reachStep: 0.75, reachGap: 3.0, reachInset: 0.45, clipStep: 0.6
+  };
 
   function hazardDeckTexture() {
     var c = document.createElement('canvas');
@@ -114,15 +120,36 @@
     return tex;
   }
 
-  function surfaceInfo(b, u) {
-    var side = b.side;
-    return {
-      u: u,
-      center: clamp(u, b.inner, b.outer),
-      // Half-width of the capsule at u (rounded noses at both ends).
-      w: Math.sqrt(Math.max(0, b.radius * b.radius - Math.pow(u - clamp(u, b.inner, b.outer), 2))),
-      side: side
-    };
+  /** Last u on the barrier axis that still lies on the pavement. */
+  function axisReach(b, env, vOff) {
+    var st = ns.settings, last = b.inner, o = b.inner + st.reachStep;
+    while (o <= st.reachLimit) {
+      var p = toWorld(b, o, vOff);
+      if (rawDeck(env.heightData, env.maps, p.x, p.z) !== null) last = o;
+      else if (o - last > st.reachGap) break;
+      o += st.reachStep;
+    }
+    return last;
+  }
+
+  /**
+   * Measure how far the pavement really extends under this divider. The old
+   * geometry ran a rounded nose from b.outer to b.outer + radius (73+) and an
+   * apron radius+7 beyond it, far past the deck edge (60..64 here), which is
+   * exactly the detached tongue that floated beside the road. `outerCenter`
+   * now shortens the capsule axis so its rounded tip ends on the pavement
+   * edge; the legacy anchorOuter field is superseded by this live measurement.
+   */
+  function resolveReach(src, env) {
+    var b = {}, k;
+    for (k in src) b[k] = src[k];
+    var r = b.radius, reach = ns.settings.reachLimit;
+    var offsets = [-r, -r * 0.5, 0, r * 0.5, r];
+    for (k = 0; k < offsets.length; k++) reach = Math.min(reach, axisReach(b, env, offsets[k]));
+    reach -= ns.settings.reachInset;
+    b.uMax = reach;
+    b.outerCenter = Math.min(b.outer, Math.max(b.inner + 0.5, reach - r));
+    return b;
   }
 
   /** Map a barrier-local point (u along radial/SIDE, v along route tangent) to world space. */
@@ -136,29 +163,41 @@
   function deckForVertex(heightData, maps, b, u, v) {
     var p = toWorld(b, u, v);
     var y = rawDeck(heightData, maps, p.x, p.z);
-    if (y === null) {
-      // Beyond the pavement edge falls back to the closest road sample on the
-      // divider centreline; this keeps the outer docking nose level with the
-      // shoulder instead of snapping down to the void.
-      var cu = clamp(u, b.inner, b.outer);
-      var pp = toWorld(b, cu, 0);
-      y = rawDeck(heightData, maps, pp.x, pp.z);
-      if (y === null) y = 0;
+    if (y !== null) return { x: p.x, z: p.z, y: y };
+    // Outside the pavement: pull the sample inward along the radial until it
+    // lands on solid road again. The vertex itself moves with it, so quads at
+    // the outer nose / apron border hug the real kerb line instead of
+    // stretching a flat sheet out over empty sky.
+    var sign = v < 0 ? -1 : 1, st = ns.settings;
+    if (Math.abs(v) > 0.05) {
+      for (var step = 1; step <= 48; step++) {
+        var vv = v - sign * step * st.clipStep;
+        if (sign * vv <= 0) break;
+        var q = toWorld(b, u, vv);
+        var yy = rawDeck(heightData, maps, q.x, q.z);
+        if (yy !== null) return { x: q.x, z: q.z, y: yy };
+      }
     }
-    return { x: p.x, z: p.z, y: y };
+    var outerLimit = b.outerCenter != null ? b.outerCenter : b.outer;
+    var cu = clamp(u, b.inner, outerLimit);
+    var pp = toWorld(b, cu, 0);
+    var cy = rawDeck(heightData, maps, pp.x, pp.z);
+    return { x: p.x, z: p.z, y: cy === null ? 0 : cy };
   }
 
   function buildPointCloud(b, env, radiusPad, lift, samples) {
     var sections = [];
+    var r = b.radius + radiusPad;
+    var outerCenter = b.outerCenter != null ? b.outerCenter : b.outer;
     var u0 = b.inner - b.radius - radiusPad + 0.12;
-    // Extend the nose to anchorOuter so it visibly docks into the shoulder
-    // guard (64) rather than stopping short of the kerb.
-    var connectedOuter = Math.max(b.outer, b.anchorOuter || b.outer);
-    var u1 = connectedOuter + b.radius + radiusPad - 0.12;
+    // The capsule axis ends at outerCenter and the outer cap is hard-clipped at
+    // the measured pavement edge uMax (plus a small bleed) instead of running
+    // to outer + radius (+ apron pad) into the void.
+    var uMax = b.uMax != null ? b.uMax : b.outer + b.radius;
+    var u1 = Math.min(uMax + 0.25, outerCenter + r - 0.12);
     for (var i = 0; i <= samples; i++) {
       var u = u0 + (u1 - u0) * (i / samples);
-      var c = clamp(u, b.inner, b.outer);
-      var r = b.radius + radiusPad;
+      var c = clamp(u, b.inner, outerCenter);
       var half = Math.sqrt(Math.max(0, r * r - Math.pow(u - c, 2)));
       sections.push({ u: u, half: half, i: i });
     }
@@ -260,7 +299,7 @@
     var uvs = [];
     geo.faceVertexUvs = [uvs];
     var pad = b.apron;
-    var sections = buildPointCloud(b, env, pad, ns.settings.apronLift, 38);
+    var sections = buildPointCloud(b, env, pad, ns.settings.apronLift, 42);
     var i, s;
     for (i = 0; i < sections.length; i++) {
       s = sections[i];
@@ -304,10 +343,10 @@
     });
     var amberMat = new THREE.MeshBasicMaterial({ color: 0xffcb73, fog: false });
     for (var i = 0; i < DATA.barriers.length; i++) {
-      var b = DATA.barriers[i];
+      var b = resolveReach(DATA.barriers[i], env);
       var group = new THREE.Object3D();
       group.name = 'v7-roadworks:' + b.id;
-      var sections = buildPointCloud(b, env, 0, 0, 28);
+      var sections = buildPointCloud(b, env, 0, 0, 30);
       var apron = buildApron(b, env, apronMat);
       var hull = new THREE.Mesh(buildHullSides(b, env, sections), hullMat);
       hull.doubleSided = true; hull.frustumCulled = false;

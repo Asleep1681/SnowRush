@@ -109,10 +109,11 @@ test('全局地图投影：整条环道和三个检查点、起终点都在画�
     const [x, y] = layout.project(marker.x, marker.z);
     assert.ok(x >= padding && x <= width - padding && y >= padding && y <= height - padding, marker.id);
   }
-  // Checkpoints sit at 25/50/75% of the lap and differ from start/finish.
-  for (let i = 0; i < 3; i++) {
-    const p = sampleRoute(track.route, (i + 1) * 0.25);
-    assert.ok(Math.hypot(p.x - track.checkpoints[i].x, p.z - track.checkpoints[i].z) < 1);
+  // v7.3: checkpoints sit on the centreline at their post-shortcut stations.
+  for (const cp of track.checkpoints) {
+    assert.ok(cp.station > 0.3 && cp.station < 0.95);
+    const p = sampleRoute(track.route, cp.station);
+    assert.ok(Math.hypot(p.x - cp.x, p.z - cp.z) < 1, `${cp.id}@${cp.station}`);
   }
   assert.deepEqual(sampleRoute(track.route, 0), { x: track.route[0][0], z: track.route[0][1] });
   assert.ok(Math.hypot(sampleRoute(track.route, 1).x - track.route[0][0], sampleRoute(track.route, 1).z - track.route[0][1]) < 1e-6);

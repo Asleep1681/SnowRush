@@ -34,10 +34,12 @@ public class GameService {
 
     private final RaceRecordRepository records;
     private final UserRepository users;
+    private final AchievementService achievements;
 
-    public GameService(RaceRecordRepository records, UserRepository users) {
+    public GameService(RaceRecordRepository records, UserRepository users, AchievementService achievements) {
         this.records = records;
         this.users = users;
+        this.achievements = achievements;
     }
 
     /**
@@ -87,7 +89,11 @@ public class GameService {
 
         RaceRecord best = personalBest(user.getId(), mode);
         int rank = rankOf(user.getId(), mode);
-        return new SubmitResult(record.getId(), best.getTotalMs(), best.getBestLapMs(), rank, points);
+        // v7.2 成就星星：本场星级按本场用时评定；累计与余额来自同一事务内刚写入的成绩。
+        int stars = achievements.starsFor(mode, totalMs);
+        AchievementService.Progress progress = achievements.progress(user.getId());
+        return new SubmitResult(record.getId(), best.getTotalMs(), best.getBestLapMs(), rank, points,
+                stars, progress.earnedStars(), progress.balanceStars());
     }
 
     /** 可解释的积分规则：基础分 + 每快于标准用时 1 秒的加成（封顶 ±），再扣碰撞分。 */
@@ -137,5 +143,10 @@ public class GameService {
         return Math.max(1, Math.min(limit, 100));
     }
 
-    public record SubmitResult(long recordId, long bestTotalMs, long bestLapMs, int rank, int pointsAwarded) {}
+    /**
+     * 成绩提交结果：recordId 为本次记录；bestTotalMs/bestLapMs 为个人最佳；
+     * stars 为本场星级（0–3），starsTotal 为累计已获得星星，balanceStars 为当前可用星星余额（已获得 - 已花费）。
+     */
+    public record SubmitResult(long recordId, long bestTotalMs, long bestLapMs, int rank, int pointsAwarded,
+                               int stars, int starsTotal, int balanceStars) {}
 }

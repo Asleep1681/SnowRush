@@ -1,6 +1,65 @@
-# HexRush 极速光轨 · v7.1 AURORA PARTY（电脑联机 / 手机纯体感手柄）
+# HexRush 极速光轨 · v7.5 DESKTOP STANDALONE（独立离线桌面版 Electron 壳 · 单机实时地图 · 深空科幻美术）
 
-基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v7.1 保留单机竞速、账号与排行榜，同时把联机模式升级为 **电脑显示并驾驶、手机只做本机玩家的陀螺仪手柄**。
+基于开源 [HexGL](https://github.com/BKcore/HexGL) 的局域网多人竞技竞速游戏。v7.1 保留单机竞速、账号与排行榜，同时把联机模式升级为 **电脑显示并驾驶、手机只做本机玩家的陀螺仪手柄**；v7.2 新增四艘来自素材包的飞船与五选一选船界面；v7.3 将选船图全部改为高科技未来感渲染、以 `spaceship_3.zip` 新模型替换第四艘 Fighter，并把三个检查点全部改到飞跃近道（shortcut）出口之后；v7.4 重设计第五艘飞船为双环推进宽翼战舰，单机 HUD 加入实时战术地图与 3 艘纯视觉幽灵对手，整体美术由像素风切换为深青蓝全息深空风；v7.5 新增 `desktop/` 独立离线桌面版：Electron 壳内置本地静态服务与离线单机 API，双击 `HexRush.exe` 即可脱离浏览器与后端，在 1280×720 窗口里以与参考截图同一套 WebGL 渲染栈游玩单机。
+
+## v7.5 改动：独立离线桌面版（方案 A：WebView 壳封装）
+
+| 项 | 实现 | 验证 |
+|---|---|---|
+| 1. 独立程序与画质一致 | 新建 `desktop/`（Electron 45.8.2，与截图同一 Chromium/WebGL 渲染栈）：`main.cjs` 单实例 + 固定 1280×720 内容区 16:9 窗口（F11 全屏、Alt 呼出菜单）+ 画质菜单（0 低 / 1 中·参考截图同款 / 2 高·默认 / 3 极高）；`server.cjs` 在 `127.0.0.1:17861` 托管 `client/dist`；`preload.cjs` 仅暴露只读 `window.hexrushDesktop` | `e2e_desktop.py --packaged` 以 `out\HexRush-win32-x64\HexRush.exe` 实测：视口 `1280×720`、`shipVerts=1412`、`skyboxSrc=.../skybox/deepspace/px.jpg`、`quality=1` 走半分辨率纹理；`BAD: []` |
+| 2. 单机离线化 | `offline-store.cjs` 离线档案（`%APPDATA%\hexrush-desktop\offline-profile.json`）：注册/登录（scrypt 加盐）、排行榜、个人最佳、成绩校验与积分（公式同 `GameService`）、星级阈值（同 `AchievementService`）、全舰默认开放；`server.cjs` 提供 `/api/auth/*`、`/api/leaderboard`、`/api/best`、`/api/scores`、`/api/achievements`、`/api/shop`、`/api/pair`(501)；`client/src/main.js` 独立版首次默认 Ship 03，`ui.js` 显示「独立离线版全舰开放」 | `desktop` 单测 13/13；E2E：注册→大厅默认 `ship03` 且无锁定卡；`POST /api/scores` 返回 `stars 3 / pointsAwarded 125 / rank 1`；二次启动免登录、`ship03` 与 `★3` 保留 |
+| 3. 打包与发布 | `npm run package`（`@electron/packager`，asar + prune）产出 `desktop\out\HexRush-win32-x64\HexRush.exe`（目录约 375 MB），并写出 `HexRush-0.1.0-win32-x64.sha256`；`desktop/.gitignore` 排除 `node_modules/`、`out/`、`app/game/` | SHA-256 `949851904025016ede275dd7039d8d62bf464470bf0279b55e75c3ee92ffaa84`；产物 E2E 通过 |
+
+> 桌面版完整架构、离线 API 契约、构建/打包命令、数据备份恢复与限制见 [docs/v7.5-desktop-standalone.md](docs/v7.5-desktop-standalone.md)。截图：`docs/screenshots/v75-desktop-race.png`、`v75-desktop-lobby.png`。
+
+## v7.4 改动：第五艘飞船重设计 · 单机实时地图 · 深空科幻美术
+
+| 需求 | 实现 | 验证 |
+|---|---|---|
+| 1. 重新设计第五艘飞船模型（科技/未来感） | 新增 `tools/build-ship03.py` 纯 Python 程序化硬表面建模：深蓝八边形机身 loft + 冰白复合装甲、前置六边形座舱（玻璃舱盖 + 琥珀遮阳条）、鼻部双叉、宽后掠双层主翼（翼展 x=±3.10，青色灯带 + 翼尖航行灯）、后掠垂直翼、尾部双侧环形推进器（青色内环 + 紫罗兰外环）与中置主喷口、腹部滑撬；导出 r53 几何 `geometries/ships/ship03/ship03.js`（2464 三角 / 1412 顶点，尺寸 `[6.2, 1.496, 7.078]`）；`hexrush-ships.js` 推进器锚点 `[0, 0.52, -3.52]`、`boosterScale 0.86`、`accent 0x5ce8ff`；两份 `ship-catalog.js` 文案/来源同步；缩略图 `ship03.png` 按新模型重渲 | `ships.test.mjs`（尺寸/来源/配色断言）；`v74-scifi-map.test.mjs`；`e2e_ships.py` BAD:[]（冷启动 ship03 `meshVerts 1412`、5 船几何/换船/对手渲染）；截图 `e2e_boot_ship03.png`、`design/ship-previews/raw/ship03.png` |
+| 2. 单机模式实时地图界面 | `client/src/ui/ui.js` 在 HUD 右下挂载 `.hud-map`：复用 `arena/js/map.js` 的 `TrackMap` + 懒加载 `arena-track.json`，绘制本机与对手光点；`race-bridge.js` 新增 `GHOST_DEFS`（VEGA/LYRA/ORION 驾驶 overtone/fighter/xstarfighter）、`updateGhosts/standingsPayload`，每 50ms 遥测附带 `rivals` 与 `standings`（rank/local/gapMeters/speedKph/lap/status），并调用 `hexrushRivals.sync` 在 3D 场景渲染幽灵船；幽灵只读路线不改 `ShipControls` 物理与计圈 | `v74-scifi-map.test.mjs` 接线断言；`e2e_single_app.py` 完赛上传成功、PAGEERROR 0、`ghosts:3, rivals:3`；截图 `.workbuddy/renders/v74_single_hud_map.png`（地图 + 图例 + 3D 幽灵船） |
+| 3. 整体像素风 → 未来科幻太空风 | 新增 `tools/build-deepspace-skybox.py` 生成 `skybox/deepspace` 六面（低/高画质两套，深靛星云 + 青蓝地平线辉光 + 亚像素星点），`Cityscape.js` 天空盒/反射/着色器由 `dawnclouds` 切到 `deepspace` 并改冷色环境光；`hexrush-arena.js` 灯光、极光幕、行星/光环、星场（150→280）、漂移拖尾、加速爆发全部转深青/蓝紫霓虹；`hexrush-ships.js` 贴图采样 `NearestFilter → LinearFilter`；`styles.css` 大厅背景改深空星云、选船坞/卡片/详情由像素硬边改玻璃全息圆角 + 辉光 | `v74-scifi-map.test.mjs` 美术断言；`e2e_track_shots.py` 截图 `station_0.000.png`/`aerial_0.000.png`；界面截图 `v74_login.png`/`v74_lobby_ship03.png` |
+
+> 完整记录、文件清单与已知限制见 [docs/v7.4-scifi-redesign.md](docs/v7.4-scifi-redesign.md)。
+
+## v7.3 改动：高科技选船图 · 第四艘新模型 · 检查点锚定近道之后
+
+| 需求 | 实现 | 验证 |
+|---|---|---|
+| 1. 选船图全部改高科技未来感风格，清晰/细节/适配桌面与移动端 | 五艘船模型由 `tools/render-ship-previews.py`（Blender 4.2 Cycles CPU，1024×1024 透明底，3/4 前右上取景，金属漆 + 清漆 + 轮廓青/暖双色灯）重渲，再由 `tools/build-ship-thumbs.py` 合成为 768×768 深空星云 + 全息地格 + 轨道 HUD 环 + 船体辉光/悬浮光斑/倒影/扫描线/角标的高科技缩略图；`client/src/styles.css`、`client/public/arena/arena.css` 取消 `image-rendering: pixelated`，`width/height=768`，CSS 等比缩放 | `e2e_ships.py` 联机选船 `naturalWidth === 768`、`BAD: []`；截图目视桌面/移动布局 5 卡比例协调；`ships.test.mjs` 断言 768×768 |
+| 2. 第四艘 Fighter 图片与模型替换为 `spaceship_3.zip` 渲染图 | `design/ship-packs/spaceship_3/spaceship.obj|.mtl|.blend` 入库，`tools/export-ship-packs.py -- fighter` 经 Blender `obj_import` 导出 r53 几何（292 三角 / 148 顶点 / 4 材质槽调色板：银蓝装甲、皇家蓝翼面、青色座舱、橙红反应堆），写入 `geometries/ships/fighter/fighter.js`；`hexrush-ships.js` 更新推进器锚点 `[0, 0.64, -1.413]`、`boosterScale 0.72`、`accent 0x8cc8ff`；目录描述/来源同步到两份 `ship-catalog.js` | `ships.test.mjs`（`sourceFile=spaceship.obj`、翼展 > 6.1、尺寸 `[6.2,1.392,3.526]`）；`e2e_ships.py` 中 `fighter geometryMatch:true, geoVerts:148, geoFaces:292, mapKey:none, vertexColors:2`；`e2e_arena_picker.png` / `e2e_race_fighter.png` 目视蓝白截击机 |
+| 3. 检查点全部位于飞跃近道之后 | `tools/build-v7-circuit.py` 新增 `plan_checkpoints()`：锚点 `CHECKPOINT_TARGETS=[0.25,0.50,0.75]`，各取第一条 `exitProgress` 大于锚点的近道，`station = exitProgress + POST_SHORTCUT_MARGIN(0.030 ≈ 960 单位)`；生成时断言不落入任何近道区间、距下一近道入口 > 0.03、间隔 > 0.04；数据附带 `afterShortcut/shortcutEntry/shortcutExit/postShortcutMargin/nominalStation` 与 manifest `checkpointPlacement` | 新站位 `sector-1 0.3948`（aurora）、`sector-2 0.5949`（titan）、`sector-3 0.9073`（zenith）；`v7-sector.test.mjs` 断言站位/锚定/门架宽度（50/50 通过）；`e2e_track_audit.py BAD: []`；`e2e_single_lap.py` 依次触发 3 检查点 + 单圈完赛 |
+
+> 完整方案、根因（含弯道门架 `archHalfWidth` 占地修正）、实测数据与已知限制见 [docs/v7.3-ship-previews-checkpoints.md](docs/v7.3-ship-previews-checkpoints.md)。
+
+## v7.2 新增：五艘飞船与像素风选船
+
+| 飞船 id | 名称 | 外观来源 | 渲染方式 |
+|---|---|---|---|
+| `feisar` | Feisar（原船，默认） | 上游 HexGL 原始 `feisar.js` 与涂装，**未改动** | 原始几何/贴图/Aero Kit 全保留 |
+| `overtone` | Overtone | `overtone_sources.zip` → `Overtone.blend` + 原厂涂装 | 导出 r53 几何 + 原图集（最近邻）+ 烘焙光照顶点色 |
+| `xstarfighter` | X-Star · 重装拦截机 | `xStarFighter.zip` → `xStarFighter.fbx` + `Texture.png` | 导出 r53 几何 + 原图集（最近邻）+ 烘焙光照顶点色 |
+| `fighter` | Fighter · 蓝白截击机（v7.3 换装） | `spaceship_3.zip` → `spaceship.obj` / `spaceship.blend` | 导出 r53 几何 + 4 槽调色板（银蓝/皇家蓝/青座舱/橙红反应堆）烘焙顶点色 |
+| `ship03` | Ship03 · 深空截击机 | `ship03_blend.7z` → `ship03.blend` | 导出 r53 几何 + 7 槽调色板烘焙顶点色 |
+
+- **选船入口**：联机首页 `/arena/index.html` 与单人 `/game/index.html` 大厅都在发车前显示 5 张高科技风格舰船卡片（v7.3：768×768 高清渲染缩略图 + 强调色描边与选中高亮，`object-fit: cover` 等比缩放，网格 5/3/2 列自适应桌面与移动端；v7.2 的像素风 288×288 最近邻图已退役），点击选中并写入 `localStorage`（`hexrush.arena.ship` / `hexrush.ship`），发车时随 `start` 配置传入引擎；联机房间创建/加入把 `shipId` 存入玩家资料并在候场名单显示「座驾」，也可通过 WebSocket `{type:'ship', shipId}` 在候场阶段更换。
+- **五船同规则**：运行时注册表 `client/public/hexgl/hexrush-ships.js` 只替换本地飞船网格的 `geometry`/`material`、推进火焰锚点与 Aero Kit 可见性；`ShipControls` 物理、碰撞、极速、漂移、护盾、跳跃、检查点与计圈完全沿用原逻辑，所有船归一化到同一尺度与朝向（船头 +Z、底部 y=0）。联机对手幽灵船 `hexrush-rivals.js` 按各自 `shipId` 渲染对应船体，候场换船后会重建 holder。
+- **后备安全**：未知或缺失的 `shipId` 一律回退 `feisar`；新几何体在换装时补齐 r53 所需的 `boundingSphere`/`geometryGroupsList` 并重新登记到场景渲染队列（避免旧版 Three r53 切换几何体后的视锥/缓冲区错误）。
+- **素材与转换**：源包原样解压于 `design/ship-packs/`，导出脚本 `tools/export-ship-packs.py`（Blender 后台，可加飞船 id 只重导某一艘）；选船图由 `tools/render-ship-previews.py`（Cycles 重渲原始透明底模型图 → `design/ship-previews/raw/`）与 `tools/build-ship-thumbs.py`（合成为 768×768 高科技风格 → `client/public/hexgl/ships/thumbs/`）两步生成；来源与许可见 [第三方声明](docs/third-party-notices.md) 与 `client/public/hexgl/ships/CREDITS.md`。
+
+## v7.2 第二轮改动：漂移模型 · 赛道接缝修复 · 单机成绩登记 · 成就星星 · 皮肤商店
+
+| 需求 | 实现 | 验证 |
+|---|---|---|
+| 1. 漂移速度 = 当前速度 + 100（不再固定 700） | `ShipControls.js` 漂移松手保留基础速度，仅 `applyOverBoost(1.0,120,'drift')`（+100 持续 2 s 后衰减，700 为绝对上限）；单人/联机共用同一 `race.html` 与 `ShipControls`，两侧桥只转发 `drift` 不覆盖调校 | `client/tests/v72-drift-speed.test.mjs` 6/6（满速/中速、双难度、平台期与衰减行为） |
+| 2. 赛道建模修复（接缝/断裂/穿插） | 路肩外缘/裙边按高度图实测铺装边界逐点生成并环形平滑；分流岛胶囊与裙板按实测铺装截断、越界顶点拉回；门架立柱按各门实测铺装 + 1.75 净空外移；终点格线按实测左右铺装生成；判定走廊 60 → 96 | `.workbuddy/tools/e2e_track_audit.py` 运行时几何审计 `BAD: []`（路肩 2144 顶点 0 越界/0 脱缝、裙边 0 缝隙、路障 396 顶点 0 离路、各门 0 立柱压路、格线覆盖实测路面）+ 16 站位截图目视 |
+| 3. 单机一圈完赛与成绩登记 | 新增 `POST /api/scores`（Bearer 登录态 REST，不依赖手机网关）；`main.js` `_submitScore` 改走 REST；无效/过期 token 统一 401；写操作接口禁止 mock 降级 | `.workbuddy/tools/e2e_single_fullstack.py` 真实后端 + dist：完赛 → `POST /api/scores 200` → `/api/best`、排行榜、成就同步；自动驾驶真实单圈 92,852 ms、三圈 267–269 s 完赛 |
+| 4. 单机三星成就（三场阈值） | 每场按个人最佳总用时评 0–3 星：`sprint` 1★≤115s / 2★≤100s / 3★≤91s；`circuit` ≤345s / ≤298s / ≤270s；`grandprix` ≤336s / ≤293s / ≤265s（详见 [v7.2 记录](docs/v7.2-drift-tracks-stars-shop.md)） | 后端边界测试 + 实测标定（见下表） |
+| 5. 皮肤商店与动态星星产出 | Feisar 免费；其余用星星兑换：1★ Overtone / 2★ X-Star / 2★ Fighter / 3★ Ship 03；总产出 = 9★ × 地图数（`TRACK_COUNT`，1 图 9★、5 图 45★），实价 = 基准价 × 地图数（总价恒为产出的 8/9） | `AchievementShopTest` / `AchievementScalingTest`(TRACK_COUNT=5) / 全链路 E2E（兑换扣星、余额不足禁用、重复 409） |
+
+三星阈值实测依据（自动驾驶沿真实 route、全油门不漂移、真实计圈完赛，`.workbuddy/renders/autolap/*.json`）：单圈新秀 **92.85 s**（理论 600 km/h 极限 89.2 s）；三圈新秀 **269.16 s / 267.24 s**（单圈 92.7/88.5/87.9 与 91.1/88.3/87.8）；三圈专业 **262.60 s**（单圈 90.0/86.3/86.2）。3★ 锚定在自动驾驶水平，熟练玩家用漂移松手 +100 可超过。
+
+> 完整方案、根因表、实测数据、E2E 报告与已知限制见 [docs/v7.2-drift-tracks-stars-shop.md](docs/v7.2-drift-tracks-stars-shop.md)；接口与表结构见 [docs/backend-api.md](docs/backend-api.md)。
 
 ## 当前功能
 
@@ -79,6 +138,7 @@ https://localhost:8443/
 | `client/public/arena/` | 零构建电脑竞速客户端：首页/候场/本机手柄绑定、引擎宿主、固定地图、HUD、房间网络状态机。Vite `build` 原样复制进 `dist/arena/`。 |
 | `client/public/hexgl/` | vendored HexGL r53 + HexRush 场景层：`hexrush-runway.js` 路肩/内嵌边界、`hexrush-roadworks.js` 一体化分流岛、`hexrush-sectors.js` 三检查门与计圈、`hexrush-rivals.js` 3D 对手船、`race-bridge.js` iframe 桥、`Gameplay.js` 同步 GO 与检查点计圈。 |
 | `client/src/` | 原账号/单人/排行榜客户端（`/game/index.html`），Vite 同时构建。 |
+| `desktop/` | v7.5 独立离线桌面版（Electron 壳）：`main.cjs` 主进程/窗口/画质菜单、`server.cjs` 本地静态+离线 API、`offline-store.cjs` 离线档案、`tests/` 单测、`scripts/` 同步与打包；`out/HexRush-win32-x64/HexRush.exe` 为免安装产物。 |
 | `controller/` | 零构建手机陀螺仪手柄页（`/controller`），v7.1 由电脑候场绑定码接入 Arena 通道；旧单人配对码段保持兼容。 |
 | `backend/…/arena/` | `ArenaService` 内存房间、计时、白名单位置广播、排位；本机手机手柄码、绑定/解绑、输入/遥测定向转发。 |
 | `backend/…/gateway/` | Netty WSS。`role=arena` 电脑玩家；`role=controller` + Arena 码段 `1000–4999` 识别为某台电脑专属手柄，输入只发给绑定座位；旧单人码段 `5000–9999` 仍走原 `PairService`。 |
@@ -91,6 +151,7 @@ https://localhost:8443/
 - `POST /api/arena/rooms/{code}/join` `{name}`：加入电脑座位。
 - `GET /api/arena/rooms/{code}`：房间公开状态。
 - **`POST /api/arena/controller-code`** `{room,player,token}`：电脑用自己座位的私有凭证申请本机专属 4 位手机手柄码；返回 `code`、`expiresAt`、`controllerUrl`，HTTPS 模式还返回 `bootstrapUrl`（`http://<热点IP>:8088/controller/setup#code=…&port=8443&ws=…`）。电脑端二维码优先编码 `bootstrapUrl`，手机装好根证书后由引导页打开 `controllerUrl`。二者都不是电脑邀请链接。
+- **单机成绩 / 成就 / 商店（v7.2 第二轮）**：`POST /api/scores`（Bearer；单机完赛成绩，返回名次/积分/本场星级/累计与可用星星）、`GET /api/achievements`、`GET /api/shop`、`POST /api/shop/unlock {skinId}`。
 - 原有 `/api/auth/*`、`/api/leaderboard`、`/api/best`、`/api/pair` 等单人/账号接口保留。
 
 ### WebSocket 消息
@@ -111,15 +172,58 @@ https://localhost:8443/
 
 ```powershell
 cd F:\snow\SnowRush\client
-node --test tests/*.test.mjs                         # v7.3: 32/32
+node --test tests/*.test.mjs                         # v7.5 + 网络修复：客户端全部回归
 node node_modules\vite\bin\vite.js build             # Vite 生产构建
 node ..\tools\sync-static.mjs                        # 同步 client/dist → backend static
 
 cd F:\snow\SnowRush\backend
-mvn test                                             # v7.3: 43/43（含热点引导、旧会话滑动续期、真实网关过期续期、手柄配对/路由）
+mvn test                                             # v7.5 + 网络修复：含成就/商店/飞船与网关续期/热点引导
 cd F:\snow\SnowRush\controller
-node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs  # 57/57（含旧姿态失效/拥塞丢弃/恢复探测）
+node --test tests/core.test.mjs tests/ws-client.test.mjs tests/racing-mock.test.mjs
+
+# v7.5 独立离线桌面版（Electron 壳）
+cd F:\snow\SnowRush\desktop
+node --test tests/*.test.mjs                         # 13/13（离线档案规则/边界、本地静态+API 服务、Electron 接线、客户端独立版适配）
+npm start                                            # 开发运行（自动先同步 client/dist → app/game；也可单独 npm run sync-game，详见 docs/v7.5-desktop-standalone.md）
+npm run package                                      # 产出 out\HexRush-win32-x64\HexRush.exe + SHA-256
 ```
+
+v7.3 端到端验收（静态 `client/dist`，真实 Chrome headless 软件 WebGL）：
+
+```powershell
+$py = "C:\Users\12895\.workbuddy\binaries\python\envs\default\Scripts\python.exe"
+& $py E:\jingsu\.workbuddy\tools\e2e_track_audit.py      # 预期：五座门 lowOnPavement 全 0，BAD: []，page errors: 0
+& $py E:\jingsu\.workbuddy\tools\e2e_track_shots.py      # 预期：7 站位 + 7 俯拍截图，page errors: 0（站位含新检查点 0.3948/0.5949/0.9073）
+& $py E:\jingsu\.workbuddy\tools\e2e_ships.py            # 预期：五船 geometryMatch、arena 缩略图 naturalWidth===768、BAD: []
+& $py E:\jingsu\.workbuddy\tools\e2e_single_lap.py       # 预期：3 个 checkpoint + lap + finish 消息，page errors: 0
+& $py E:\jingsu\.workbuddy\tools\e2e_single_app.py       # 预期：完赛结果卡 + POST /api/scores 被调用
+```
+
+v7.3 实测结果（本机，最终产物）：`e2e_track_audit.py` 输出 `start / sector-1 / sector-2 / sector-3` 各 `lowVerts 32, lowOnPavement 0`、`finish lowVerts 0`、`BAD: []`；`e2e_ships.py` 中 `fighter` 为 `geometryMatch:true, geoVerts:148, geoFaces:292, mapKey:"none", vertexColors:2, booster:[0,0.64,-1.413]`，其余四船不变，`BAD: []`；`e2e_single_lap.py` 依序触发 3 个 `checkpoint` 与 `lap`/`finish`；`e2e_single_app.py` 完赛结果卡显示「成绩已上传」且 API 日志含 `POST /api/scores`；`e2e_track_shots.py` 7 张站位 + 7 张俯拍图目视三座新检查点门柱均立于路面之外。截图见 `.workbuddy/renders/track/station_*.png`、`aerial_*.png` 与 `.workbuddy/renders/e2e_arena_picker.png`、`e2e_race_fighter.png`；五船联系表见 `design/ship-previews/contact-sheet.png`。
+
+v7.2 第二轮端到端验收（真实 Spring Boot JAR + H2 内存库 + `client/dist`）：
+
+```powershell
+# 先启动后端（HTTP 18080，H2 内存库）
+$env:SSL_ENABLED='false'; $env:GATEWAY_SSL_ENABLED='false'; $env:SERVER_PORT='18080'; $env:GATEWAY_PORT='19080'
+$env:DB_URL='jdbc:h2:mem:e2e;MODE=MySQL;DB_CLOSE_DELAY=-1'; $env:DB_USER='sa'; $env:DB_PASSWORD=''
+java -jar backend\target\snowrush-backend-0.1.0.jar --spring.profiles.active=h2,dev
+# 另开终端：
+& "C:\Users\12895\.workbuddy\binaries\python\envs\default\Scripts\python.exe" E:\jingsu\.workbuddy\tools\e2e_single_fullstack.py
+# 预期：POST /api/scores -> 200；3★ 入账；兑换 Overtone 后钱包 ★ 2 / 9；Ship03 按钮禁用「星星不足（还差 1 ★）」；page/console errors 为空
+& "C:\Users\12895\.workbuddy\binaries\python\envs\default\Scripts\python.exe" E:\jingsu\.workbuddy\tools\e2e_track_audit.py   # 预期 BAD: []
+```
+
+v7.2 五船端到端验收（Playwright + 本机 Chrome headless 软件 WebGL，静态目录 `client/dist`）：
+
+```powershell
+# 需已安装 playwright 的 Python 环境
+& "C:\Users\12895\.workbuddy\binaries\python\envs\default\Scripts\python.exe" E:\jingsu\.workbuddy\tools\e2e_ships.py
+# 预期：arena ship cards: 5；五船 renderState 全部 webglInit/webglActive/rowsMatchGeometry/bounding 为真；
+#       rivals 5 个 holder 船体与材质按 shipId 对应，换船后 holder 重建；无 PAGEERROR；BAD: []。
+```
+
+v7.2 实测结果（本机，最终产物）：联机首页 5 张卡片与 288×288 缩略图加载成功，点击第 3 张后 `localStorage['hexrush.arena.ship'] === 'xstarfighter'`；`race.html?arena=1` 中依次以 `feisar / overtone / xstarfighter / fighter / ship03` 开局，本地船几何体逐把与 `lib.get('geometries','ship.<id>')` 相同、`vertexColors/贴图/Aero Kit 隐藏/推进器锚点` 均符合配置，r53 渲染状态为 `groups=1, rows=1, rowsMatchGeometry=true, bounding=true`；同一局内注入 5 个不同 `shipId` 的对手，渲染正常且中途改 `shipId` 后 holder 成功重建；另以 `shipId:'ship03'` 直接冷启动 `boot` → `start`，首帧即渲染 ship03 且 Aero Kit 隐藏；全程无运行期异常。截图见 `.workbuddy/renders/e2e_arena_picker.png`、`e2e_race_<id>.png`、`e2e_race_rivals*.png`、`e2e_boot_ship03.png`。
 
 v7.1 在 Chrome136 headless、真实 Spring Boot(H2,dev)+Netty、三独立 Chrome 进程（房主电脑/访客电脑/Android 移动模拟）中验证：
 

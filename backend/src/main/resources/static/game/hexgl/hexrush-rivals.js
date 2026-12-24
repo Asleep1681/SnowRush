@@ -81,22 +81,66 @@
     };
   };
 
-  function ensureResources(state) {
-    if (!state.geometry) state.geometry = state.ctx.track.lib.get('geometries', 'ship.feisar');
-    if (!state.diffuse) state.diffuse = state.ctx.track.lib.get('textures', 'ship.feisar.diffuse');
+  function shipRegistry() {
+    return bk.hexgl.hexrushShips || null;
+  }
+
+  function normalizeShipId(raw) {
+    var reg = shipRegistry();
+    if (reg && typeof reg.normalize === 'function') return reg.normalize(raw);
+    return 'feisar';
+  }
+
+  function geometryFor(state, shipId) {
+    var reg = shipRegistry();
+    if (reg && typeof reg.geometryFor === 'function' && state.ctx) {
+      var geo = reg.geometryFor(state.ctx, shipId);
+      if (geo) return geo;
+    }
+    return state.geometry || state.ctx.track.lib.get('geometries', 'ship.feisar');
+  }
+
+  function materialFor(state, shipId) {
+    var reg = shipRegistry();
+    if (reg && typeof reg.createMaterial === 'function' && state.ctx) {
+      var mat = reg.createMaterial(state.ctx, shipId);
+      mat.fog = false; // rivals stay readable at long range, like before
+      return mat;
+    }
+    return new THREE.MeshBasicMaterial({
+      map: state.diffuse, color: 0xffffff, side: THREE.DoubleSide, fog: false
+    });
+  }
+
+  function safeDispose(resource) {
+    // Three r53 has no Material/Texture.dispose(); later builds do. Keep the
+    // removal path compatible with both without throwing during a rival swap.
+    if (resource && typeof resource.dispose === 'function') {
+      try { resource.dispose(); } catch (e) { /* non-fatal: r53 frees on GC */ }
+    }
+  }
+
+  function disposeHolder(state, holder) {
+    if (!holder) return;
+    if (holder.ship) state.scene.remove(holder.ship);
+    if (holder.label) state.scene.remove(holder.label);
+    if (holder.ring && holder.ring.material) safeDispose(holder.ring.material);
+    if (holder.label && holder.label.material) {
+      if (holder.label.material.map) safeDispose(holder.label.material.map);
+      safeDispose(holder.label.material);
+    }
+    if (holder.ship && holder.ship.material) safeDispose(holder.ship.material);
   }
 
   function makeHolder(state, info) {
-    ensureResources(state);
+    var shipId = normalizeShipId(info.shipId);
     var hex = asInt(info.color, 0x39f3d2);
     // The arena scene is lit by emissive/Basic materials rather than classic
     // light sources, so MeshPhong rivals were effectively unlit and invisible
     // on a real computer viewport. A fog-independent Basic material keeps the
-    // textured Feisar ghost readable at every distance and on every GPU.
-    var mat = new THREE.MeshBasicMaterial({
-      map: state.diffuse, color: 0xffffff, side: THREE.DoubleSide, fog: false
-    });
-    var mesh = new THREE.Mesh(state.geometry, mat);
+    // selected hull readable at every distance and on every GPU.
+    var mat = materialFor(state, shipId);
+    var mesh = new THREE.Mesh(geometryFor(state, shipId), mat);
     mesh.name = 'v7-rival:' + info.id;
     mesh.scale.set(1.06, 1.06, 1.06);
     mesh.position.set(Number(info.x) || 0, Number(info.y) || 400, Number(info.z) || 0);
@@ -126,7 +170,7 @@
     label.doubleSided = true; label.renderOrder = 20;
     state.scene.add(mesh); state.scene.add(label);
     var holder = {
-      id: info.id, color: hex, ship: mesh, ring: ring, beacon: beacon, label: label,
+      id: info.id, color: hex, shipId: shipId, ship: mesh, ring: ring, beacon: beacon, label: label,
       target: { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, yaw: Number(info.yaw) || 0 },
       currentYaw: Number(info.yaw) || 0, visible: true, phase: (state.count++) * 1.37
     };
@@ -142,7 +186,14 @@
       var info = incoming[i];
       if (!info || !info.id) continue;
       wanted[info.id] = true;
+      var wantedShip = normalizeShipId(info.shipId);
       var holder = state.holders[info.id];
+      if (holder && holder.shipId !== wantedShip) {
+        // Hull changed between lobby/rematch: rebuild this rival with the new ship.
+        disposeHolder(state, holder);
+        delete state.holders[info.id];
+        holder = null;
+      }
       if (!holder) holder = state.holders[info.id] = makeHolder(state, info);
       if (info.color && asInt(info.color, holder.color) !== holder.color) {
         // Colour is assigned once on join by the server; labels remain cached.
@@ -166,12 +217,7 @@
     }
     Object.keys(state.holders).forEach(function (id) {
       if (wanted[id]) return;
-      var h = state.holders[id];
-      state.scene.remove(h.ship); state.scene.remove(h.label);
-      if (h.ring.material) h.ring.material.dispose();
-      if (h.label.material.map) h.label.material.map.dispose();
-      if (h.label.material) h.label.material.dispose();
-      if (h.ship.material) h.ship.material.dispose();
+      disposeHolder(state, state.holders[id]);
       delete state.holders[id];
     });
   };

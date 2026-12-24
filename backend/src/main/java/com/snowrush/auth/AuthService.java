@@ -70,9 +70,17 @@ public class AuthService {
     }
 
     public User requireUser(String token) {
-        var claims = jwtService.parse(token);
-        long userId = Long.parseLong(claims.getSubject());
-        return requireUserById(userId);
+        try {
+            var claims = jwtService.parse(token);
+            long userId = Long.parseLong(claims.getSubject());
+            return requireUserById(userId);
+        } catch (ApiException e) {
+            // 封禁（403）/用户不存在（401）原样透出
+            throw e;
+        } catch (RuntimeException e) {
+            // 签名错误、过期、格式非法：统一按未认证处理，避免落到 500
+            throw ApiException.unauthorized("登录已失效，请重新登录");
+        }
     }
 
     /**

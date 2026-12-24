@@ -24,8 +24,9 @@ const route = arenaTrack.route;
 const N = route.length - 1;
 
 function routePoint(i) {
-  const a = route[((i % N) + N) % N];
-  return { x: a[0], z: a[1] };
+  const idx = Math.floor(i), t = i - idx;
+  const a = route[((idx % N) + N) % N], b = route[(((idx + 1) % N) + N) % N];
+  return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t };
 }
 
 function driveRoute(tracker, from, to, step = 0.2) {
@@ -118,8 +119,33 @@ test('v7.1 道路与两侧边界线融合：边界光带嵌入路肩铺装，只
   assert.match(arena, /shoulder ribbons, painted gutter boundary and low armour skirt/);
 });
 
-test('v7 检查点：三点位于 25/50/75% 赛道中心，起终点有独立标识，数据脚本与地图快照同源', () => {
-  assert.deepEqual(Array.from(DATA.checkpoints, (c) => c.station), [0.25, 0.5, 0.75]);
+test('v7.3 检查点：均位于飞跃近道（shortcut）出口之后，起终点有独立标识，数据脚本与地图快照同源', () => {
+  // v7.3: 检查点不再固定 25/50/75%，而是锚定在各 MAGLEAP 近道出口之后的安全位置。
+  const vertigoRaw = fs.readFileSync(path.join(hexgl, 'data', 'aurora-vertigo.js'), 'utf8');
+  const vertigo = JSON.parse(vertigoRaw.slice(vertigoRaw.indexOf('{'), vertigoRaw.lastIndexOf('}') + 1));
+  const shortcuts = vertigo.shortcuts.map((s) => ({ id: s.id, entry: s.entryProgress, exit: s.exitProgress }));
+  assert.ok(shortcuts.length >= 4, 'aurora-vertigo.js 含四条近道定义');
+  const placement = manifest.checkpointPlacement;
+  assert.ok(placement && placement.postShortcutMargin > 0, '放置规则（近道出口 + 余量）写入 manifest');
+  assert.deepEqual(Array.from(DATA.checkpoints, (c) => c.station), [0.3948, 0.5949, 0.9073]);
+  assert.deepEqual(Array.from(DATA.checkpoints, (c) => c.afterShortcut), ['aurora', 'titan', 'zenith']);
+  for (const c of DATA.checkpoints) {
+    const sc = shortcuts.find((s) => s.id === c.afterShortcut);
+    assert.ok(sc, `${c.id} 的 afterShortcut=${c.afterShortcut} 必须存在于近道定义`);
+    assert.ok(Math.abs(c.shortcutEntry - sc.entry) < 1e-6 && Math.abs(c.shortcutExit - sc.exit) < 1e-6);
+    assert.ok(c.station >= sc.exit + placement.postShortcutMargin - 1e-6,
+      `${c.id} 应位于近道 ${sc.id} 出口 ${sc.exit} 之后（实际 ${c.station}）`);
+    for (const other of shortcuts) {
+      // 不得落在任何近道内部，也不得紧邻近道入口之前 / 出口之后
+      assert.ok(c.station > other.exit + 0.005 || c.station < other.entry - 0.01,
+        `${c.id}@${c.station} 落入或紧邻近道 ${other.id} [${other.entry}, ${other.exit}]`);
+      if (other.entry > c.station) assert.ok(other.entry - c.station > 0.03, `${c.id} 距下一近道 ${other.id} 入口过近`);
+    }
+  }
+  const gen = fs.readFileSync(path.join(root, 'tools', 'build-v7-circuit.py'), 'utf8');
+  assert.match(gen, /POST_SHORTCUT_MARGIN = 0\.030/);
+  assert.match(gen, /def plan_checkpoints\(data\)/);
+  assert.match(gen, /float\(chosen\["exitProgress"\]\)/);
   assert.ok(DATA.start.station > 0 && DATA.start.station <= 0.005, 'START 标识应位于发车格前方视锥内');
   assert.equal(DATA.finish.station, 0.025);
   assert.equal(DATA.start.label, 'START');
@@ -152,9 +178,9 @@ test('v7 计圈：必须依次通过 01→02→03 再冲过 FINISH，跳过检�
   const firstLap = driveRoute(tracker, 0.2, N + 8);
   const only = firstLap.map((e) => e.type === 'checkpoint' ? e.checkpoint : 'lap');
   assert.deepEqual(only, [1, 2, 3, 'lap']);
-  assert.ok(firstLap[0].routeIndex > N * 0.24 && firstLap[0].routeIndex < N * 0.27);
-  assert.ok(firstLap[1].routeIndex > N * 0.49 && firstLap[1].routeIndex < N * 0.52);
-  assert.ok(firstLap[2].routeIndex > N * 0.74 && firstLap[2].routeIndex < N * 0.77);
+  assert.ok(firstLap[0].routeIndex > N * 0.39 && firstLap[0].routeIndex < N * 0.41);
+  assert.ok(firstLap[1].routeIndex > N * 0.59 && firstLap[1].routeIndex < N * 0.61);
+  assert.ok(firstLap[2].routeIndex > N * 0.90 && firstLap[2].routeIndex < N * 0.92);
   assert.equal(tracker.current().lapsCompleted, 1);
   assert.equal(tracker.current().nextCheckpoint, 0);
   // A second lap resets the ordered sector requirements cleanly.
@@ -164,12 +190,12 @@ test('v7 计圈：必须依次通过 01→02→03 再冲过 FINISH，跳过检�
 
   // Missing CP01 laterally (outside the plane) must not advance progress.
   const miss = sectors.createTracker(DATA);
-  miss.reset(route[0][0], route[0][1]);
-  driveRoute(miss, 0.3, N * 0.25 - 1);
   const cp1 = DATA.checkpoints[0];
+  miss.reset(route[0][0], route[0][1]);
+  driveRoute(miss, 0.3, N * cp1.station - 1);
   const side = cp1.halfWidth + 6;
   miss.update(cp1.x + cp1.rx * side, cp1.z + cp1.rz * side, 1000);
-  driveRoute(miss, N * 0.25 + 1, N + 8);
+  driveRoute(miss, N * cp1.station + 1, N + 8);
   assert.equal(miss.current().lapsCompleted, 0);
   assert.equal(miss.current().nextCheckpoint, 0, '错过门后进度保持，不能误触发后续检查点');
 
@@ -224,4 +250,30 @@ test('v6 历史防坠与增压回归仍保留', () => {
   assert.match(ship, /js\.assistFrames = 120/);
   assert.match(ship, /applyOverBoost\(1\.0, 180, 'boost-pad'\)/);
   assert.match(ship, /applyOverBoost\(1\.0, 120, 'drift'\)/);
+});
+
+test('v7.3 门架宽度：按门脚整个占地（切向 ±9）实测铺装取最大值，弯道门脚不压路面', () => {
+  const gates = [DATA.start, DATA.finish, ...DATA.checkpoints];
+  for (const g of gates) {
+    assert.ok(Array.isArray(g.archExtent) && g.archExtent.length === 2, `${g.id} 缺少 archExtent`);
+    assert.ok(g.archExtent[0] >= g.deckExtent[0] - 1e-9 && g.archExtent[1] >= g.deckExtent[1] - 1e-9,
+      `${g.id} 占地最大伸展不得小于中心线伸展`);
+    assert.ok(Math.abs(g.archHalfWidth - (Math.max(...g.archExtent) + 1.75)) <= 0.011,
+      `${g.id} archHalfWidth 必须等于 max(archExtent)+1.75`);
+    // 门脚内缘 = pylonX - 6.75 = archHalfWidth - 0.15，须严格落在实测最大铺装之外
+    assert.ok(g.archHalfWidth - 0.15 > Math.max(...g.archExtent), `${g.id} 门脚内缘必须位于铺装之外`);
+  }
+  // 三个检查点都锚定在弯道近道出口之后：门脚占地的最大伸展确实大于中心线伸展
+  for (const id of ['sector-1', 'sector-2', 'sector-3']) {
+    const g = DATA.checkpoints.find((c) => c.id === id);
+    assert.ok(Math.max(...g.archExtent) > Math.max(...g.deckExtent), `${id} 弯道处门脚占地应比中心线更宽`);
+  }
+  const gen = fs.readFileSync(path.join(root, 'tools', 'build-v7-circuit.py'), 'utf8');
+  assert.match(gen, /GATE_FOOT_HALF_DEPTH = 9\.0/);
+  assert.match(gen, /def deck_profile\(x, z, tx, tz, rx, rz, half_depth=GATE_FOOT_HALF_DEPTH\)/);
+  assert.match(gen, /arch_neg, arch_pos = deck_profile\(p\[0\], p\[1\], tx, tz, rx, rz\)/);
+  assert.match(gen, /"archExtent": \[round\(arch_neg, 2\), round\(arch_pos, 2\)\]/);
+  const sectorsSrc = fs.readFileSync(path.join(hexgl, 'hexrush-sectors.js'), 'utf8');
+  assert.match(sectorsSrc, /var archHW = gd\.archHalfWidth \|\| gd\.halfWidth;/);
+  assert.match(sectorsSrc, /var pylonX = archHW \+ 6\.6;/);
 });

@@ -489,9 +489,10 @@ bkcore.hexgl.HexGL.prototype.createMesh = function(parent, geometry, x, y, z, ma
 bkcore.hexgl.HexGL.prototype.tweakShipControls = function()
 {
 	var c = this.components.shipControls;
-	// v6 speed model: both classes drive normally at up to 600 km/h
+	// v6/v7.2 speed model: both classes drive normally at up to 600 km/h
 	// (hardSpeedCap 6.0). A nitro strip adds +100 for 3 s and a charged drift
-	// release adds +100 for 2 s; overSpeedCap 7.0 enforces the temporary 700 max.
+	// release adds +100 over the current speed for 2 s (no fixed 700 reset);
+	// overSpeedCap 7.0 enforces the absolute 700 ceiling.
 	c.hardSpeedCap = 6.0;
 	c.overSpeedCap = 7.0;
 	if(this.difficulty == 1)

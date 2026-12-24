@@ -29,6 +29,25 @@
     return v < lo ? lo : v > hi ? hi : v;
   }
 
+  // v7.2: hull ids are a closed allowlist shared with the backend and UI catalogs.
+  var SHIP_IDS = ['feisar', 'overtone', 'xstarfighter', 'fighter', 'ship03'];
+  function normalizeShipId(raw) {
+    if (bkcore.hexgl.hexrushShips && typeof bkcore.hexgl.hexrushShips.normalize === 'function') {
+      return bkcore.hexgl.hexrushShips.normalize(raw);
+    }
+    var s = String(raw == null ? '' : raw).trim().toLowerCase();
+    return SHIP_IDS.indexOf(s) >= 0 ? s : 'feisar';
+  }
+
+  function applyLocalShip(shipId) {
+    var id = normalizeShipId(shipId);
+    if (engine && bkcore.hexgl.hexrushShips && typeof bkcore.hexgl.hexrushShips.select === 'function') {
+      id = bkcore.hexgl.hexrushShips.select(engine, id);
+    }
+    window.HEXRUSH_SHIP_ID = id;
+    return id;
+  }
+
   function audioPause(paused) {
     try {
       var ctx = bkcore.Audio && bkcore.Audio._ctx;
@@ -41,6 +60,150 @@
         if (r && r.catch) r.catch(function () {});
       }
     } catch (e) { /* audio is optional; gameplay never depends on it */ }
+  }
+
+  // v7.4: single-player holographic pace ghosts. Visual-only training rivals
+  // that follow the circuit centreline; they never collide with or affect the
+  // local ship, sectors or leaderboard timing. Enabled per race via config.
+  var GHOST_DEFS = [
+    { id: 'ghost-vega', name: 'VEGA', color: 0x5fe8ff, css: '#5fe8ff', shipId: 'overtone', lapSeconds: 54, lateral: -14, start: 0.0035 },
+    { id: 'ghost-lyra', name: 'LYRA', color: 0x8f7cff, css: '#8f7cff', shipId: 'fighter', lapSeconds: 62, lateral: 15, start: 0.0065 },
+    { id: 'ghost-orion', name: 'ORION', color: 0xffb454, css: '#ffb454', shipId: 'xstarfighter', lapSeconds: 70, lateral: 1, start: 0.0095 }
+  ];
+  var ghostsEnabled = false;
+  var ghosts = [];
+  var ghostLapsTotal = 3;
+
+  function routeData() {
+    if (typeof HEXRUSH_CIRCUIT !== 'undefined' && HEXRUSH_CIRCUIT && HEXRUSH_CIRCUIT.route) return HEXRUSH_CIRCUIT.route;
+    return null;
+  }
+
+  function resetGhosts(enabled, laps) {
+    ghostsEnabled = !!enabled;
+    ghostLapsTotal = Math.max(1, Math.round(num(laps, 3)));
+    ghosts = [];
+    if (!ghostsEnabled) return;
+    for (var i = 0; i < GHOST_DEFS.length; i++) {
+      var def = GHOST_DEFS[i];
+      ghosts.push({
+        id: def.id, name: def.name, color: def.color, css: def.css, shipId: def.shipId,
+        lapSeconds: def.lapSeconds, lateral: def.lateral, start: def.start,
+        x: 0, y: null, z: 0, yaw: 0, progress: def.start, lap: 1, speedKph: 0,
+        status: 'racing', placed: false
+      });
+    }
+  }
+
+  // Sample the height map the same way ShipControls.heightCheck does so ghosts
+  // hug the deck through Frost Crown / Aurora Ridge / Neon Trough.
+  function deckHeightAt(shipControls, x, z) {
+    try {
+      if (!shipControls || !shipControls.heightMap || !shipControls.heightMap.pixels) return null;
+      var px = shipControls.heightMap.pixels.width / 2 + x * shipControls.heightPixelRatio;
+      var pz = shipControls.heightMap.pixels.height / 2 + z * shipControls.heightPixelRatio;
+      if (px < 0 || pz < 0 || px >= shipControls.heightMap.pixels.width || pz >= shipControls.heightMap.pixels.height) return null;
+      var v = shipControls.heightMap.getPixelFBilinear(px, pz);
+      if (!(v < 16777)) return null;
+      return v / 10 - 1;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function sampleGhost(def, progress, shipControls, fallbackY) {
+    var arr = routeData();
+    if (!arr || arr.length < 2) return { x: 0, z: 0, yaw: 0, y: fallbackY };
+    var n = arr.length - 1;
+    var frac = progress >= ghostLapsTotal ? 0 : progress - Math.floor(progress);
+    if (frac < 0) frac = 0;
+    var idx = frac * n;
+    var i = Math.floor(idx) % n;
+    var j = (i + 1) % n;
+    var t = idx - Math.floor(idx);
+    var a = arr[i], b = arr[j];
+    var x = a[0] + (b[0] - a[0]) * t;
+    var z = a[1] + (b[1] - a[1]) * t;
+    var c = arr[(i - 1 + n) % n], d = arr[(i + 2) % n];
+    var tx = d[0] - c[0], tz = d[1] - c[1];
+    var l = Math.sqrt(tx * tx + tz * tz) || 1;
+    tx /= l; tz /= l;
+    // right-hand vector of the travel direction (x,z): (tz, -tx)
+    x += tz * def.lateral;
+    z += -tx * def.lateral;
+    var y = deckHeightAt(shipControls, x, z);
+    if (y == null) y = fallbackY;
+    return { x: x, y: y, z: z, yaw: Math.atan2(tx, tz) };
+  }
+
+  function localRouteProgress(ship, sectorState) {
+    var arr = routeData();
+    var laps = sectorState && sectorState.lapsCompleted ? sectorState.lapsCompleted : 0;
+    if (!arr || arr.length < 2 || !ship) return laps;
+    var n = arr.length - 1;
+    var sx = ship.dummy.position.x, sz = ship.dummy.position.z;
+    var best = Infinity, bestI = 0;
+    for (var i = 0; i < n; i++) {
+      var dx = arr[i][0] - sx, dz = arr[i][1] - sz;
+      var d = dx * dx + dz * dz;
+      if (d < best) { best = d; bestI = i; }
+    }
+    return laps + bestI / n;
+  }
+
+  function updateGhosts(g, ship, sectorState, phase, maxLaps) {
+    if (!ghostsEnabled || !ghosts.length) return null;
+    var elapsedSec = 0;
+    if (g && g.step >= 4) {
+      elapsedSec = Math.max(0, (g.timer && g.timer.time ? g.timer.time.elapsed : 0) / 1000);
+      if (phase === 'finishing' && g.finishTime) elapsedSec = Math.min(elapsedSec, Math.max(0, g.finishTime) / 1000);
+    }
+    var fallbackY = ship && ship.dummy ? ship.dummy.position.y : 40;
+    var list = [];
+    for (var i = 0; i < ghosts.length; i++) {
+      var gh = ghosts[i];
+      var raw = gh.start + elapsedSec / gh.lapSeconds;
+      var capped = Math.min(raw, maxLaps || ghostLapsTotal);
+      gh.progress = capped;
+      var done = raw >= (maxLaps || ghostLapsTotal);
+      gh.lap = Math.min(maxLaps || ghostLapsTotal, Math.floor(capped) + 1);
+      gh.status = done ? 'finished' : 'racing';
+      gh.speedKph = done ? 0 : Math.round(600 * 52 / gh.lapSeconds);
+      var p = sampleGhost(gh, capped, ship, fallbackY);
+      gh.x = p.x; gh.z = p.z; gh.y = p.y; gh.yaw = p.yaw;
+      list.push({
+        id: gh.id, name: gh.name, color: gh.color, shipId: gh.shipId,
+        x: gh.x, y: gh.y, z: gh.z, yaw: gh.yaw, status: gh.status,
+        lap: gh.lap, progress: gh.progress, speedKph: gh.speedKph
+      });
+    }
+    return list;
+  }
+
+  function standingsPayload(ghostList, ship, g, sectorState, phase) {
+    var localProgress = localRouteProgress(ship, sectorState);
+    var localLap = Math.min(g.maxLaps || 3, (sectorState ? sectorState.lapsCompleted : 0) + 1);
+    var localSpeed = Math.round(ship.getRealSpeed(100) || 0);
+    var rows = [{
+      id: 'player', local: true, name: '你', color: '#eafcff', shipId: normalizeShipId(window.HEXRUSH_SHIP_ID),
+      lap: localLap, progress: localProgress, speedKph: localSpeed,
+      status: phase === 'finishing' ? 'finished' : 'racing', gapMeters: 0
+    }];
+    if (ghostList && ghostList.length) {
+      var LAP_METERS = 32107;
+      for (var i = 0; i < ghostList.length; i++) {
+        var gv = ghostList[i];
+        rows.push({
+          id: gv.id, local: false, name: gv.name, color: gv.css, shipId: gv.shipId,
+          lap: gv.lap, progress: gv.progress, speedKph: gv.speedKph,
+          status: gv.status,
+          gapMeters: Math.round((gv.progress - localProgress) * LAP_METERS)
+        });
+      }
+    }
+    rows.sort(function (a, b) { return b.progress - a.progress; });
+    for (var r = 0; r < rows.length; r++) rows[r].rank = r + 1;
+    return rows;
   }
 
   function sendTelemetry() {
@@ -57,6 +220,12 @@
       var lapTimes = (g.lapTimes || []).map(function (v) { return Math.round(v); });
       var sectorTracker = g._hrSectors || null;
       var sectorState = sectorTracker ? sectorTracker.current() : { nextCheckpoint: 0, lapsCompleted: 0 };
+      var ghostList = updateGhosts(g, ship, sectorState, phase, g.maxLaps);
+      if (ghostsEnabled && ghostList && engine.components.arena && bkcore.hexgl.hexrushRivals) {
+        try {
+          bkcore.hexgl.hexrushRivals.sync(engine.components.arena.rivals, ghostList);
+        } catch (e) { /* ghosts are optional */ }
+      }
       payload = {
         phase: phase,
         step: g.step,
@@ -84,7 +253,10 @@
         z: ship.dummy.position.z,
         yaw: ship.rotation.y || 0,
         roll: ship.roll || 0,
-        jumping: !!(ship.jumpSystem && ship.jumpSystem.active)
+        jumping: !!(ship.jumpSystem && ship.jumpSystem.active),
+        // v7.4 single-player live map: ghost rivals + ranked standings.
+        rivals: ghostList || [],
+        standings: standingsPayload(ghostList, ship, g, sectorState, phase)
       };
     }
     post('telemetry', payload);
@@ -114,6 +286,9 @@
   function boot(message) {
     if (engine || booting) return;
     booting = true;
+    // A hull chosen before boot is applied when Cityscape builds the scene;
+    // later starts can switch hulls again without reloading the iframe.
+    window.HEXRUSH_SHIP_ID = normalizeShipId(message.shipId || window.HEXRUSH_SHIP_ID);
     if (typeof THREE === 'undefined' || typeof bkcore === 'undefined' || !bkcore.hexgl) {
       post('error', { message: 'HexGL 运行库没有加载完整' });
       return;
@@ -163,7 +338,7 @@
             }
             ready = true;
             booting = false;
-            post('ready', { quality: quality, track: 'Cityscape' });
+            post('ready', { quality: quality, track: 'Cityscape', shipId: normalizeShipId(window.HEXRUSH_SHIP_ID) });
             telemetryTimer = setInterval(sendTelemetry, 50);
           } catch (e) {
             post('error', { message: 'HexGL 初始化失败：' + (e && e.message ? e.message : e) });
@@ -184,10 +359,15 @@
       cfg = cfg || {};
       var laps = Math.max(1, Math.min(20, Math.round(num(cfg.laps, 3))));
       var difficulty = num(cfg.difficulty, 0) === 1 ? 1 : 0;
+      // v7.4: single-player holographic pace ghosts (visual only, no physics authority).
+      var ghostsOn = cfg.ghosts === true;
+      resetGhosts(ghostsOn, laps);
+      // Swap only the visual hull; ShipControls physics stay identical for all five ships.
+      var shipId = applyLocalShip(cfg.shipId || window.HEXRUSH_SHIP_ID);
       var ship = engine.components.shipControls;
       ship.externalInput = zeroInput;
       engine.difficulty = difficulty;
-      engine.raceConfig = { maxLaps: laps };
+      engine.raceConfig = { maxLaps: laps, shipId: shipId };
       engine.paused = false;
       engine._pausedAt = 0;
       engine.tweakShipControls();
@@ -229,7 +409,7 @@
         engine.track.spawn = originalSpawn;
       }
       engine.gameplay.onHexRushSector = function (evt) { post('sector', evt); };
-      post('started', { laps: laps, difficulty: difficulty, sync: !!cfg.sync, goAt: cfg.goAt || null });
+      post('started', { laps: laps, difficulty: difficulty, shipId: shipId, sync: !!cfg.sync, goAt: cfg.goAt || null, ghosts: ghostsOn });
     } catch (e) {
       post('error', { message: '无法开始比赛：' + (e && e.message ? e.message : e) });
     } finally {
@@ -252,6 +432,7 @@
     }
     audioPause(true);
     ended = true;
+    resetGhosts(false, 0);
     if (engine.components && engine.components.arena && bkcore.hexgl.hexrushRivals) {
       bkcore.hexgl.hexrushRivals.sync(engine.components.arena.rivals, []);
     }
@@ -315,6 +496,7 @@
       return {
         ready: ready,
         ended: ended,
+        shipId: normalizeShipId(window.HEXRUSH_SHIP_ID),
         phase: !engine ? 'booting' : (!g ? 'ready' : (engine.paused ? 'paused' : (g.step < 4 ? 'countdown' : (g.step >= 100 ? 'finishing' : 'racing')))),
         lap: g ? g.lap : 0,
         maxLaps: g ? g.maxLaps : 0,
@@ -331,6 +513,7 @@
         jumping: !!(ship && ship.jumpSystem && ship.jumpSystem.active),
         ship: ship ? { x: ship.dummy.position.x, y: ship.dummy.position.y, z: ship.dummy.position.z, speed: ship.speed, boost: ship.boost, angular: ship.angular, roll: ship.roll, drift: ship.drift, driftCharge: ship.driftCharge, yaw: ship.rotation.y || 0 } : null,
         rivals: engine && engine.components && engine.components.arena && engine.components.arena.rivals && bkcore.hexgl.hexrushRivals ? bkcore.hexgl.hexrushRivals.count(engine.components.arena.rivals) : 0,
+        ghosts: ghostsEnabled ? ghosts.length : 0,
         arena: engine && engine.components && engine.components.arena ? {
           dividers: engine.components.arena.roadworks ? engine.components.arena.roadworks.dividers.length : 0,
           checkpoints: engine.components.arena.sectors ? engine.components.arena.sectors.sectors.length : 0,

@@ -64,8 +64,8 @@ export class EngineHost {
    * Start a race. With sync=true the server's GO timestamp (epoch ms) replaces
    * the local countdown; clockOffsetMs converts local Date.now() to server time.
    */
-  start({ laps = 1, difficulty = 0, sync = false, goAt = 0, clockOffsetMs = 0, gridSlot = 0 } = {}) {
-    this._post({ type: 'start', config: { laps, difficulty, sync, goAt, clockOffsetMs, gridSlot } });
+  start({ laps = 1, difficulty = 0, sync = false, goAt = 0, clockOffsetMs = 0, gridSlot = 0, shipId = 'feisar' } = {}) {
+    this._post({ type: 'start', config: { laps, difficulty, sync, goAt, clockOffsetMs, gridSlot, shipId } });
   }
 
   input(state = NEUTRAL_INPUT) {

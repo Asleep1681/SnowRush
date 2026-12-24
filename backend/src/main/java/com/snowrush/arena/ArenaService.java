@@ -100,6 +100,8 @@ public class ArenaService {
         long disconnectedAt;
         String status = "waiting";
         int slot = -1;
+        /** 选手选择的飞船外观 ID（只影响视觉模型，不影响物理/操控参数）。 */
+        String shipId = "feisar";
         long seq = -1;
         double x, y, z, yaw, roll;
         int speedKph, shield = 100, lap = 1, checkpoint;
@@ -180,7 +182,21 @@ public class ArenaService {
 
     // ------------------------------------------------------------------ REST
 
+    /** 可选飞船 ID 白名单，与前端 ship-catalog 和 HexGL 运行时注册表保持一致。 */
+    public static final List<String> SHIP_IDS = List.of("feisar", "overtone", "xstarfighter", "fighter", "ship03");
+
+    /** 旧客户端或未知值回退到原 Feisar，保证协议向后兼容。 */
+    public static String normalizeShipId(String raw) {
+        if (raw == null) return "feisar";
+        String s = raw.trim().toLowerCase(Locale.ROOT);
+        return SHIP_IDS.contains(s) ? s : "feisar";
+    }
+
     public Map<String, Object> createRoom(String rawName, int laps, int difficulty) {
+        return createRoom(rawName, laps, difficulty, "feisar");
+    }
+
+    public Map<String, Object> createRoom(String rawName, int laps, int difficulty, String rawShipId) {
         String name = normalizeName(rawName);
         if (laps != 1 && laps != 3) throw ApiException.badRequest("圈数仅支持 1 圈冲刺或 3 圈正赛");
         if (difficulty != 0 && difficulty != 1) throw ApiException.badRequest("车辆调校仅支持 0（新秀）或 1（专业）");
@@ -193,16 +209,20 @@ public class ArenaService {
         } while (rooms.containsKey(code) && attempts < 200);
         if (rooms.containsKey(code)) throw ApiException.conflict("暂时无法分配房间，请重试");
         Room room = new Room(code, laps, difficulty, now);
-        Player host = newPlayer(name, COLORS[0]);
+        Player host = newPlayer(name, COLORS[0], normalizeShipId(rawShipId));
         host.slot = 0;
         room.hostId = host.id;
         room.players.put(host.id, host);
         rooms.put(code, room);
-        log.info("联机房间 {} 已创建：{}，{} 圈，调校 {}", code, name, laps, difficulty);
+        log.info("联机房间 {} 已创建：{}，{} 圈，调校 {}，飞船 {}", code, name, laps, difficulty, host.shipId);
         return sessionPayload(room, host, now);
     }
 
     public Map<String, Object> joinRoom(String rawCode, String rawName) {
+        return joinRoom(rawCode, rawName, "feisar");
+    }
+
+    public Map<String, Object> joinRoom(String rawCode, String rawName, String rawShipId) {
         String code = normalizeCode(rawCode);
         String name = normalizeName(rawName);
         Room room = requireRoom(code);
@@ -215,13 +235,13 @@ public class ArenaService {
             for (Player p : room.players.values()) {
                 if (p.name.equalsIgnoreCase(name)) throw ApiException.conflict("这个昵称已被占用，请换一个");
             }
-            Player player = newPlayer(name, pickColor(room));
+            Player player = newPlayer(name, pickColor(room), normalizeShipId(rawShipId));
             player.slot = firstFreeSlot(room);
             room.players.put(player.id, player);
             room.updatedAt = now;
             Map<String, Object> payload = sessionPayload(room, player, now);
             broadcastRoom(room, now);
-            log.info("房间 {} 加入选手 {}（{} 人）", code, name, room.players.size());
+            log.info("房间 {} 加入选手 {}（{} 人，飞船 {}）", code, name, room.players.size(), player.shipId);
             return payload;
         }
     }
@@ -542,6 +562,21 @@ public class ArenaService {
     }
 
     // ----------------------------------------------------------- Lobby / control
+
+    /** 候场阶段切换飞船外观；不影响已开始的对局与任何物理参数。 */
+    public void setShip(String rawCode, String playerId, String rawShipId) {
+        Room room = requireRoom(normalizeCode(rawCode));
+        long now = clock.getAsLong();
+        synchronized (room) {
+            Player p = requirePlayer(room, playerId);
+            if (room.phase != Phase.WAITING) return;
+            p.shipId = normalizeShipId(rawShipId);
+            p.ready = false; // 换船后需要重新确认准备
+            p.updatedAt = now;
+            room.updatedAt = now;
+            broadcastRoom(room, now);
+        }
+    }
 
     public void setReady(String rawCode, String playerId, boolean ready) {
         Room room = requireRoom(normalizeCode(rawCode));
@@ -898,6 +933,7 @@ public class ArenaService {
             row.put("id", p.id);
             row.put("name", p.name);
             row.put("color", p.color);
+            row.put("shipId", p.shipId);
             row.put("status", p.status);
             row.put("totalMs", p.totalMs);
             row.put("bestLapMs", p.bestLapMs);
@@ -929,6 +965,7 @@ public class ArenaService {
         self.put("id", player.id);
         self.put("name", player.name);
         self.put("color", player.color);
+        self.put("shipId", player.shipId);
         self.put("token", player.token);
         self.put("isHost", player.id.equals(room.hostId));
         self.put("slot", player.slot);
@@ -961,6 +998,7 @@ public class ArenaService {
             row.put("id", p.id);
             row.put("name", p.name);
             row.put("color", p.color);
+            row.put("shipId", p.shipId);
             row.put("isHost", p.id.equals(room.hostId));
             row.put("slot", p.slot);
             row.put("connected", p.connected);
@@ -1107,7 +1145,13 @@ public class ArenaService {
     }
 
     private Player newPlayer(String name, String color) {
-        return new Player(randomId(10), name, color, randomHex(24));
+        return newPlayer(name, color, "feisar");
+    }
+
+    private Player newPlayer(String name, String color, String shipId) {
+        Player p = new Player(randomId(10), name, color, randomHex(24));
+        p.shipId = normalizeShipId(shipId);
+        return p;
     }
 
     private String pickColor(Room room) {

@@ -56,6 +56,39 @@ class ArenaServiceTest {
     }
 
     @Test
+    void shipSelectionIsWhitelistedPersistedAndBroadcast() throws Exception {
+        // 新接口：创建/加入可携带 shipId；未知值回退 feisar，保持旧客户端兼容。
+        var created = arena.createRoom("Pilot-A", 1, 0, "overtone");
+        String code = roomCode(created);
+        assertEquals("overtone", self(created).get("shipId"));
+        var joined = arena.joinRoom(code.toLowerCase(), "Pilot-B", "xStarFighter");
+        assertEquals("xstarfighter", self(joined).get("shipId"));
+        var fallback = arena.joinRoom(code, "Pilot-C", "unknown-hull");
+        assertEquals("feisar", self(fallback).get("shipId"));
+        // 旧重载默认仍为 feisar。
+        var legacy = arena.createRoom("Legacy", 1, 0);
+        assertEquals("feisar", self(legacy).get("shipId"));
+        assertEquals("feisar", self(arena.joinRoom(roomCode(legacy), "Legacy-2")).get("shipId"));
+
+        String hostId = (String) self(created).get("id");
+        // 公共房间视图（用于对手渲染）包含每位选手的 shipId。
+        JsonNode roomView = json.valueToTree(arena.publicRoom(code));
+        assertEquals("overtone", find(roomView.path("room").path("players"), hostId).path("shipId").asText());
+        // 候场阶段换船：更新 room_state 广播并回退准备状态。
+        FakeChannel hostCh = new FakeChannel();
+        arena.attach(code, hostId, (String) self(created).get("token"), hostCh);
+        arena.setShip(code, hostId, "ship03");
+        JsonNode shipBroadcast = hostCh.lastOfType("room_state");
+        assertNotNull(shipBroadcast, "换船后广播 room_state");
+        assertEquals("ship03", find(shipBroadcast.path("room").path("players"), hostId).path("shipId").asText());
+        JsonNode after = json.valueToTree(arena.publicRoom(code));
+        assertEquals("ship03", find(after.path("room").path("players"), hostId).path("shipId").asText());
+        assertFalse(find(after.path("room").path("players"), hostId).path("ready").asBoolean());
+        // 白名单常量与前端目录保持一致。
+        assertEquals(java.util.List.of("feisar", "overtone", "xstarfighter", "fighter", "ship03"), ArenaService.SHIP_IDS);
+    }
+
+    @Test
     void sharedClockStartSnapshotsAndFinishOrder() throws Exception {
         var hostSession = arena.createRoom("Host", 1, 0);
         String code = roomCode(hostSession);

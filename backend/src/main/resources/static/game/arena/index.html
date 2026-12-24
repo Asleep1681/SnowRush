@@ -88,6 +88,14 @@
           <span class="field-label">选手昵称 <em>最多 12 个字符</em></span>
           <span class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8c0-4 3-6 7-6s7 2 7 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="nameInput" type="text" maxlength="12" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="例如：极光一号" enterkeyhint="done"></span>
         </label>
+        <div class="ship-picker" id="shipPicker" aria-label="选择飞船">
+          <div class="ship-picker-head">
+            <span class="mini-kicker">SELECT YOUR HULL // 5 SHIPS</span>
+            <span class="ship-picker-note">五选一 · 仅外观不同，操控与物理判定完全一致</span>
+          </div>
+          <div class="ship-picker-grid" id="shipPickerGrid" role="radiogroup" aria-label="五选一飞船"></div>
+          <p class="ship-picker-current" id="shipPickerCurrent">当前座驾：<b>Feisar</b> · 发车时生效</p>
+        </div>
         <div class="settings-row">
           <fieldset class="setting-group">
             <legend>赛程</legend>

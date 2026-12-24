@@ -449,19 +449,20 @@
     c.width = 512;
     c.height = 256;
     var g = c.getContext('2d');
+    // v7.4: ice-blue / teal / violet gas giant replacing the warm pink-orange dawn planet.
     var base = g.createLinearGradient(0, 0, 0, 256);
-    base.addColorStop(0, '#732c73');
-    base.addColorStop(0.28, '#d15786');
-    base.addColorStop(0.52, '#ff9a70');
-    base.addColorStop(0.74, '#ffe0a6');
-    base.addColorStop(1, '#a05da0');
+    base.addColorStop(0, '#0a1f4a');
+    base.addColorStop(0.28, '#14548f');
+    base.addColorStop(0.52, '#2aa6c9');
+    base.addColorStop(0.74, '#a6ecff');
+    base.addColorStop(1, '#3b4fc0');
     g.fillStyle = base;
     g.fillRect(0, 0, 512, 256);
     // Horizontal cloud bands with soft edges.
     var bands = [
-      [18, 16, 'rgba(255,192,192,0.22)'], [49, 10, 'rgba(66,28,95,0.25)'], [73, 21, 'rgba(255,236,182,0.24)'],
-      [112, 13, 'rgba(255,125,105,0.24)'], [142, 20, 'rgba(82,28,106,0.28)'], [177, 15, 'rgba(255,213,155,0.24)'],
-      [205, 12, 'rgba(255,131,169,0.22)'], [233, 13, 'rgba(74,29,108,0.24)']
+      [18, 16, 'rgba(150,224,255,0.20)'], [49, 10, 'rgba(12,24,74,0.28)'], [73, 21, 'rgba(196,244,255,0.22)'],
+      [112, 13, 'rgba(64,178,255,0.22)'], [142, 20, 'rgba(30,26,96,0.30)'], [177, 15, 'rgba(168,236,255,0.24)'],
+      [205, 12, 'rgba(122,108,255,0.22)'], [233, 13, 'rgba(18,34,96,0.26)']
     ];
     for (var i = 0; i < bands.length; i++) {
       var b = bands[i];
@@ -473,7 +474,7 @@
       g.fillRect(0, b[0] - b[1], 512, b[1] * 2);
     }
     g.globalAlpha = 0.35;
-    g.strokeStyle = 'rgba(255,245,230,0.32)';
+    g.strokeStyle = 'rgba(200,240,255,0.30)';
     for (var k = 0; k < 16; k++) {
       g.beginPath();
       g.ellipse(80 + (k * 137) % 420, 30 + (k * 67) % 200, 28 + (k * 19) % 65, 5 + k % 3, k * 0.31, 0, TAU);
@@ -510,7 +511,7 @@
     var armor = new THREE.MeshPhongMaterial({ color: 0x0a1d3a, specular: 0x4c9bc9, shininess: 72, emissive: 0x020812, side: THREE.DoubleSide });
     var graphite = new THREE.MeshPhongMaterial({ color: 0x050d1c, specular: 0x35698c, shininess: 62, emissive: 0x01050c, side: THREE.DoubleSide });
     var cyan = new THREE.MeshBasicMaterial({ color: 0x1fd4ff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
-    var amber = new THREE.MeshBasicMaterial({ color: 0xff7a32, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    var amber = new THREE.MeshBasicMaterial({ color: 0x7f8fff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
     var white = new THREE.MeshBasicMaterial({ color: 0xa6e6ff, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
 
     function add(geo, mat, x, y, z, rx, ry, rz) {
@@ -610,14 +611,14 @@
       rivals: null
     };
 
-    // ---- Lights: warm key / cool rim complement the snowy dawn sky.
-    var coolFill = new THREE.DirectionalLight(0x5ccfff, 0.26);
+    // ---- Lights (v7.4 deep-space sci-fi grade): cyan key, violet rim, cobalt fill.
+    var coolFill = new THREE.DirectionalLight(0x5fe4ff, 0.34);
     coolFill.position.set(1700, 1300, 2600);
     scene.add(coolFill);
-    var pinkRim = new THREE.DirectionalLight(0xff7bc8, 0.22);
+    var pinkRim = new THREE.DirectionalLight(0x7b6bff, 0.30);
     pinkRim.position.set(-2200, 1600, -1800);
     scene.add(pinkRim);
-    var amberKey = new THREE.DirectionalLight(0xffb66a, 0.16);
+    var amberKey = new THREE.DirectionalLight(0x3f8cff, 0.18);
     amberKey.position.set(-900, 800, 2400);
     scene.add(amberKey);
 
@@ -660,10 +661,11 @@
       state.auroras.push({ mesh: mesh, baseOpacity: opacity, phase: phase, speed: 0.08 + (state.auroras.length * 0.025) });
       return mesh;
     }
-    makeCurtain(0x16ffd0, 4200, 560, 3000, 0.2, 0.33, 0.15, 2.7);
-    makeCurtain(0x8c6dff, 4750, 900, 3250, 1.7, 0.27, 1.05, 2.2);
-    makeCurtain(0xff4fb4, 5200, 690, 2700, 3.1, 0.22, -0.6, 2.1);
-    makeCurtain(0x23a8ff, 5700, 1150, 4100, 4.4, 0.23, 2.6, 2.3);
+    // v7.4: cold holographic plasma ribbons (teal / cyan / violet / cobalt).
+    makeCurtain(0x18ffd8, 4200, 560, 3000, 0.2, 0.30, 0.15, 2.7);
+    makeCurtain(0x2bb7ff, 4750, 900, 3250, 1.7, 0.28, 1.05, 2.2);
+    makeCurtain(0x6f5bff, 5200, 690, 2700, 3.1, 0.24, -0.6, 2.1);
+    makeCurtain(0x2a6bff, 5700, 1150, 4100, 4.4, 0.22, 2.6, 2.3);
 
     // Ringed gas giant, drawn with the same unfogged basic material as the sky.
     var planetGroup = new THREE.Object3D();
@@ -672,19 +674,19 @@
     var planet = new THREE.Mesh(new THREE.SphereGeometry(430, 26, 18), planetMat);
     planet.doubleSided = true;
     planetGroup.add(planet);
-    var bandMat = new THREE.MeshBasicMaterial({ color: 0xff8ab8, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
+    var bandMat = new THREE.MeshBasicMaterial({ color: 0x58e0ff, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
     var band1 = new THREE.Mesh(new THREE.TorusGeometry(445, 22, 6, 46), bandMat);
     band1.rotation.x = Math.PI / 2 - 0.22;
     band1.scale.set(1, 1, 0.35);
     band1.doubleSided = true;
     planetGroup.add(band1);
-    var band2 = new THREE.Mesh(new THREE.TorusGeometry(760, 16, 6, 66), new THREE.MeshBasicMaterial({ color: 0x8fe7ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
+    var band2 = new THREE.Mesh(new THREE.TorusGeometry(760, 16, 6, 66), new THREE.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
     band2.rotation.x = Math.PI / 2 - 0.32;
     band2.rotation.z = 0.28;
     band2.scale.set(1, 1, 0.18);
     band2.doubleSided = true;
     planetGroup.add(band2);
-    var band3 = new THREE.Mesh(new THREE.TorusGeometry(900, 8, 6, 66), new THREE.MeshBasicMaterial({ color: 0xffa4d6, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
+    var band3 = new THREE.Mesh(new THREE.TorusGeometry(900, 8, 6, 66), new THREE.MeshBasicMaterial({ color: 0x9a7bff, transparent: true, opacity: 0.46, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
     band3.rotation.x = Math.PI / 2 - 0.32;
     band3.rotation.z = 0.28;
     band3.scale.set(1, 1, 0.18);
@@ -701,7 +703,7 @@
       function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
       var oct = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
       var oi = [[0,2,4],[2,1,4],[1,3,4],[3,0,4],[2,0,5],[1,2,5],[3,1,5],[0,3,5]];
-      for (var st = 0; st < 150; st++) {
+      for (var st = 0; st < 280; st++) {
         var az = rnd() * TAU;
         var el = 0.22 + rnd() * 1.08;
         var rad = 7200;
@@ -715,7 +717,7 @@
         }
       }
       starGeo.computeFaceNormals();
-      var stars = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ color: 0xcdeeff, fog: false }));
+      var stars = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ color: 0xd8f3ff, fog: false }));
       stars.frustumCulled = false;
       stars.doubleSided = true;
       sky.add(stars);
@@ -925,7 +927,7 @@
         // Legacy THREE.Sprite uses normalised screen-relative units: .02 is the
         // size of the stock booster glow, so trail motes stay in the .006-.012 range.
         var size = 0.0055 + Math.abs(shipControls.drift) * 0.012 + charge * 0.0025;
-        spawnTrail(state, size, side < 0 ? 0x61efff : 0xff9a4c, 30 + (Math.floor(time / 4) % 5) * 2, side * 1.15, 0.5, -3.92);
+        spawnTrail(state, size, side < 0 ? 0x5fe8ff : 0x8f7cff, 30 + (Math.floor(time / 4) % 5) * 2, side * 1.15, 0.5, -3.92);
       }
     } else {
       state.trailAcc = 0;
@@ -937,7 +939,7 @@
       state.lastDriftBoosts = boosts;
       for (var b = 0; b < 12; b++) {
         var side2 = b % 2 === 0 ? -1 : 1;
-        spawnTrail(state, 0.010 + (b % 4) * 0.002, b % 3 === 0 ? 0xffd07a : (b % 3 === 1 ? 0x8df6ff : 0xff8de1), 34 + (b % 5) * 3, side2 * (0.8 + (b % 3) * 0.22), 0.5 + (b % 2) * 0.3, -3.9 - (b % 4) * 0.15);
+        spawnTrail(state, 0.010 + (b % 4) * 0.002, b % 3 === 0 ? 0x9df6ff : (b % 3 === 1 ? 0x6fa8ff : 0xb08cff), 34 + (b % 5) * 3, side2 * (0.8 + (b % 3) * 0.22), 0.5 + (b % 2) * 0.3, -3.9 - (b % 4) * 0.15);
       }
     } else if (boosts < state.lastDriftBoosts) {
       state.lastDriftBoosts = boosts;
@@ -1008,6 +1010,10 @@
     arenaState = buildArena(ctx, refs.scene, ship, trackMesh, jumps, refs);
     arenaState.ctx = ctx;
     ctx.components.arena = arenaState;
+    // v7.2: apply the selected hull (defaults to the untouched Feisar).
+    if (bkcore.hexgl.hexrushShips) {
+      bkcore.hexgl.hexrushShips.apply(ctx, arenaState, refs, window.HEXRUSH_SHIP_ID || 'feisar');
+    }
 
     return function (dt) {
       if (arenaState) updateArena(arenaState, dt, ctx.components.shipControls);

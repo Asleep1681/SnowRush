@@ -5,7 +5,10 @@ import { InputManager } from './input/input.js';
 import { UI } from './ui/ui.js';
 import { NetClient } from './net/ws.js';
 import { buildScorePayload } from './race.js';
+import { getShip, normalizeShipId } from './ship-catalog.js';
 import * as api from './net/api.js';
+
+const SHIP_STORAGE_KEY = 'hexrush.ship';
 
 const ZERO_INPUT = { steer: 0, throttle: 0, brake: 0, airbrake: 0, drift: 0 };
 const ACTIVE_STATES = new Set(['countdown', 'racing', 'paused']);
@@ -24,6 +27,7 @@ class App {
     this.net = null;
     this.modeKey = null;
     this.mode = null;
+    this.shipId = this._loadShipId();
     this.raceState = 'idle'; // idle | loading | countdown | racing | paused | finished
     this.paused = false;
     this._prePauseState = 'racing';
@@ -38,6 +42,20 @@ class App {
     this.ui.onLogout = () => this._logout();
     this.ui.onPause = () => this._togglePause();
     window.addEventListener('message', (event) => this._onFrameMessage(event));
+  }
+
+  // ------------------------------ 飞船选择（仅外观） ------------------------------
+  _loadShipId() {
+    // v7.5 独立离线版（Electron 壳通过 preload 注入 window.hexrushDesktop）：首次启动默认第五艘 Ship 03，
+    // 打开即是参考截图的宽翼双环战舰；网页版保持 Feisar。
+    const standalone = typeof window !== 'undefined' && window.hexrushDesktop && window.hexrushDesktop.standalone === true;
+    const fallback = standalone ? 'ship03' : 'feisar';
+    try { return normalizeShipId(localStorage.getItem(SHIP_STORAGE_KEY) || fallback); } catch (e) { return fallback; }
+  }
+
+  _setShipId(id) {
+    this.shipId = normalizeShipId(id);
+    try { localStorage.setItem(SHIP_STORAGE_KEY, this.shipId); } catch (e) { /* private mode */ }
   }
 
   start() {
@@ -76,14 +94,71 @@ class App {
       try { leaderboards[key] = await api.getLeaderboard(key); } catch (e) { leaderboards[key] = { entries: [] }; }
       try { personalBest[key] = await api.getPersonalBest(key); } catch (e) { personalBest[key] = { best: null }; }
     }));
+    // v7.2：成就星星与皮肤商店状态（后端未升级/不可达时降级为 null，选船保持旧行为；成绩提交仍会如实报错）
+    const [achievements, shop] = await Promise.all([
+      api.getAchievements().catch(() => null),
+      api.getShop().catch(() => null),
+    ]);
+    this.achievements = achievements;
+    this.shop = shop;
+    this._syncOwnedShip(shop);
     this.ui.showLobby({
       user: api.getUser(),
       modes,
       leaderboards,
       personalBest,
+      achievements,
+      shop,
       onPick: (key) => this._requestRace(key),
       onPair: () => this._startPair(),
+      selectedShipId: this.shipId,
+      onSelectShip: (id) => this._setShipId(id),
+      onUnlockShip: (id) => this._unlockShip(id),
     });
+  }
+
+  /** 本地记住的座驾若已不再拥有（例如换账号登录），回退到免费原厂艇 Feisar。 */
+  _syncOwnedShip(shop) {
+    if (!shop || !Array.isArray(shop.skins)) return;
+    const st = shop.skins.find((s) => s.id === this.shipId);
+    if (st && !st.owned) this._setShipId('feisar');
+  }
+
+  /** 用成就星星兑换皮肤；成功后自动换装并刷新大厅选船坞与星星钱包。 */
+  async _unlockShip(skinId) {
+    if (this._unlocking) return;
+    this._unlocking = true;
+    const id = normalizeShipId(skinId);
+    try {
+      const res = await api.unlockSkin(id);
+      if (res?.progress) {
+        this.shop = res.progress;
+        this.achievements = { ...(this.achievements || {}), ...res.progress };
+      }
+      this._setShipId(id);
+      this.ui.updateShopDock(this.shop, id);
+      this.ui.updateStarWallet(this.shop);
+      this.ui.toast(`已兑换 ${getShip(id).name} · 消耗 ${res.price} ★ · 剩余 ${this.shop?.balanceStars ?? 0} ★`, 'ok', 2800);
+    } catch (e) {
+      this.ui.toast(`兑换失败：${e.message || '未知错误'}`, 'error', 3400);
+    } finally {
+      this._unlocking = false;
+    }
+  }
+
+  /** 成绩提交成功后，把本场星级/余额同步到内存中的成就与商店快照（大厅下次进入会重新拉取）。 */
+  _applyStarProgress(info) {
+    if (!info || info.starsTotal == null) return;
+    const patch = { earnedStars: info.starsTotal, balanceStars: info.balanceStars ?? info.starsTotal };
+    if (this.shop) this.shop = { ...this.shop, ...patch };
+    if (this.achievements) {
+      const modes = (this.achievements.modes || []).map((m) => {
+        if (m.mode !== info.mode) return m;
+        const best = m.bestTotalMs == null ? info.bestTotalMs : Math.min(m.bestTotalMs, info.bestTotalMs ?? m.bestTotalMs);
+        return { ...m, stars: Math.max(m.stars || 0, info.stars || 0), bestTotalMs: best };
+      });
+      this.achievements = { ...this.achievements, ...patch, modes };
+    }
   }
 
   _logout() {
@@ -196,7 +271,7 @@ class App {
     this._booting = true;
     const fromQuery = Number(new URLSearchParams(location.search).get('quality'));
     const quality = Number.isFinite(fromQuery) && fromQuery >= 0 ? fromQuery : CONFIG.engine.quality;
-    this._postFrame({ type: 'boot', quality });
+    this._postFrame({ type: 'boot', quality, shipId: this.shipId });
   }
 
   _abortEngine() {
@@ -209,7 +284,7 @@ class App {
     this.paused = false;
     this._finishing = false;
     this.raceState = 'loading';
-    this.ui.showLoading({ modeKey, mode: this.mode, percent: this.frameReady ? 100 : 0 });
+    this.ui.showLoading({ modeKey, mode: this.mode, percent: this.frameReady ? 100 : 0, ship: getShip(this.shipId) });
     this._ensureFrame();
     this.frame.classList.add('is-live');
     if (this.frameReady) {
@@ -223,7 +298,7 @@ class App {
   _launchEngine() {
     if (!this.mode || !this.frameReady) return;
     this.ui.hideModal();
-    this.ui.showHUD(this.mode);
+    this.ui.showHUD(this.mode, getShip(this.shipId));
     this.paused = false;
     this._finishing = false;
     this.raceState = 'countdown';
@@ -236,7 +311,8 @@ class App {
       this.input.attach();
       this._inputAttached = true;
     }
-    this._postFrame({ type: 'start', config: { laps: this.mode.laps, difficulty: this.mode.difficulty } });
+    // v7.4: 单机发车携带训练幽灵船标记，供实时地图与 3D 场景展示各飞船位置。
+    this._postFrame({ type: 'start', config: { laps: this.mode.laps, difficulty: this.mode.difficulty, shipId: normalizeShipId(this.shipId), ghosts: true } });
     this.ui.updateHUD({ mobileActive: this.input.isMobileActive(), wsConnected: !!this.net?.paired });
     this._startHostLoop();
   }
@@ -430,6 +506,7 @@ class App {
       this.ui.updateHUD({ mobileActive: false, wsConnected: !!this.net?.paired, dnf: false });
       const rankInfo = await this._submitScore(payload);
       this.ui.setResultRank(rankInfo);
+      if (rankInfo?.ok) this._applyStarProgress(rankInfo);
     } else {
       this.ui.showResult({
         mode: this.mode,
@@ -443,19 +520,30 @@ class App {
     }
   }
 
+  /**
+   * v7.2：成绩提交走登录态 REST（POST /api/scores），不再依赖手机配对/WebSocket 网关是否在线。
+   * 旧实现要求 this.net.connected 为真，导致纯键盘单人跑完后成绩永远「未上传/未登记」。
+   * 仅当登录态本身缺失（无 token）时才直接判失败；网络/服务端错误如实展示并允许「重传成绩」。
+   */
   async _submitScore(payload, isRetry = false) {
     if (!payload) return { ok: false, error: '成绩数据不完整' };
-    if (!this.net?.connected) {
-      if (isRetry) this.ui.toast('尚未连接竞速网关，请返回大厅重新配对手机', 'error', 3000);
-      return { ok: false, error: '网关未连接，成绩未上传' };
+    if (!api.getToken()) {
+      if (isRetry) this.ui.toast('登录状态已失效，请返回大厅重新登录后再试', 'error', 3000);
+      return { ok: false, error: '登录状态已失效，成绩未上传' };
     }
     try {
-      const res = await this.net.submitScore(payload);
-      if (res.ok) this.ui.toast(`成绩已上传 · 当前第 ${res.rank} 名`, 'ok', 2600);
-      else this.ui.toast(`成绩上传失败：${res.error}`, 'error', 3200);
-      return res;
+      const res = await api.submitScore(payload);
+      if (res && res.ok !== false) {
+        this.ui.toast(`成绩已上传 · 当前第 ${res.rank} 名`, 'ok', 2600);
+        return { ...res, ok: true };
+      }
+      const error = res?.error || res?.message || '成绩上传失败';
+      this.ui.toast(`成绩上传失败：${error}`, 'error', 3200);
+      return { ok: false, error };
     } catch (e) {
-      return { ok: false, error: e.message || '成绩上传异常' };
+      const error = e.message || '成绩上传异常';
+      if (isRetry) this.ui.toast(`重传失败：${error}`, 'error', 3200);
+      return { ok: false, error };
     }
   }
 }
